@@ -45,7 +45,10 @@ the phone itself shows up on PCs. Not yet checked on a phone, in particular not 
 still arrive with the screen off (else a `WifiManager.MulticastLock` would be needed). When the list holds both `http://` and `https://`
 entries (often the same PC twice), a "Unverschlüsselt | Verschlüsselt" switch above it shows one
 kind at a time; the choice is the `deviceTabSecure` preference (default encrypted), and with only
-one kind there is no switch. Each entry shows its name, with address and
+one kind there is no switch. Long-pressing an entry and dropping it on another moves it to that
+entry's place (`RemoteDevices.move`, the stored list order is the display order; within the switch
+only among the shown kind); TalkBack gets "Nach oben/unten verschieben" as accessibility actions
+instead, and the list is not rebuilt while a drag runs. Each entry shows its name, with address and
 "verschlüsselt" (HTTPS) as secondary text; the name is the `name` from `/health`
 (`Environment.MachineName` on the PC, `Settings.Global.DEVICE_NAME` on Android) unless the user set
 one under "Bearbeiten" (`RemoteDevice.named`; older entries count as named when their name differs

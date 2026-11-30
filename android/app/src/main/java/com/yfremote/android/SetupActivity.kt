@@ -34,6 +34,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.util.Base64
 import android.util.TypedValue
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -132,6 +133,7 @@ class SetupActivity : Activity() {
     private lateinit var remoteDevices: RemoteDevices
     private val remoteStatus = ConcurrentHashMap<String, String>()
     private var renderedRemoteDevices: Any? = null
+    private var draggingRemote = false
     private val remoteCheckRunning = AtomicBoolean(false)
     private val remoteCheckExecutor = Executors.newSingleThreadExecutor()
     private lateinit var foundContainer: LinearLayout
@@ -1198,7 +1200,8 @@ class SetupActivity : Activity() {
         // des Neuaufbaus ging verloren ("Aufwecken", "Entfernen", Geraet oeffnen).
         val showSecure = prefs().getBoolean(KEY_DEVICE_TAB_SECURE, true)
         val rendered = Triple(devices, devices.map { remoteStatus[it.url] }, showSecure)
-        if (rendered == renderedRemoteDevices) return
+        // Waehrend des Ziehens nicht neu aufbauen: neue Zeilen bekaemen das Loslassen nicht mehr mit.
+        if (rendered == renderedRemoteDevices || draggingRemote) return
         renderedRemoteDevices = rendered
         remoteContainer.removeAllViews()
 
@@ -1217,7 +1220,8 @@ class SetupActivity : Activity() {
         // uebersichtlich. Gibt es nur eine Sorte, braeuchte es keinen Tab.
         val tabs = devices.any { it.secure } && devices.any { !it.secure }
         if (tabs) remoteContainer.addView(deviceTabs(showSecure))
-        for (device in if (tabs) devices.filter { it.secure == showSecure } else devices) {
+        val shown = if (tabs) devices.filter { it.secure == showSecure } else devices
+        for ((index, device) in shown.withIndex()) {
             val status = remoteStatus[device.url]
             val dot = View(this).apply {
                 background = GradientDrawable().apply {
@@ -1256,6 +1260,22 @@ class SetupActivity : Activity() {
                     )
                     setOnClickListener { openRemote(device) }
                     pressScale(0.98f)
+                    // Gedrueckt halten und auf ein anderes Geraet ziehen aendert die Reihenfolge.
+                    if (shown.size > 1) {
+                        setOnLongClickListener { view ->
+                            draggingRemote = view.startDragAndDrop(null, View.DragShadowBuilder(view), device.url, 0)
+                            if (draggingRemote) view.alpha = 0.4f
+                            draggingRemote
+                        }
+                    }
+                    setOnDragListener { view, event -> dropOnRemote(view, event, device) }
+                    // Ziehen geht mit TalkBack nicht - dort dieselbe Aenderung als Aktion.
+                    shown.getOrNull(index - 1)?.let { above ->
+                        ViewCompat.addAccessibilityAction(this, "Nach oben verschieben") { _, _ -> moveRemote(device, above) }
+                    }
+                    shown.getOrNull(index + 1)?.let { below ->
+                        ViewCompat.addAccessibilityAction(this, "Nach unten verschieben") { _, _ -> moveRemote(device, below) }
+                    }
 
                     addView(dot)
                     addView(
@@ -1305,6 +1325,48 @@ class SetupActivity : Activity() {
                 },
             )
         }
+        if (shown.size > 1) {
+            remoteContainer.addView(
+                mutedText().apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    text = "Gedrückt halten und ziehen, um die Reihenfolge zu ändern."
+                    setPadding(0, dp(6), 0, dp(6))
+                },
+            )
+        }
+    }
+
+    private fun dropOnRemote(view: View, event: DragEvent, target: RemoteDevice): Boolean {
+        val url = event.localState as? String ?: return false
+        when (event.action) {
+            DragEvent.ACTION_DRAG_ENTERED -> if (url != target.url) {
+                view.foreground = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(withAlpha(color(R.color.brand_accent), 0x33))
+                }
+            }
+            DragEvent.ACTION_DRAG_EXITED -> view.foreground = null
+            DragEvent.ACTION_DROP -> {
+                draggingRemote = false
+                remoteDevices.load().firstOrNull { it.url == url }?.let { moveRemote(it, target) }
+            }
+            DragEvent.ACTION_DRAG_ENDED -> {
+                view.foreground = null
+                view.alpha = 1f
+                // Losgelassen ausserhalb der Liste: kein DROP, die Reihenfolge bleibt.
+                if (draggingRemote) {
+                    draggingRemote = false
+                    refreshRemoteDevices()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun moveRemote(device: RemoteDevice, target: RemoteDevice): Boolean {
+        remoteDevices.move(device.url, target.url)
+        refreshRemoteDevices()
+        return true
     }
 
     private fun deviceTabs(secureSelected: Boolean): View = LinearLayout(this).apply {

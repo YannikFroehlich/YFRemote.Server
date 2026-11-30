@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android app: the devices under "Steuern" can be reordered. Press and hold a device, then drop it
+  on another one to put it there; the app remembers the order. With TalkBack, the same is available
+  as "Nach oben verschieben" / "Nach unten verschieben".
+
 ### Fixed
 
 - "Fernzugriff": if the device window cannot load its WebView2 component, it now shows a message

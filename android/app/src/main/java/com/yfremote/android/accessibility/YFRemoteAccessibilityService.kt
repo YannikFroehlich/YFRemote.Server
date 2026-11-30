@@ -53,10 +53,18 @@ class YFRemoteAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    // Zwischenablage-Abgleich Handy -> PC: ein Tippen auf "Kopieren" holt den Text (ClipboardSendActivity).
-    // Eine Bedienungshilfe darf dafuer aus dem Hintergrund ein Fenster starten.
+    // Zwischenablage-Abgleich Handy -> PC: ein Kopieren holt den Text (ClipboardSendActivity). Erkannt
+    // am Tippen auf "Kopieren" oder an der Kopier-Meldung des Systems: Chromes Auswahlleiste meldet
+    // keinen Klick, One UI zeigt nach jedem Kopieren aber einen Toast von systemui ("... kopiert.",
+    // gemessen am S25 am 30.11.2026). Eine Bedienungshilfe darf aus dem Hintergrund ein Fenster starten.
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED || event.packageName == packageName) return
+        event ?: return
+        val copied = when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> event.packageName != packageName
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> event.packageName == "com.android.systemui"
+            else -> false
+        }
+        if (!copied) return
         val label = event.text.joinToString(" ") + " " + (event.contentDescription ?: "")
         if (ClipboardSendActivity.isCopyLabel(label) && RingListenerService.syncsClipboard(this)) {
             ClipboardSendActivity.start(this)

@@ -43,13 +43,15 @@ class ClipboardSendActivity : Activity() {
     }
 
     companion object {
-        private val COPY = Regex("(?i)\\b(kopieren|copy)\\b")
+        private val COPY = Regex("(?i)\\b(kopieren|kopiert|copy|copied)\\b")
 
-        /** Beschriftung einer angetippten Schaltflaeche -> war es "Kopieren", "Link kopieren", "Copy"? */
+        /** Angetippte Schaltflaeche oder System-Meldung -> "Kopieren", "Link kopieren", "Copy", "... kopiert."? */
         fun isCopyLabel(label: CharSequence?): Boolean = label != null && COPY.containsMatchIn(label)
 
-        // Kurz warten: die App schreibt die Zwischenablage erst nach dem Klick-Ereignis.
+        // Kurz warten: die App schreibt die Zwischenablage erst nach dem Klick-Ereignis. Gerade vom PC
+        // gekommener Text loest bei One UI dieselbe Kopier-Meldung aus - dann nicht noch einmal lesen.
         fun start(context: Context) {
+            if (System.currentTimeMillis() - RingListenerService.receivedAt < 3_000) return
             Handler(Looper.getMainLooper()).postDelayed({
                 runCatching {
                     context.startActivity(

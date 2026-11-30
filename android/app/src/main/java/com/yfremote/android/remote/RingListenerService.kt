@@ -156,6 +156,7 @@ class RingListenerService : Service() {
     private fun receiveClipboard(text: String, device: RemoteDevice) {
         if (text == lastClipboard) return
         lastClipboard = text
+        receivedAt = System.currentTimeMillis()
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("YFRemote", text))
         val notifications = getSystemService(NotificationManager::class.java)
         if (notifications.getNotificationChannel(CLIPBOARD_CHANNEL_ID) == null) {
@@ -228,6 +229,10 @@ class RingListenerService : Service() {
         /** Zuletzt zwischen Handy und PC abgeglichener Text, gegen das Echo des PCs. */
         @Volatile
         var lastClipboard: String? = null
+
+        /** Zeitpunkt des letzten Texts vom PC (System.currentTimeMillis). */
+        @Volatile
+        var receivedAt = 0L
 
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)

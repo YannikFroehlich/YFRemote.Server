@@ -101,15 +101,23 @@ reads "YFRemote läuft im Hintergrund" and lists what runs over it. Two options 
   written to the phone clipboard with a silent "Am PC kopiert (PC)" notification (channel
   `yfremote_clipboard`, id 6, gone after 10 s). Images are not synced this way. Phone to PC: since
   Android 10 only the focused app or the selected IME may read the clipboard, so
-  `YFRemoteAccessibilityService` watches `TYPE_VIEW_CLICKED` for a label matching "kopieren"/"copy"
-  (`ClipboardSendActivity.isCopyLabel`) and 300 ms later starts the transparent
+  `YFRemoteAccessibilityService` watches `TYPE_VIEW_CLICKED` of other apps and
+  `TYPE_NOTIFICATION_STATE_CHANGED` of `com.android.systemui` for a text matching
+  "kopieren/kopiert/copy/copied" (`ClipboardSendActivity.isCopyLabel`). Chrome's selection toolbar
+  sends no click event for "Kopieren"; One UI shows a systemui toast after every copy ("Auf deine
+  verbundenen Geräte kopiert." with Link to Windows), which is what catches it there (measured on the
+  S25, One UI 9, 2026-11-30). Within 3 s of a text from the PC (`receivedAt`) it does nothing, since
+  writing that text raises the same toast. 300 ms later it starts the transparent
   `ClipboardSendActivity` (own empty task affinity, an accessibility service may start activities
   from the background), which reads the clipboard once it has window focus and posts it with
   `POST /clipboard/text` to every paired device; the PC shows nothing for that. A copy by keyboard
   shortcut or through an unlabeled button is missed. `RingListenerService.lastClipboard` keeps the
   last text in either direction, so the PC's echo of a sent text and the same text from a second PC
   stay silent.
-Not yet checked on a phone. A third bridge, `window.YFRemoteMedia`, mirrors the target's `media`
+Checked on the S25 against a dev server on 2026-11-30: battery in the tray tooltip, notifications as
+Windows toasts, removal in both directions, "Apps auswählen", PC to phone with "Am PC kopiert" and
+phone to PC from Chrome (Chrome stays in front). Not checked: other apps' copy buttons, a phone
+without One UI's copy toast. A third bridge, `window.YFRemoteMedia`, mirrors the target's `media`
 push into a media notification: the Client's `MediaBridgeService` (`MEDIA_BRIDGE`) calls
 `update(json)` with title/artist/playing/position/duration/canSeek, `cover(dataUrl)` per new cover
 and `clear()` without a title, and `remote/RemoteMediaNotification` turns that into a

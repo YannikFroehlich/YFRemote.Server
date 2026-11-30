@@ -8,10 +8,10 @@ class RemoteDevicesTest {
 
     @Test
     fun `copy buttons are recognized by their label`() {
-        for (label in listOf("Kopieren", "Link kopieren", "Copy", "Copy link", "TEXT KOPIEREN")) {
+        for (label in listOf("Kopieren", "Link kopieren", "Copy", "Copy link", "TEXT KOPIEREN", "Auf deine verbundenen Geräte kopiert.", "Copied")) {
             assertEquals(label, true, ClipboardSendActivity.isCopyLabel(label))
         }
-        for (label in listOf(null, "", "Kopie speichern", "Copyright", "Einfügen", "kopiert")) {
+        for (label in listOf(null, "", "Kopie speichern", "Copyright", "Einfügen")) {
             assertEquals(label, false, ClipboardSendActivity.isCopyLabel(label))
         }
     }

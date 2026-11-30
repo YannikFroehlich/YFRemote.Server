@@ -21,6 +21,9 @@ public sealed class RemoteActionSession(
     // Im Tray auf "Nur Medien" gestellt; gilt fuer die ganze Verbindung, das Umstellen trennt sie.
     public bool MediaOnly { get; init; }
 
+    // Gekoppeltes Geraet der Verbindung; Ziel von Rueckmeldungen wie "dismissPhoneNotification".
+    public Guid? DeviceId { get; init; }
+
     // Noch gedrueckte Maustasten samt ihrem Loslassen: reisst die Verbindung mitten im Ziehen ab,
     // kommt kein mouseUp mehr, und die Taste bliebe am PC gedrueckt.
     private readonly Dictionary<string, Action> heldMouseButtons = [];

@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using YFRemote.Server.Models;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Services;
 
@@ -30,7 +31,8 @@ public sealed partial class RemoteActionHandler(
     PollingBroadcaster<ForegroundAppMessage>? foregroundApp = null,
     IObsService? obs = null,
     PollingBroadcaster<ObsMessage>? obsStatus = null,
-    PollingBroadcaster<ScreenCursorMessage>? screenCursor = null)
+    PollingBroadcaster<ScreenCursorMessage>? screenCursor = null,
+    WebSocketConnectionRegistry? connectionRegistry = null)
 {
     private const int MaxShutdownTimerMinutes = 24 * 60;
     private const double MaxSeekSeconds = 24 * 60 * 60;
@@ -42,6 +44,8 @@ public sealed partial class RemoteActionHandler(
     private const int MaxAppNameLength = 100;
     private const int MaxUrlLength = 2000;
     private const int MaxObsNameLength = 256;
+    private const int MaxPhoneNotificationTitleLength = 200;
+    private const int MaxPhoneNotificationTextLength = 1000;
 
     // Wortgleich im Client, der dafuer einen uebersetzten Hinweis zeigt.
     internal const string MediaOnlyError = "Not allowed for this device.";
@@ -91,6 +95,9 @@ public sealed partial class RemoteActionHandler(
                 "gamepaddisconnect" => HandleGamepadDisconnect(session),
                 "clipboardsync" => HandleClipboardSync(request, session),
                 "notifications" => HandleNotifications(request, session),
+                "phonenotification" => HandlePhoneNotification(request, session),
+                "phonenotificationremoved" => HandlePhoneNotificationRemoved(request, session),
+                "phonestatus" => HandlePhoneStatus(request, session),
                 "systemstats" => HandleSystemStats(request, session),
                 "voicemeeter" => HandleVoicemeeterWatch(request, session),
                 "voicemeeterparameter" => HandleVoicemeeterParameter(request),
@@ -155,7 +162,7 @@ public sealed partial class RemoteActionHandler(
         {
             "key" => keys.Count == 1 && (keys[0].StartsWith("MEDIA_") || keys[0].StartsWith("VOLUME_")),
             "volume" or "mediaseek" or "appvolume" or "audiooutput" or "voicemeeter" or "voicemeeterparameter"
-                or "apps" or "systemstats" or "foregroundapp" or "gamepaddisconnect" => true,
+                or "apps" or "systemstats" or "foregroundapp" or "gamepaddisconnect" or "phonestatus" => true,
             "clipboardsync" or "notifications" => request.Enabled == false,
             _ => false
         };
@@ -721,6 +728,72 @@ public sealed partial class RemoteActionHandler(
             clipboardReadNotifier?.NotifyNotificationsEnabled(session.DeviceName);
         }
 
+        return RemoteActionResponse.Ok();
+    }
+
+    // Gegenrichtung zu "notifications": eine Benachrichtigung des Handys, die der Tray anzeigt.
+    private RemoteActionResponse HandlePhoneNotification(RemoteActionRequest request, RemoteActionSession? session)
+    {
+        if (clipboardReadNotifier is null || session is null)
+        {
+            return Fail("Phone notifications are not supported.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > MaxAppNameLength)
+        {
+            return Fail($"Action 'phoneNotification' requires a name of at most {MaxAppNameLength} characters.");
+        }
+
+        if (request.Title?.Length > MaxPhoneNotificationTitleLength || request.Text?.Length > MaxPhoneNotificationTextLength)
+        {
+            return Fail("Phone notification title or text is too long.");
+        }
+
+        var id = IsPhoneNotificationId(request.Id) ? request.Id : null;
+        clipboardReadNotifier.NotifyPhoneNotification(
+            new PhoneNotification(
+                session.DeviceName,
+                request.Name.Trim(),
+                request.Title?.Trim() ?? "",
+                request.Text?.Trim() ?? "",
+                session.DeviceId,
+                id));
+        return RemoteActionResponse.Ok();
+    }
+
+    private RemoteActionResponse HandlePhoneNotificationRemoved(RemoteActionRequest request, RemoteActionSession? session)
+    {
+        if (clipboardReadNotifier is null || session?.DeviceId is not { } deviceId)
+        {
+            return Fail("Phone notifications are not supported.");
+        }
+
+        if (!IsPhoneNotificationId(request.Id))
+        {
+            return Fail("Action 'phoneNotificationRemoved' requires an id.");
+        }
+
+        clipboardReadNotifier.NotifyPhoneNotificationRemoved(deviceId, request.Id!);
+        return RemoteActionResponse.Ok();
+    }
+
+    // Wird Tag der Windows-Benachrichtigung (hoechstens 64 Zeichen); die App schickt einen Hash in Hex.
+    private static bool IsPhoneNotificationId(string? id) =>
+        id is { Length: > 0 and <= 16 } && id.All(char.IsAsciiHexDigit);
+
+    private RemoteActionResponse HandlePhoneStatus(RemoteActionRequest request, RemoteActionSession? session)
+    {
+        if (connectionRegistry is null || session?.DeviceId is not { } deviceId)
+        {
+            return Fail("Phone status is not supported.");
+        }
+
+        if (request.BatteryLevel is not (>= 0 and <= 100) || request.Charging is not { } charging)
+        {
+            return Fail("Action 'phoneStatus' requires batteryLevel 0-100 and charging.");
+        }
+
+        connectionRegistry.SetPhoneStatus(deviceId, new PhoneStatus(request.BatteryLevel.Value, charging));
         return RemoteActionResponse.Ok();
     }
 

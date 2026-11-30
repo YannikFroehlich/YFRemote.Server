@@ -7,6 +7,16 @@ import org.junit.Test
 class RemoteDevicesTest {
 
     @Test
+    fun `copy buttons are recognized by their label`() {
+        for (label in listOf("Kopieren", "Link kopieren", "Copy", "Copy link", "TEXT KOPIEREN", "Auf deine verbundenen Geräte kopiert.", "Copied")) {
+            assertEquals(label, true, ClipboardSendActivity.isCopyLabel(label))
+        }
+        for (label in listOf(null, "", "Kopie speichern", "Copyright", "Einfügen")) {
+            assertEquals(label, false, ClipboardSendActivity.isCopyLabel(label))
+        }
+    }
+
+    @Test
     fun `moved device takes the place of the target`() {
         val (a, b, c) = listOf("a", "b", "c").map { RemoteDevice("http://$it:5050", it) }
         assertEquals(listOf(b, c, a), RemoteDevices.moved(listOf(a, b, c), a.url, c.url))

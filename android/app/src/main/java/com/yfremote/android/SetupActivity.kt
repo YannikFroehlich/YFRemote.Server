@@ -47,6 +47,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.webkit.WebStorage
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -134,6 +135,9 @@ class SetupActivity : Activity() {
     private val remoteStatus = ConcurrentHashMap<String, String>()
     private var renderedRemoteDevices: Any? = null
     private var draggingRemote = false
+
+    // Zugriff kann in den Systemeinstellungen kommen und gehen - refreshUi zeigt es dann neu an.
+    private var showBackgroundOptions: () -> Unit = {}
     private val remoteCheckRunning = AtomicBoolean(false)
     private val remoteCheckExecutor = Executors.newSingleThreadExecutor()
     private lateinit var foundContainer: LinearLayout
@@ -504,21 +508,83 @@ class SetupActivity : Activity() {
                 addView(
                     mutedText().apply {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                        text = "Hält die Verbindung zu den gekoppelten PCs, damit „Gerät klingeln lassen“ auch bei geschlossener App klingelt. Kostet etwas Akku."
+                        text = "Hält die Verbindung zu den gekoppelten PCs, damit „Gerät klingeln lassen“ auch bei " +
+                            "geschlossener App klingelt. Darüber laufen auch Benachrichtigungen und Zwischenablage. " +
+                            "Eine dauerhafte Benachrichtigung zeigt, dass YFRemote im Hintergrund läuft. Kostet etwas Akku."
                         setPadding(0, 0, 0, dp(14))
                     },
                 )
                 lateinit var button: Button
+                val options = column()
+                val notifications = statusRow()
+                val clipboard = statusRow()
+                lateinit var notificationsButton: Button
+                lateinit var clipboardButton: Button
                 fun show() {
                     val on = RingListenerService.isEnabled(this@SetupActivity)
                     if (on) status.set("An", color(R.color.brand_ok)) else status.set("Aus", color(R.color.brand_text_muted))
                     button.text = if (on) "Ausschalten" else "Einschalten"
+                    options.visibility = if (on) View.VISIBLE else View.GONE
+
+                    val forwards = RingListenerService.forwardsNotifications(this@SetupActivity)
+                    val listener = NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)
+                    when {
+                        !forwards -> notifications.set("Benachrichtigungen an PC: aus", color(R.color.brand_text_muted))
+                        listener -> notifications.set("Benachrichtigungen an PC: an", color(R.color.brand_ok))
+                        else -> notifications.set("Benachrichtigungen an PC: Zugriff fehlt", color(R.color.brand_warn))
+                    }
+                    notificationsButton.text = if (forwards) "Nicht mehr senden" else "Benachrichtigungen senden"
+
+                    val syncs = RingListenerService.syncsClipboard(this@SetupActivity)
+                    when {
+                        !syncs -> clipboard.set("Zwischenablage: aus", color(R.color.brand_text_muted))
+                        YFRemoteAccessibilityService.instance != null -> clipboard.set("Zwischenablage: an", color(R.color.brand_ok))
+                        else -> clipboard.set("Zwischenablage: nur PC → Handy", color(R.color.brand_warn))
+                    }
+                    clipboardButton.text = if (syncs) "Abgleich ausschalten" else "Zwischenablage abgleichen"
                 }
+                showBackgroundOptions = ::show
                 button = secondaryButton("") {
                     RingListenerService.setEnabled(this@SetupActivity, !RingListenerService.isEnabled(this@SetupActivity))
                     show()
                 }
                 addView(button)
+
+                notifications.row.setPadding(0, dp(14), 0, dp(10))
+                options.addView(notifications.row)
+                notificationsButton = secondaryButton("") {
+                    val enable = !RingListenerService.forwardsNotifications(this@SetupActivity)
+                    RingListenerService.setForwardsNotifications(this@SetupActivity, enable)
+                    if (enable && !NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)) {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                    show()
+                }
+                options.addView(notificationsButton)
+                options.addView(secondaryButton("Apps auswählen") { showNotificationAppsDialog() })
+
+                clipboard.row.setPadding(0, dp(14), 0, dp(10))
+                options.addView(clipboard.row)
+                clipboardButton = secondaryButton("") {
+                    val enable = !RingListenerService.syncsClipboard(this@SetupActivity)
+                    RingListenerService.setSyncsClipboard(this@SetupActivity, enable)
+                    if (enable && YFRemoteAccessibilityService.instance == null) {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                    show()
+                }
+                options.addView(clipboardButton)
+                options.addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = "Am PC Kopiertes landet sofort auf dem Handy („Am PC kopiert“). Andersherum geht " +
+                            "es still an den PC, sobald du auf „Kopieren“ tippst - dafür braucht YFRemote die " +
+                            "Bedienungshilfe, weil Android das Lesen der Zwischenablage im Hintergrund sperrt. " +
+                            "Kopieren per Tastenkürzel bemerkt sie nicht."
+                        setPadding(0, dp(10), 0, 0)
+                    },
+                )
+                addView(options)
                 show()
             },
         )
@@ -612,7 +678,8 @@ class SetupActivity : Activity() {
                     mutedText().apply {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                         text = "Optional: zeigt Titel, Interpret, Cover und Zeitleiste der laufenden " +
-                            "Wiedergabe in der Fernbedienung. Benachrichtigungen liest YFRemote nicht."
+                            "Wiedergabe in der Fernbedienung. Andere Benachrichtigungen liest YFRemote nur mit " +
+                            "„Benachrichtigungen senden“ unter Steuern."
                     },
                 )
 
@@ -894,6 +961,54 @@ class SetupActivity : Activity() {
         }
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    // Nur Apps, die schon benachrichtigt haben: alle installierten waeren eine lange Liste voller Apps,
+    // die nie etwas melden.
+    private fun showNotificationAppsDialog() {
+        val dialog = Dialog(this)
+        val apps = RingListenerService.notifyingApps(this)
+            .map { app -> app to runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString() }.getOrDefault(app) }
+            .sortedBy { it.second.lowercase() }
+        val list = column()
+        for ((app, label) in apps) {
+            list.addView(
+                CheckBox(this).apply {
+                    text = label
+                    isChecked = !RingListenerService.isAppMuted(this@SetupActivity, app)
+                    setTextColor(color(R.color.brand_text))
+                    buttonTintList = ColorStateList.valueOf(color(R.color.brand_accent))
+                    setPadding(dp(6), dp(10), 0, dp(10))
+                    setOnCheckedChangeListener { _, checked -> RingListenerService.setAppMuted(this@SetupActivity, app, !checked) }
+                },
+            )
+        }
+        showDialog(
+            dialog,
+            card("Apps auswählen").apply {
+                addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = if (apps.isEmpty()) {
+                            "Noch keine App hat etwas gemeldet. Jede App, die eine Benachrichtigung zeigt, erscheint hier."
+                        } else {
+                            "Nur angehakte Apps senden ihre Benachrichtigungen an den PC. Neue Apps sind angehakt."
+                        }
+                        setPadding(0, 0, 0, dp(8))
+                    },
+                )
+                addView(
+                    ScrollView(this@SetupActivity).apply {
+                        addView(list)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            if (apps.size > 6) dp(360) else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        )
+                    },
+                )
+                addView(primaryButton("Fertig") { dialog.dismiss() })
+            },
+        )
     }
 
     private fun regeneratePin() {
@@ -1619,6 +1734,7 @@ class SetupActivity : Activity() {
 
     private fun refreshUi() {
         refreshRemoteDevices()
+        showBackgroundOptions()
         // Nur solange der Bereich offen ist - sonst meldet sich das Handy ungefragt als Controller an.
         if (gamepadDevices.isShown) refreshGamepad()
 

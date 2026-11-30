@@ -405,7 +405,23 @@ unpackaged app, but its `NotificationChanged` event needs package identity (`0x8
 the dev PC on 2026-11-10), hence the polling. The Client shows it for 8 s as a banner; its "Am PC
 entfernen" sends `dismissNotification` (`id`, digits only), which `IPcNotifications.Dismiss`
 (`UserNotificationListener.RemoveNotification`) turns into removing it from the PC's notification
-center too (not allowed for "Nur Medien"; unverified on a real toast). The app in front works the
+center too (not allowed for "Nur Medien"; unverified on a real toast). The opposite direction is the
+`phoneNotification` action (`name` = app, `title`, `text`; at most 100/200/1000 characters, not for
+"Nur Medien"), which the Android app sends with "Benachrichtigungen senden" (docs/ANDROID.md):
+`ClipboardReadNotifier.NotifyPhoneNotification` raises `PhoneNotificationReceived`, and the tray shows
+each one (kind `PhoneNotifications`, switchable in the window like the others) as a real Windows
+notification through `Tray/PhoneToasts`: an unpackaged app may raise toasts under the AppID of its
+Start menu shortcut, which Windows derives from the shortcut target (`{FOLDERID}\YFRemote\YFRemote.exe`,
+as `Get-StartApps` lists it; `PhoneToasts.AppIdFor` maps the Velopack launcher path the same way).
+Showing and `History.Remove` under that ID were checked on the dev PC on 2026-11-30. Group is the
+device id, tag the phone's `id` (hex, at most 16 characters): `phoneNotificationRemoved` removes it,
+and dismissing it on the PC (`ToastDismissalReason.UserCanceled`) pushes
+`{"type":"dismissPhoneNotification","id"}` to that device via `WebSocketConnectionRegistry.Push`
+(which also carries "ring"). A dev run without the shortcut falls back to a balloon. Clearing it
+later from the notification center raises no event and stays on the phone. `phoneStatus`
+(`batteryLevel` 0-100, `charging`, allowed for "Nur Medien") is kept per device in the registry
+while it is connected and shown in the device table ("Verbunden · Akku 80 %, lädt") and the tray
+tooltip. Linux has no subscriber, so notifications are accepted and dropped there. The app in front works the
 same way on Windows only: after `{"type":"foregroundApp","enabled":true}` (also allowed for "Nur
 Medien") the broadcaster pushes `{"type":"foregroundApp","name"}` on every change, where `name` is
 the same file description as in the Mixer and the window list (`WindowsWindowService.ForegroundApp`,

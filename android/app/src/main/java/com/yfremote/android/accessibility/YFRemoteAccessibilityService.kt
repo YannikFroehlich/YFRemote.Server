@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import com.yfremote.android.remote.ClipboardSendActivity
+import com.yfremote.android.remote.RingListenerService
 
 // Android-Aequivalent zur Kombination aus WindowsMouseService/WindowsInputSender fuer alles,
 // was ueber Gesten und globale Aktionen laeuft (siehe PLAN.md, Stufen 2 und 4). Eine
@@ -51,7 +53,23 @@ class YFRemoteAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    // Zwischenablage-Abgleich Handy -> PC: ein Kopieren holt den Text (ClipboardSendActivity). Erkannt
+    // am Tippen auf "Kopieren" oder an der Kopier-Meldung des Systems: Chromes Auswahlleiste meldet
+    // keinen Klick, One UI zeigt nach jedem Kopieren aber einen Toast von systemui ("... kopiert.",
+    // gemessen am S25 am 30.11.2026). Eine Bedienungshilfe darf aus dem Hintergrund ein Fenster starten.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event ?: return
+        val copied = when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> event.packageName != packageName
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> event.packageName == "com.android.systemui"
+            else -> false
+        }
+        if (!copied) return
+        val label = event.text.joinToString(" ") + " " + (event.contentDescription ?: "")
+        if (ClipboardSendActivity.isCopyLabel(label) && RingListenerService.syncsClipboard(this)) {
+            ClipboardSendActivity.start(this)
+        }
+    }
 
     override fun onInterrupt() {}
 

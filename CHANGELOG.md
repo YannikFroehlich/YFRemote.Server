@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.74.0] - 2026-11-30
+
 ### Added
 
 - Android app, "Steuern" → "Im Hintergrund erreichbar", modeled on Microsoft Phone Link. Both options

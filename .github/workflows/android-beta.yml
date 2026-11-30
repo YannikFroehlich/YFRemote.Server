@@ -1,0 +1,112 @@
+name: Android Beta
+
+# Jeder Push nach develop: signierte Android-APK als rollendes Pre-Release "beta". YFAppstore bietet sie
+# nur Geraeten an, die fuer YFRemote "Beta-Versionen erhalten" eingeschaltet haben. Windows, Linux und der
+# In-App-Updater sind nicht betroffen: Velopack und AppUpdate.kt lesen nur releases/latest, das Pre-Releases
+# auslaesst, und die Versionsbezeichnung "X.Y.Z-beta.N" ist fuer isNewerVersion keine gueltige Version.
+#
+# versionCode wie in release.yml (release-android): Minuten seit 2026-01-01 UTC zur Build-Zeit. Damit ist
+# eine Beta neuer als der Release davor, und der naechste Release neuer als jede Beta davor.
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-beta
+  cancel-in-progress: true
+
+jobs:
+  android-beta:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v6
+
+      - name: Pruefen, ob Android-Signing konfiguriert ist
+        id: signing
+        shell: bash
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Android-Signing-Secrets fehlen - keine Beta-APK."
+          fi
+
+      - name: Node.js einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Client bauen und in die App legen
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          cd client
+          npm ci
+          npm run build
+          cd ..
+          mkdir -p android/app/src/main/assets/www
+          cp -R client/dist/YFRemote.Client/browser/. android/app/src/main/assets/www/
+
+      - name: JDK einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android-SDK einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: ./.github/actions/setup-android
+
+      - name: Gradle einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.7"
+
+      - name: Keystore aus Secret wiederherstellen
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/yfremote-release.keystore"
+
+      - name: APK bauen und signieren
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          YFREMOTE_KEYSTORE_PATH: ${{ runner.temp }}/yfremote-release.keystore
+          YFREMOTE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          YFREMOTE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          YFREMOTE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          base=$(gh release view --repo "${{ github.repository }}" --json tagName -q .tagName)
+          version="${base#v}-beta.${{ github.run_number }}"
+          version_code=$(( ($(date -u +%s) - 1767225600) / 60 ))
+          gradle -p android assembleRelease -PappVersionName="$version" -PappVersionCode="$version_code"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Pre-Release "beta" ersetzen
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          apk=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n1)
+          asset="$RUNNER_TEMP/YFRemote-Android-v$VERSION.apk"
+          cp "$apk" "$asset"
+          gh release delete beta --repo "${{ github.repository }}" --cleanup-tag --yes || true
+          gh release create beta "$asset" --repo "${{ github.repository }}" --prerelease \
+            --target "$GITHUB_SHA" --title "Android Beta $VERSION" \
+            --notes "Android-Vorabversion aus develop ($GITHUB_SHA) für YFAppstore. Nur die Android-App, kein Windows/Linux-Release."

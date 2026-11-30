@@ -43,4 +43,17 @@ public sealed class ClipboardReadNotifier
             NotificationsEnabled?.Invoke(deviceName);
         }
     }
+
+    // Jede einzeln: das Handy schickt sie nur, solange dort "Benachrichtigungen an PC senden" an ist.
+    public event Action<PhoneNotification>? PhoneNotificationReceived;
+
+    // Am Handy entfernt: der Tray nimmt sie auch am PC weg.
+    public event Action<Guid, string>? PhoneNotificationRemoved;
+
+    public void NotifyPhoneNotification(PhoneNotification notification) => PhoneNotificationReceived?.Invoke(notification);
+
+    public void NotifyPhoneNotificationRemoved(Guid deviceId, string id) => PhoneNotificationRemoved?.Invoke(deviceId, id);
 }
+
+// Id: Kennung des Handys fuer diese Benachrichtigung, null bei einer aelteren App (dann kein Abgleich).
+public sealed record PhoneNotification(string DeviceName, string App, string Title, string Text, Guid? DeviceId = null, string? Id = null);

@@ -1,3 +1,5 @@
+using YFRemote.Server.Models;
+
 namespace YFRemote.Server.WebSockets;
 
 // Erlaubt es, offene /ws-Verbindungen eines Geräts gezielt zu beenden (z.B. beim Entkoppeln
@@ -7,14 +9,18 @@ public sealed class WebSocketConnectionRegistry
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<Guid, List<CancellationTokenSource>> connectionsByDeviceId = new();
+    private readonly Dictionary<Guid, PhoneStatus> phoneStatusByDeviceId = new();
 
     // Kommt auf dem Thread der Verbindung, ausserhalb der Sperre.
     public event Action? ConnectionsChanged;
 
-    // "Gerät suchen" im Tray; jede offene Verbindung des Geraets schickt daraufhin "ring".
-    public event Action<Guid>? RingRequested;
+    // Jede offene Verbindung des Geraets schickt die Meldung ("ring", "dismissPhoneNotification").
+    public event Action<Guid, object>? PushRequested;
 
-    public void Ring(Guid deviceId) => RingRequested?.Invoke(deviceId);
+    // "Gerät suchen" im Tray.
+    public void Ring(Guid deviceId) => Push(deviceId, new RingMessage());
+
+    public void Push(Guid deviceId, object message) => PushRequested?.Invoke(deviceId, message);
 
     public bool IsConnected(Guid deviceId)
     {
@@ -33,6 +39,30 @@ public sealed class WebSocketConnectionRegistry
                 return connectionsByDeviceId.Count;
             }
         }
+    }
+
+    // Gilt nur, solange das Geraet verbunden ist - danach waere der Akkustand veraltet.
+    public PhoneStatus? GetPhoneStatus(Guid deviceId)
+    {
+        lock (syncRoot)
+        {
+            return phoneStatusByDeviceId.GetValueOrDefault(deviceId);
+        }
+    }
+
+    public void SetPhoneStatus(Guid deviceId, PhoneStatus status)
+    {
+        lock (syncRoot)
+        {
+            if (!connectionsByDeviceId.ContainsKey(deviceId) || phoneStatusByDeviceId.GetValueOrDefault(deviceId) == status)
+            {
+                return;
+            }
+
+            phoneStatusByDeviceId[deviceId] = status;
+        }
+
+        ConnectionsChanged?.Invoke();
     }
 
     public IDisposable Register(Guid deviceId, CancellationTokenSource connectionCts)
@@ -91,6 +121,7 @@ public sealed class WebSocketConnectionRegistry
             if (connections.Count == 0)
             {
                 connectionsByDeviceId.Remove(deviceId);
+                phoneStatusByDeviceId.Remove(deviceId);
             }
         }
 

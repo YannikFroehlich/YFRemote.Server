@@ -34,6 +34,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.util.Base64
 import android.util.TypedValue
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -46,6 +47,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.webkit.WebStorage
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -132,6 +134,10 @@ class SetupActivity : Activity() {
     private lateinit var remoteDevices: RemoteDevices
     private val remoteStatus = ConcurrentHashMap<String, String>()
     private var renderedRemoteDevices: Any? = null
+    private var draggingRemote = false
+
+    // Zugriff kann in den Systemeinstellungen kommen und gehen - refreshUi zeigt es dann neu an.
+    private var showBackgroundOptions: () -> Unit = {}
     private val remoteCheckRunning = AtomicBoolean(false)
     private val remoteCheckExecutor = Executors.newSingleThreadExecutor()
     private lateinit var foundContainer: LinearLayout
@@ -502,21 +508,83 @@ class SetupActivity : Activity() {
                 addView(
                     mutedText().apply {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                        text = "Hält die Verbindung zu den gekoppelten PCs, damit „Gerät klingeln lassen“ auch bei geschlossener App klingelt. Kostet etwas Akku."
+                        text = "Hält die Verbindung zu den gekoppelten PCs, damit „Gerät klingeln lassen“ auch bei " +
+                            "geschlossener App klingelt. Darüber laufen auch Benachrichtigungen und Zwischenablage. " +
+                            "Eine dauerhafte Benachrichtigung zeigt, dass YFRemote im Hintergrund läuft. Kostet etwas Akku."
                         setPadding(0, 0, 0, dp(14))
                     },
                 )
                 lateinit var button: Button
+                val options = column()
+                val notifications = statusRow()
+                val clipboard = statusRow()
+                lateinit var notificationsButton: Button
+                lateinit var clipboardButton: Button
                 fun show() {
                     val on = RingListenerService.isEnabled(this@SetupActivity)
                     if (on) status.set("An", color(R.color.brand_ok)) else status.set("Aus", color(R.color.brand_text_muted))
                     button.text = if (on) "Ausschalten" else "Einschalten"
+                    options.visibility = if (on) View.VISIBLE else View.GONE
+
+                    val forwards = RingListenerService.forwardsNotifications(this@SetupActivity)
+                    val listener = NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)
+                    when {
+                        !forwards -> notifications.set("Benachrichtigungen an PC: aus", color(R.color.brand_text_muted))
+                        listener -> notifications.set("Benachrichtigungen an PC: an", color(R.color.brand_ok))
+                        else -> notifications.set("Benachrichtigungen an PC: Zugriff fehlt", color(R.color.brand_warn))
+                    }
+                    notificationsButton.text = if (forwards) "Nicht mehr senden" else "Benachrichtigungen senden"
+
+                    val syncs = RingListenerService.syncsClipboard(this@SetupActivity)
+                    when {
+                        !syncs -> clipboard.set("Zwischenablage: aus", color(R.color.brand_text_muted))
+                        YFRemoteAccessibilityService.instance != null -> clipboard.set("Zwischenablage: an", color(R.color.brand_ok))
+                        else -> clipboard.set("Zwischenablage: nur PC → Handy", color(R.color.brand_warn))
+                    }
+                    clipboardButton.text = if (syncs) "Abgleich ausschalten" else "Zwischenablage abgleichen"
                 }
+                showBackgroundOptions = ::show
                 button = secondaryButton("") {
                     RingListenerService.setEnabled(this@SetupActivity, !RingListenerService.isEnabled(this@SetupActivity))
                     show()
                 }
                 addView(button)
+
+                notifications.row.setPadding(0, dp(14), 0, dp(10))
+                options.addView(notifications.row)
+                notificationsButton = secondaryButton("") {
+                    val enable = !RingListenerService.forwardsNotifications(this@SetupActivity)
+                    RingListenerService.setForwardsNotifications(this@SetupActivity, enable)
+                    if (enable && !NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)) {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                    show()
+                }
+                options.addView(notificationsButton)
+                options.addView(secondaryButton("Apps auswählen") { showNotificationAppsDialog() })
+
+                clipboard.row.setPadding(0, dp(14), 0, dp(10))
+                options.addView(clipboard.row)
+                clipboardButton = secondaryButton("") {
+                    val enable = !RingListenerService.syncsClipboard(this@SetupActivity)
+                    RingListenerService.setSyncsClipboard(this@SetupActivity, enable)
+                    if (enable && YFRemoteAccessibilityService.instance == null) {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                    show()
+                }
+                options.addView(clipboardButton)
+                options.addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = "Am PC Kopiertes landet sofort auf dem Handy („Am PC kopiert“). Andersherum geht " +
+                            "es still an den PC, sobald du auf „Kopieren“ tippst - dafür braucht YFRemote die " +
+                            "Bedienungshilfe, weil Android das Lesen der Zwischenablage im Hintergrund sperrt. " +
+                            "Kopieren per Tastenkürzel bemerkt sie nicht."
+                        setPadding(0, dp(10), 0, 0)
+                    },
+                )
+                addView(options)
                 show()
             },
         )
@@ -610,7 +678,8 @@ class SetupActivity : Activity() {
                     mutedText().apply {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                         text = "Optional: zeigt Titel, Interpret, Cover und Zeitleiste der laufenden " +
-                            "Wiedergabe in der Fernbedienung. Benachrichtigungen liest YFRemote nicht."
+                            "Wiedergabe in der Fernbedienung. Andere Benachrichtigungen liest YFRemote nur mit " +
+                            "„Benachrichtigungen senden“ unter Steuern."
                     },
                 )
 
@@ -892,6 +961,54 @@ class SetupActivity : Activity() {
         }
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    // Nur Apps, die schon benachrichtigt haben: alle installierten waeren eine lange Liste voller Apps,
+    // die nie etwas melden.
+    private fun showNotificationAppsDialog() {
+        val dialog = Dialog(this)
+        val apps = RingListenerService.notifyingApps(this)
+            .map { app -> app to runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString() }.getOrDefault(app) }
+            .sortedBy { it.second.lowercase() }
+        val list = column()
+        for ((app, label) in apps) {
+            list.addView(
+                CheckBox(this).apply {
+                    text = label
+                    isChecked = !RingListenerService.isAppMuted(this@SetupActivity, app)
+                    setTextColor(color(R.color.brand_text))
+                    buttonTintList = ColorStateList.valueOf(color(R.color.brand_accent))
+                    setPadding(dp(6), dp(10), 0, dp(10))
+                    setOnCheckedChangeListener { _, checked -> RingListenerService.setAppMuted(this@SetupActivity, app, !checked) }
+                },
+            )
+        }
+        showDialog(
+            dialog,
+            card("Apps auswählen").apply {
+                addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = if (apps.isEmpty()) {
+                            "Noch keine App hat etwas gemeldet. Jede App, die eine Benachrichtigung zeigt, erscheint hier."
+                        } else {
+                            "Nur angehakte Apps senden ihre Benachrichtigungen an den PC. Neue Apps sind angehakt."
+                        }
+                        setPadding(0, 0, 0, dp(8))
+                    },
+                )
+                addView(
+                    ScrollView(this@SetupActivity).apply {
+                        addView(list)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            if (apps.size > 6) dp(360) else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        )
+                    },
+                )
+                addView(primaryButton("Fertig") { dialog.dismiss() })
+            },
+        )
     }
 
     private fun regeneratePin() {
@@ -1198,7 +1315,8 @@ class SetupActivity : Activity() {
         // des Neuaufbaus ging verloren ("Aufwecken", "Entfernen", Geraet oeffnen).
         val showSecure = prefs().getBoolean(KEY_DEVICE_TAB_SECURE, true)
         val rendered = Triple(devices, devices.map { remoteStatus[it.url] }, showSecure)
-        if (rendered == renderedRemoteDevices) return
+        // Waehrend des Ziehens nicht neu aufbauen: neue Zeilen bekaemen das Loslassen nicht mehr mit.
+        if (rendered == renderedRemoteDevices || draggingRemote) return
         renderedRemoteDevices = rendered
         remoteContainer.removeAllViews()
 
@@ -1217,7 +1335,8 @@ class SetupActivity : Activity() {
         // uebersichtlich. Gibt es nur eine Sorte, braeuchte es keinen Tab.
         val tabs = devices.any { it.secure } && devices.any { !it.secure }
         if (tabs) remoteContainer.addView(deviceTabs(showSecure))
-        for (device in if (tabs) devices.filter { it.secure == showSecure } else devices) {
+        val shown = if (tabs) devices.filter { it.secure == showSecure } else devices
+        for ((index, device) in shown.withIndex()) {
             val status = remoteStatus[device.url]
             val dot = View(this).apply {
                 background = GradientDrawable().apply {
@@ -1256,6 +1375,22 @@ class SetupActivity : Activity() {
                     )
                     setOnClickListener { openRemote(device) }
                     pressScale(0.98f)
+                    // Gedrueckt halten und auf ein anderes Geraet ziehen aendert die Reihenfolge.
+                    if (shown.size > 1) {
+                        setOnLongClickListener { view ->
+                            draggingRemote = view.startDragAndDrop(null, View.DragShadowBuilder(view), device.url, 0)
+                            if (draggingRemote) view.alpha = 0.4f
+                            draggingRemote
+                        }
+                    }
+                    setOnDragListener { view, event -> dropOnRemote(view, event, device) }
+                    // Ziehen geht mit TalkBack nicht - dort dieselbe Aenderung als Aktion.
+                    shown.getOrNull(index - 1)?.let { above ->
+                        ViewCompat.addAccessibilityAction(this, "Nach oben verschieben") { _, _ -> moveRemote(device, above) }
+                    }
+                    shown.getOrNull(index + 1)?.let { below ->
+                        ViewCompat.addAccessibilityAction(this, "Nach unten verschieben") { _, _ -> moveRemote(device, below) }
+                    }
 
                     addView(dot)
                     addView(
@@ -1305,6 +1440,48 @@ class SetupActivity : Activity() {
                 },
             )
         }
+        if (shown.size > 1) {
+            remoteContainer.addView(
+                mutedText().apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    text = "Gedrückt halten und ziehen, um die Reihenfolge zu ändern."
+                    setPadding(0, dp(6), 0, dp(6))
+                },
+            )
+        }
+    }
+
+    private fun dropOnRemote(view: View, event: DragEvent, target: RemoteDevice): Boolean {
+        val url = event.localState as? String ?: return false
+        when (event.action) {
+            DragEvent.ACTION_DRAG_ENTERED -> if (url != target.url) {
+                view.foreground = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(withAlpha(color(R.color.brand_accent), 0x33))
+                }
+            }
+            DragEvent.ACTION_DRAG_EXITED -> view.foreground = null
+            DragEvent.ACTION_DROP -> {
+                draggingRemote = false
+                remoteDevices.load().firstOrNull { it.url == url }?.let { moveRemote(it, target) }
+            }
+            DragEvent.ACTION_DRAG_ENDED -> {
+                view.foreground = null
+                view.alpha = 1f
+                // Losgelassen ausserhalb der Liste: kein DROP, die Reihenfolge bleibt.
+                if (draggingRemote) {
+                    draggingRemote = false
+                    refreshRemoteDevices()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun moveRemote(device: RemoteDevice, target: RemoteDevice): Boolean {
+        remoteDevices.move(device.url, target.url)
+        refreshRemoteDevices()
+        return true
     }
 
     private fun deviceTabs(secureSelected: Boolean): View = LinearLayout(this).apply {
@@ -1557,6 +1734,7 @@ class SetupActivity : Activity() {
 
     private fun refreshUi() {
         refreshRemoteDevices()
+        showBackgroundOptions()
         // Nur solange der Bereich offen ist - sonst meldet sich das Handy ungefragt als Controller an.
         if (gamepadDevices.isShown) refreshGamepad()
 

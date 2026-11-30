@@ -91,6 +91,9 @@ class RemoteDevices(private val context: Context) {
         },
     )
 
+    /** Verschiebt `url` an die Stelle von `target` (Reihenfolge unter "Steuern"). */
+    fun move(url: String, target: String) = save(moved(load(), url, target))
+
     private fun save(devices: List<RemoteDevice>) {
         prefs.edit().putString(KEY, serialize(devices)).apply()
         // Das Widget zeigt Namen und Ziel des zuletzt geoeffneten Geraets.
@@ -145,6 +148,14 @@ class RemoteDevices(private val context: Context) {
                 }
                 else -> null
             }
+        }
+
+        // Nach unten gezogen landet das Geraet hinter dem Ziel, nach oben davor - es nimmt dessen Platz ein.
+        fun moved(devices: List<RemoteDevice>, url: String, target: String): List<RemoteDevice> {
+            val from = devices.indexOfFirst { it.url == url }
+            val to = devices.indexOfFirst { it.url == target }
+            if (from < 0 || to < 0 || from == to) return devices
+            return devices.toMutableList().apply { add(to, removeAt(from)) }
         }
 
         fun parse(json: String?): List<RemoteDevice> = try {

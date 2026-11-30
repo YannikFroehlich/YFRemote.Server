@@ -59,7 +59,8 @@ public sealed class YFRemoteWebSocketHandler(
             cursor => _ = SendPushAsync(socket, sendLock, cursor, client, cancellationToken))
         {
             DeviceName = deviceName ?? client,
-            MediaOnly = mediaOnly
+            MediaOnly = mediaOnly,
+            DeviceId = deviceId
         };
         // Ein Geraet mit "Nur Medien" darf die Datei ohnehin nicht laden. Die Hintergrundverbindung der
         // Android-App wartet nur aufs Klingeln: ohne Medienstatus und Angebote, sonst fragte der PC den
@@ -80,16 +81,16 @@ public sealed class YFRemoteWebSocketHandler(
         }
         using var mediaSubscription = background ? null : mediaStatus?.Subscribe(status =>
             _ = SendPushAsync(socket, sendLock, status, client, cancellationToken));
-        void OnRingRequested(Guid requested)
+        void OnPushRequested(Guid requested, object message)
         {
             if (requested == deviceId)
             {
-                _ = SendPushAsync(socket, sendLock, new RingMessage(), client, cancellationToken);
+                _ = SendPushAsync(socket, sendLock, message, client, cancellationToken);
             }
         }
         if (connectionRegistry is not null)
         {
-            connectionRegistry.RingRequested += OnRingRequested;
+            connectionRegistry.PushRequested += OnPushRequested;
         }
 
         try
@@ -146,7 +147,7 @@ public sealed class YFRemoteWebSocketHandler(
             fileOfferService.Offered -= OnFileOffered;
             if (connectionRegistry is not null)
             {
-                connectionRegistry.RingRequested -= OnRingRequested;
+                connectionRegistry.PushRequested -= OnPushRequested;
             }
             if (shutdownTimer is not null)
             {

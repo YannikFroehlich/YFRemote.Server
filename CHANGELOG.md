@@ -39,6 +39,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
     the clipboard in the background. A copy by keyboard shortcut is not noticed. Only text is synced
     this way.
   - Its permanent notification now says "YFRemote läuft im Hintergrund" and lists what is active.
+- Android app: the devices under "Steuern" can be reordered. Press and hold a device, then drop it
+  on another one to put it there; the app remembers the order. With TalkBack, the same is available
+  as "Nach oben verschieben" / "Nach unten verschieben".
 
 ### Fixed
 

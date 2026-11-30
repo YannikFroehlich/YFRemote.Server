@@ -17,6 +17,15 @@ class RemoteDevicesTest {
     }
 
     @Test
+    fun `moved device takes the place of the target`() {
+        val (a, b, c) = listOf("a", "b", "c").map { RemoteDevice("http://$it:5050", it) }
+        assertEquals(listOf(b, c, a), RemoteDevices.moved(listOf(a, b, c), a.url, c.url))
+        assertEquals(listOf(c, a, b), RemoteDevices.moved(listOf(a, b, c), c.url, a.url))
+        assertEquals(listOf(a, c, b), RemoteDevices.moved(listOf(a, b, c), b.url, c.url))
+        assertEquals(listOf(a, b, c), RemoteDevices.moved(listOf(a, b, c), a.url, "http://x:5050"))
+    }
+
+    @Test
     fun `address without port gets the default port`() {
         assertEquals("http://192.168.0.10:5050", RemoteDevices.normalizeAddress(" 192.168.0.10 "))
     }

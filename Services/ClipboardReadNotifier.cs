@@ -43,4 +43,11 @@ public sealed class ClipboardReadNotifier
             NotificationsEnabled?.Invoke(deviceName);
         }
     }
+
+    // Jede einzeln: das Handy schickt sie nur, solange dort "Benachrichtigungen an PC senden" an ist.
+    public event Action<PhoneNotification>? PhoneNotificationReceived;
+
+    public void NotifyPhoneNotification(PhoneNotification notification) => PhoneNotificationReceived?.Invoke(notification);
 }
+
+public sealed record PhoneNotification(string DeviceName, string App, string Title, string Text);

@@ -21,6 +21,21 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android app, "Steuern" → "Im Hintergrund erreichbar", modeled on Microsoft Phone Link. Both options
+  work over the background connection to the paired PCs:
+  - "Benachrichtigungen senden" shows the phone's notifications on the PC as Windows notifications.
+    You can switch them off in the YFRemote window under "Benachrichtigungen vom Handy". This needs
+    notification access on the phone.
+  - "Zwischenablage abgleichen" syncs the clipboard without opening the "Bildschirm" tab. Text copied
+    on the PC lands on the phone right away, with a short "Am PC kopiert" notification. Text copied
+    on the phone goes to the PC silently when you tap "Kopieren", so Ctrl+V on the PC pastes it. The
+    phone-to-PC direction needs the YFRemote accessibility service, because Android blocks reading
+    the clipboard in the background. A copy by keyboard shortcut is not noticed. Only text is synced
+    this way.
+  - Its permanent notification now says "YFRemote läuft im Hintergrund" and lists what is active.
+
 ### Fixed
 
 - "Fernzugriff": if the device window cannot load its WebView2 component, it now shows a message

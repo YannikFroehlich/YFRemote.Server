@@ -7,6 +7,16 @@ import org.junit.Test
 class RemoteDevicesTest {
 
     @Test
+    fun `copy buttons are recognized by their label`() {
+        for (label in listOf("Kopieren", "Link kopieren", "Copy", "Copy link", "TEXT KOPIEREN")) {
+            assertEquals(label, true, ClipboardSendActivity.isCopyLabel(label))
+        }
+        for (label in listOf(null, "", "Kopie speichern", "Copyright", "Einfügen", "kopiert")) {
+            assertEquals(label, false, ClipboardSendActivity.isCopyLabel(label))
+        }
+    }
+
+    @Test
     fun `address without port gets the default port`() {
         assertEquals("http://192.168.0.10:5050", RemoteDevices.normalizeAddress(" 192.168.0.10 "))
     }

@@ -42,6 +42,8 @@ public sealed partial class RemoteActionHandler(
     private const int MaxAppNameLength = 100;
     private const int MaxUrlLength = 2000;
     private const int MaxObsNameLength = 256;
+    private const int MaxPhoneNotificationTitleLength = 200;
+    private const int MaxPhoneNotificationTextLength = 1000;
 
     // Wortgleich im Client, der dafuer einen uebersetzten Hinweis zeigt.
     internal const string MediaOnlyError = "Not allowed for this device.";
@@ -91,6 +93,7 @@ public sealed partial class RemoteActionHandler(
                 "gamepaddisconnect" => HandleGamepadDisconnect(session),
                 "clipboardsync" => HandleClipboardSync(request, session),
                 "notifications" => HandleNotifications(request, session),
+                "phonenotification" => HandlePhoneNotification(request, session),
                 "systemstats" => HandleSystemStats(request, session),
                 "voicemeeter" => HandleVoicemeeterWatch(request, session),
                 "voicemeeterparameter" => HandleVoicemeeterParameter(request),
@@ -721,6 +724,29 @@ public sealed partial class RemoteActionHandler(
             clipboardReadNotifier?.NotifyNotificationsEnabled(session.DeviceName);
         }
 
+        return RemoteActionResponse.Ok();
+    }
+
+    // Gegenrichtung zu "notifications": eine Benachrichtigung des Handys, die der Tray anzeigt.
+    private RemoteActionResponse HandlePhoneNotification(RemoteActionRequest request, RemoteActionSession? session)
+    {
+        if (clipboardReadNotifier is null || session is null)
+        {
+            return Fail("Phone notifications are not supported.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > MaxAppNameLength)
+        {
+            return Fail($"Action 'phoneNotification' requires a name of at most {MaxAppNameLength} characters.");
+        }
+
+        if (request.Title?.Length > MaxPhoneNotificationTitleLength || request.Text?.Length > MaxPhoneNotificationTextLength)
+        {
+            return Fail("Phone notification title or text is too long.");
+        }
+
+        clipboardReadNotifier.NotifyPhoneNotification(
+            new PhoneNotification(session.DeviceName, request.Name.Trim(), request.Title?.Trim() ?? "", request.Text?.Trim() ?? ""));
         return RemoteActionResponse.Ok();
     }
 

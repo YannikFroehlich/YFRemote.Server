@@ -94,6 +94,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         clipboardReadNotifier.Read += OnClipboardRead;
         clipboardReadNotifier.SyncEnabled += OnClipboardSyncEnabled;
         clipboardReadNotifier.NotificationsEnabled += OnNotificationsEnabled;
+        clipboardReadNotifier.PhoneNotificationReceived += OnPhoneNotification;
         screenViewNotifier.Started += OnScreenViewStarted;
         screenViewNotifier.AudioStarted += OnScreenAudioStarted;
         shutdownTimer.Changed += OnShutdownTimerChanged;
@@ -289,6 +290,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             clipboardReadNotifier.Read -= OnClipboardRead;
             clipboardReadNotifier.SyncEnabled -= OnClipboardSyncEnabled;
             clipboardReadNotifier.NotificationsEnabled -= OnNotificationsEnabled;
+            clipboardReadNotifier.PhoneNotificationReceived -= OnPhoneNotification;
             screenViewNotifier.Started -= OnScreenViewStarted;
             screenViewNotifier.AudioStarted -= OnScreenAudioStarted;
             shutdownTimer.Changed -= OnShutdownTimerChanged;
@@ -513,6 +515,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 TrayNotification.PcNotifications,
                 "Benachrichtigungen weitergeleitet",
                 $"\"{deviceName}\" bekommt ab jetzt die Windows-Benachrichtigungen dieses PCs."));
+
+    // ShowBalloonTip lehnt einen leeren Text ab, daher steht App und Geraet immer darunter.
+    private void OnPhoneNotification(PhoneNotification notification) =>
+        uiDispatcher.BeginInvoke(() =>
+        {
+            var source = $"{notification.App} · {notification.DeviceName}";
+            Notify(
+                TrayNotification.PhoneNotifications,
+                notification.Title.Length > 0 ? notification.Title : notification.App,
+                notification.Text.Length > 0 ? $"{notification.Text}\n{source}" : source);
+        });
 
     private void OnScreenViewStarted(string deviceName) =>
         uiDispatcher.BeginInvoke(() =>
@@ -1097,5 +1110,6 @@ internal enum TrayNotification
     ScreenView,
     ScreenAudio,
     ShutdownTimer,
-    Confirmations
+    Confirmations,
+    PhoneNotifications
 }

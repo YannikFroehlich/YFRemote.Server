@@ -10,6 +10,9 @@ public sealed record RemoteActionRequest
 
     public string? Text { get; init; }
 
+    // phoneNotification: Titel der Benachrichtigung, App-Name in Name, Inhalt in Text.
+    public string? Title { get; init; }
+
     public int? DeltaX { get; init; }
 
     public int? DeltaY { get; init; }

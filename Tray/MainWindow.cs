@@ -641,6 +641,7 @@ internal sealed class MainWindow : Form
         (TrayNotification.FileSent, "Datei gesendet", "Ein Gerät hat eine angebotene Datei geladen."),
         (TrayNotification.Clipboard, "Zwischenablage", "Ein Gerät liest die Zwischenablage oder gleicht sie ab."),
         (TrayNotification.PcNotifications, "Benachrichtigungen weitergeleitet", "Ein Gerät bekommt ab jetzt die Windows-Benachrichtigungen."),
+        (TrayNotification.PhoneNotifications, "Benachrichtigungen vom Handy", "Benachrichtigungen, die die YFRemote-App eines Handys an diesen PC sendet."),
         (TrayNotification.ScreenView, "Bildschirm wird übertragen", "Ein Gerät sieht deinen Bildschirm."),
         (TrayNotification.ScreenAudio, "PC-Ton wird übertragen", "Ein Gerät hört den Ton deines PCs."),
         (TrayNotification.ShutdownTimer, "Ausschalt-Timer", "Ein Gerät plant Herunterfahren, Ruhemodus oder Bildschirm aus."),

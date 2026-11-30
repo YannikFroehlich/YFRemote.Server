@@ -94,6 +94,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Liest beim Zwischenablage-Abgleich kurz mit Fokus die Zwischenablage (Handy -> PC). Eigene,
+             leere Task-Affinitaet: sonst holte der Start die offene App mit nach vorn. -->
+        <activity
+            android:name=".remote.ClipboardSendActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".remote.MediaWidget"
             android:label="YFRemote Medien"

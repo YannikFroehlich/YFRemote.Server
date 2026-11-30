@@ -590,6 +590,38 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    public void Handle_PhoneNotification_RaisesTrayEventAndValidates()
+    {
+        var notifier = new ClipboardReadNotifier();
+        PhoneNotification? received = null;
+        notifier.PhoneNotificationReceived += n => received = n;
+        var handler = new RemoteActionHandler(
+            new RecordingInputService(),
+            new RecordingMouseService(),
+            new RecordingPowerService(),
+            NullLogger<RemoteActionHandler>.Instance,
+            clipboardReadNotifier: notifier);
+        using var session = new RemoteActionSession { DeviceName = "Handy" };
+
+        var ok = handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = " WhatsApp ", Title = "Anna", Text = "Hallo" },
+            session);
+        Assert.IsTrue(ok.Success, ok.Error);
+        Assert.AreEqual(new PhoneNotification("Handy", "WhatsApp", "Anna", "Hallo"), received);
+
+        received = null;
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneNotification", Name = "" }, session).Success);
+        Assert.IsFalse(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Text = new string('x', 1001) },
+            session).Success);
+        Assert.IsNull(received);
+
+        using var mediaOnly = new RemoteActionSession { DeviceName = "Handy", MediaOnly = true };
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneNotification", Name = "App" }, mediaOnly).Success);
+        Assert.IsNull(received);
+    }
+
+    [TestMethod]
     [DataRow("131072", true)]
     [DataRow("4711", false)]
     [DataRow("-1", false)]

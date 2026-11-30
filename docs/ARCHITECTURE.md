@@ -405,7 +405,12 @@ unpackaged app, but its `NotificationChanged` event needs package identity (`0x8
 the dev PC on 2026-11-10), hence the polling. The Client shows it for 8 s as a banner; its "Am PC
 entfernen" sends `dismissNotification` (`id`, digits only), which `IPcNotifications.Dismiss`
 (`UserNotificationListener.RemoveNotification`) turns into removing it from the PC's notification
-center too (not allowed for "Nur Medien"; unverified on a real toast). The app in front works the
+center too (not allowed for "Nur Medien"; unverified on a real toast). The opposite direction is the
+`phoneNotification` action (`name` = app, `title`, `text`; at most 100/200/1000 characters, not for
+"Nur Medien"), which the Android app sends with "Benachrichtigungen senden" (docs/ANDROID.md):
+`ClipboardReadNotifier.NotifyPhoneNotification` raises `PhoneNotificationReceived`, and the tray shows
+each one as a balloon (title, then text and "App · Gerät"; kind `PhoneNotifications`, switchable in
+the window like the others). Linux has no subscriber, so it is accepted and dropped there. The app in front works the
 same way on Windows only: after `{"type":"foregroundApp","enabled":true}` (also allowed for "Nur
 Medien") the broadcaster pushes `{"type":"foregroundApp","name"}` on every change, where `name` is
 the same file description as in the Mixer and the window list (`WindowsWindowService.ForegroundApp`,

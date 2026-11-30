@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import com.yfremote.android.remote.ClipboardSendActivity
+import com.yfremote.android.remote.RingListenerService
 
 // Android-Aequivalent zur Kombination aus WindowsMouseService/WindowsInputSender fuer alles,
 // was ueber Gesten und globale Aktionen laeuft (siehe PLAN.md, Stufen 2 und 4). Eine
@@ -51,7 +53,15 @@ class YFRemoteAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    // Zwischenablage-Abgleich Handy -> PC: ein Tippen auf "Kopieren" holt den Text (ClipboardSendActivity).
+    // Eine Bedienungshilfe darf dafuer aus dem Hintergrund ein Fenster starten.
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED || event.packageName == packageName) return
+        val label = event.text.joinToString(" ") + " " + (event.contentDescription ?: "")
+        if (ClipboardSendActivity.isCopyLabel(label) && RingListenerService.syncsClipboard(this)) {
+            ClipboardSendActivity.start(this)
+        }
+    }
 
     override fun onInterrupt() {}
 

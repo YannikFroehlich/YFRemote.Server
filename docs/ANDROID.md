@@ -82,7 +82,27 @@ process, so the WebView and the background socket never play two tones. That soc
 id 5) holding one OkHttp WebSocket per device with a stored token, `/ws?background=1` with a 30 s
 ping, reconnecting after 2 s / 5 s doubling to 1 min, and stopping on 401. It restarts on boot
 (`BootReceiver`), on app start, and whenever `RemoteDevices.setToken`/`remove` change the list.
-Without it, a ring only reaches the phone while `RemoteWebActivity` is connected. A third bridge, `window.YFRemoteMedia`, mirrors the target's `media`
+Without it, a ring only reaches the phone while `RemoteWebActivity` is connected. Its notification
+reads "YFRemote läuft im Hintergrund" and lists what runs over it. Two options in the same card
+(prefs `notifications`/`clipboard`, only effective while the service is on), modeled on Phone Link:
+- "Benachrichtigungen senden": `media/MediaAccessListener` (the notification listener that so far only
+  unlocked `MediaSessionManager`) sends every new clearable, non-ongoing, non-summary notification of
+  another app as `{"type":"phoneNotification","name","title","text"}` (trimmed to 100/200/1000
+  characters, the same title+text per key only once) over the open sockets
+  (`RingListenerService.broadcast`). The PC shows it as a tray balloon, see ARCHITECTURE.md.
+- "Zwischenablage abgleichen": each socket sends `clipboardSync` on open; a pushed `clipboard` text is
+  written to the phone clipboard with a silent "Am PC kopiert (PC)" notification (channel
+  `yfremote_clipboard`, id 6, gone after 10 s). Images are not synced this way. Phone to PC: since
+  Android 10 only the focused app or the selected IME may read the clipboard, so
+  `YFRemoteAccessibilityService` watches `TYPE_VIEW_CLICKED` for a label matching "kopieren"/"copy"
+  (`ClipboardSendActivity.isCopyLabel`) and 300 ms later starts the transparent
+  `ClipboardSendActivity` (own empty task affinity, an accessibility service may start activities
+  from the background), which reads the clipboard once it has window focus and posts it with
+  `POST /clipboard/text` to every paired device; the PC shows nothing for that. A copy by keyboard
+  shortcut or through an unlabeled button is missed. `RingListenerService.lastClipboard` keeps the
+  last text in either direction, so the PC's echo of a sent text and the same text from a second PC
+  stay silent.
+Not yet checked on a phone. A third bridge, `window.YFRemoteMedia`, mirrors the target's `media`
 push into a media notification: the Client's `MediaBridgeService` (`MEDIA_BRIDGE`) calls
 `update(json)` with title/artist/playing/position/duration/canSeek, `cover(dataUrl)` per new cover
 and `clear()` without a title, and `remote/RemoteMediaNotification` turns that into a

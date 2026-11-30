@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -22,6 +24,9 @@ import org.json.JSONObject
 // "Im Hintergrund erreichbar" (Tab "Steuern", standardmaessig aus): haelt zu jedem gekoppelten PC eine
 // Verbindung offen, damit "Gerät klingeln lassen" auch bei geschlossener App klingelt. Vordergrund-
 // Dienst, weil Android einer App im Hintergrund sonst nach wenigen Sekunden das Netz sperrt.
+// Ueber dieselben Verbindungen laufen, falls eingeschaltet, die Benachrichtigungen ans Handy
+// (MediaAccessListener) und der Zwischenablage-Abgleich PC -> Handy; Handy -> PC geht per
+// POST /clipboard/text (ClipboardSendActivity).
 // ponytail: dataSync wie die uebrigen Dienste; ab targetSdk 35 begrenzt Android ihn auf 6 h am Tag,
 // dann auf connectedDevice (mit CHANGE_NETWORK_STATE) umstellen.
 class RingListenerService : Service() {
@@ -37,6 +42,7 @@ class RingListenerService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        instance = this
         val notification = notification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -51,6 +57,7 @@ class RingListenerService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         closeAll()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -71,11 +78,17 @@ class RingListenerService : Service() {
 
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     opened = true
+                    if (syncsClipboard(this@RingListenerService)) {
+                        webSocket.send(JSONObject().put("type", "clipboardSync").put("enabled", true).toString())
+                    }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val message = runCatching { JSONObject(text) }.getOrNull() ?: return
-                    if (message.optString("type") == "ring") PhoneRinger.start(this@RingListenerService)
+                    when (message.optString("type")) {
+                        "ring" -> PhoneRinger.start(this@RingListenerService)
+                        "clipboard" -> message.optString("text").ifEmpty { null }?.let { main.post { receiveClipboard(it, device) } }
+                    }
                 }
 
                 // Schliesst der PC (Neustart, Beenden), muss die App den Abschluss bestaetigen, sonst kommt onClosed nie.
@@ -102,6 +115,34 @@ class RingListenerService : Service() {
         sockets += socket
     }
 
+    /** Eine Meldung an alle verbundenen PCs (Benachrichtigungen des Handys). */
+    fun broadcast(message: JSONObject) = main.post { sockets.forEach { it.send(message.toString()) } }
+
+    // Kommt der eigene, gerade gesendete Text vom PC zurueck (oder derselbe von einem zweiten PC),
+    // bleibt es still - "Am PC kopiert" nur fuer wirklich Neues.
+    private fun receiveClipboard(text: String, device: RemoteDevice) {
+        if (text == lastClipboard) return
+        lastClipboard = text
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("YFRemote", text))
+        val notifications = getSystemService(NotificationManager::class.java)
+        if (notifications.getNotificationChannel(CLIPBOARD_CHANNEL_ID) == null) {
+            notifications.createNotificationChannel(
+                NotificationChannel(CLIPBOARD_CHANNEL_ID, getString(R.string.clipboard_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { setSound(null, null) },
+            )
+        }
+        notifications.notify(
+            CLIPBOARD_NOTIFICATION_ID,
+            Notification.Builder(this, CLIPBOARD_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(getString(R.string.clipboard_copied_title, device.name))
+                .setContentText(text.take(200))
+                .setTimeoutAfter(10_000)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     private fun notification(): Notification {
         val notifications = getSystemService(NotificationManager::class.java)
         if (notifications.getNotificationChannel(CHANNEL_ID) == null) {
@@ -115,6 +156,13 @@ class RingListenerService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.listener_title))
+            .setContentText(
+                listOfNotNull(
+                    "Klingeln",
+                    "Benachrichtigungen an PC".takeIf { forwardsNotifications(this) },
+                    "Zwischenablage".takeIf { syncsClipboard(this) },
+                ).joinToString(" · "),
+            )
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -132,6 +180,19 @@ class RingListenerService : Service() {
         private const val CHANNEL_ID = "yfremote_listener"
         private const val PREFS = "ring_listener"
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_NOTIFICATIONS = "notifications"
+        private const val KEY_CLIPBOARD = "clipboard"
+        private const val CLIPBOARD_NOTIFICATION_ID = 6
+        private const val CLIPBOARD_CHANNEL_ID = "yfremote_clipboard"
+
+        /** Laufender Dienst, solange "Im Hintergrund erreichbar" an ist. */
+        @Volatile
+        var instance: RingListenerService? = null
+            private set
+
+        /** Zuletzt zwischen Handy und PC abgeglichener Text, gegen das Echo des PCs. */
+        @Volatile
+        var lastClipboard: String? = null
 
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
@@ -139,6 +200,35 @@ class RingListenerService : Service() {
         fun setEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
             if (enabled) refresh(context) else context.stopService(Intent(context, RingListenerService::class.java))
+        }
+
+        /** Benachrichtigungen des Handys an die PCs - nur zusammen mit dem Dienst. */
+        fun forwardsNotifications(context: Context): Boolean = isEnabled(context) && option(context, KEY_NOTIFICATIONS)
+
+        fun setForwardsNotifications(context: Context, enabled: Boolean) = setOption(context, KEY_NOTIFICATIONS, enabled)
+
+        fun syncsClipboard(context: Context): Boolean = isEnabled(context) && option(context, KEY_CLIPBOARD)
+
+        fun setSyncsClipboard(context: Context, enabled: Boolean) = setOption(context, KEY_CLIPBOARD, enabled)
+
+        private fun option(context: Context, key: String) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)
+
+        // Neu verbinden: der Abgleich wird beim Verbinden eingeschaltet, ausschalten schliesst ihn mit.
+        private fun setOption(context: Context, key: String, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, enabled).apply()
+            refresh(context)
+        }
+
+        /** Handy -> PC: an jeden gekoppelten PC, jeder in eigenem Thread, damit ein offline-PC nicht bremst. */
+        fun sendClipboard(context: Context, text: String) {
+            if (text == lastClipboard) return
+            lastClipboard = text
+            val devices = RemoteDevices(context)
+            devices.load().forEach { device ->
+                val token = devices.token(device.url) ?: return@forEach
+                Thread { RemoteClient(device, token).clipboardText(text) }.start()
+            }
         }
 
         /** Verbindet neu, falls an - nach Koppeln oder Entfernen eines Geraets. */

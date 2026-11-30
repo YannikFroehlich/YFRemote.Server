@@ -58,6 +58,9 @@ jobs:
           cd ..
           mkdir -p android/app/src/main/assets/www
           cp -R client/dist/YFRemote.Client/browser/. android/app/src/main/assets/www/
+          # Like release-android: assets/www is filled here, so Gradle's copyWebClient (local dev only) must not
+          # find client/dist - otherwise lint fails on its undeclared output ("implicit dependency").
+          rm -rf client/dist
 
       - name: JDK einrichten
         if: steps.signing.outputs.configured == 'true'

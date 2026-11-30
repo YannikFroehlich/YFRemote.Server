@@ -455,7 +455,9 @@ jobs:
           YFREMOTE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           YFREMOTE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          version_code=$(echo "${{ needs.release.outputs.version }}" | awk -F. '{print ($1 * 10000) + ($2 * 100) + $3}')
+          # Minuten seit 2026-01-01 UTC, wie android-beta.yml: waechst ueber Releases und Betas hinweg
+          # (bis v2.73.1 war es X*10000+Y*100+Z, z. B. 27301; der neue Wert liegt darueber).
+          version_code=$(( ($(date -u +%s) - 1767225600) / 60 ))
           gradle -p android assembleRelease \
             -PappVersionName=${{ needs.release.outputs.version }} \
             -PappVersionCode=$version_code

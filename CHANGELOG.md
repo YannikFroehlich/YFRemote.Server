@@ -21,6 +21,14 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android beta for YFAppstore: every push to `develop` builds a signed APK as the rolling
+  pre-release `beta` (`android-beta.yml`). Devices get it only with "Beta-Versionen erhalten"
+  switched on for YFRemote in YFAppstore; the in-app updater, Windows and Linux ignore it. The
+  Android `versionCode` is now minutes since 2026-01-01 (above the old `X*10000+Y*100+Z`), so a
+  beta is newer than the release before it and the next release newer than every beta.
+
 ### Fixed
 
 - "Fernzugriff": if the device window cannot load its WebView2 component, it now shows a message

@@ -23,6 +23,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly FileTransferService fileTransferService;
     private readonly FileOfferService fileOfferService;
     private readonly ClipboardReadNotifier clipboardReadNotifier;
+    private readonly PhoneToasts phoneToasts;
     private readonly ScreenViewNotifier screenViewNotifier;
     private readonly IGamepadService gamepadService;
     private readonly Icon trayIcon;
@@ -95,6 +96,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         clipboardReadNotifier.SyncEnabled += OnClipboardSyncEnabled;
         clipboardReadNotifier.NotificationsEnabled += OnNotificationsEnabled;
         clipboardReadNotifier.PhoneNotificationReceived += OnPhoneNotification;
+        clipboardReadNotifier.PhoneNotificationRemoved += OnPhoneNotificationRemoved;
+        // Am PC weggeklickt: das Handy entfernt sie auch.
+        phoneToasts = new PhoneToasts((deviceId, id) =>
+            connectionRegistry.Push(deviceId, new DismissPhoneNotificationMessage(id)));
         screenViewNotifier.Started += OnScreenViewStarted;
         screenViewNotifier.AudioStarted += OnScreenAudioStarted;
         shutdownTimer.Changed += OnShutdownTimerChanged;
@@ -291,6 +296,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             clipboardReadNotifier.SyncEnabled -= OnClipboardSyncEnabled;
             clipboardReadNotifier.NotificationsEnabled -= OnNotificationsEnabled;
             clipboardReadNotifier.PhoneNotificationReceived -= OnPhoneNotification;
+            clipboardReadNotifier.PhoneNotificationRemoved -= OnPhoneNotificationRemoved;
             screenViewNotifier.Started -= OnScreenViewStarted;
             screenViewNotifier.AudioStarted -= OnScreenAudioStarted;
             shutdownTimer.Changed -= OnShutdownTimerChanged;
@@ -520,12 +526,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void OnPhoneNotification(PhoneNotification notification) =>
         uiDispatcher.BeginInvoke(() =>
         {
+            if (!IsNotificationEnabled(TrayNotification.PhoneNotifications) || phoneToasts.Show(notification))
+            {
+                return;
+            }
+
             var source = $"{notification.App} · {notification.DeviceName}";
             Notify(
                 TrayNotification.PhoneNotifications,
                 notification.Title.Length > 0 ? notification.Title : notification.App,
                 notification.Text.Length > 0 ? $"{notification.Text}\n{source}" : source);
         });
+
+    private void OnPhoneNotificationRemoved(Guid deviceId, string id) => phoneToasts.Remove(deviceId, id);
 
     private void OnScreenViewStarted(string deviceName) =>
         uiDispatcher.BeginInvoke(() =>
@@ -610,8 +623,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _ => $"{connected} Geräte verbunden"
         };
         statusItem.Text = status;
-        notifyIcon.Text = $"YFRemote - {status}";
+        // Akku der verbundenen Handys, die ihn melden; NotifyIcon.Text wirft ab 128 Zeichen.
+        var phones = connected == 0
+            ? ""
+            : string.Concat(pairingService.GetPairedDevices()
+                .Select(device => (device.Name, Status: connectionRegistry.GetPhoneStatus(device.Id)))
+                .Where(phone => phone.Status is not null)
+                .Select(phone => $"\n{phone.Name}: {FormatPhoneStatus(phone.Status!)}"));
+        var text = $"YFRemote - {status}{phones}";
+        notifyIcon.Text = text.Length > 127 ? text[..127] : text;
     }
+
+    internal static string FormatPhoneStatus(PhoneStatus status) =>
+        $"Akku {status.BatteryLevel} %" + (status.Charging ? ", lädt" : "");
 
     internal void CopyDeviceAddress()
     {

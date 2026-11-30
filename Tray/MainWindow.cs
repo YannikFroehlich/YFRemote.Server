@@ -444,7 +444,11 @@ internal sealed class MainWindow : Form
                     g.FillEllipse(brush, cell.X, cell.Y + (cell.Height - dot) / 2, dot, dot);
                 }
 
-                var text = connected ? "Verbunden" : $"Zuletzt {device.LastSeenUtc.ToLocalTime():dd.MM. HH:mm}";
+                var text = !connected
+                    ? $"Zuletzt {device.LastSeenUtc.ToLocalTime():dd.MM. HH:mm}"
+                    : connectionRegistry.GetPhoneStatus(device.Id) is { } phone
+                        ? $"Verbunden · {TrayApplicationContext.FormatPhoneStatus(phone)}"
+                        : "Verbunden";
                 TextRenderer.DrawText(g, text, Font, Rectangle.FromLTRB(cell.X + dot + 8, cell.Top, cell.Right, cell.Bottom),
                     connected ? Theme.Success : Theme.Muted, flags);
                 break;
@@ -542,7 +546,9 @@ internal sealed class MainWindow : Form
         {
             device.Name,
             connectionRegistry.IsConnected(device.Id)
-                ? "● verbunden"
+                ? connectionRegistry.GetPhoneStatus(device.Id) is { } phone
+                    ? $"● verbunden, {TrayApplicationContext.FormatPhoneStatus(phone)}"
+                    : "● verbunden"
                 : $"zuletzt {device.LastSeenUtc.ToLocalTime():dd.MM. HH:mm}",
             device.MediaOnly ? "Nur Medien" : "Vollzugriff"
         }).ToList();

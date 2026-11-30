@@ -10,8 +10,13 @@ public sealed record RemoteActionRequest
 
     public string? Text { get; init; }
 
-    // phoneNotification: Titel der Benachrichtigung, App-Name in Name, Inhalt in Text.
+    // phoneNotification: Titel der Benachrichtigung, App-Name in Name, Inhalt in Text, Kennung in Id.
     public string? Title { get; init; }
+
+    // phoneStatus: Akkustand des Handys in Prozent und ob es laedt.
+    public int? BatteryLevel { get; init; }
+
+    public bool? Charging { get; init; }
 
     public int? DeltaX { get; init; }
 

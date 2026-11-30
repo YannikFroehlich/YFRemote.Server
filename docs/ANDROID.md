@@ -87,9 +87,16 @@ reads "YFRemote läuft im Hintergrund" and lists what runs over it. Two options 
 (prefs `notifications`/`clipboard`, only effective while the service is on), modeled on Phone Link:
 - "Benachrichtigungen senden": `media/MediaAccessListener` (the notification listener that so far only
   unlocked `MediaSessionManager`) sends every new clearable, non-ongoing, non-summary notification of
-  another app as `{"type":"phoneNotification","name","title","text"}` (trimmed to 100/200/1000
+  another app as `{"type":"phoneNotification","id","name","title","text"}` (trimmed to 100/200/1000
   characters, the same title+text per key only once) over the open sockets
-  (`RingListenerService.broadcast`). The PC shows it as a tray balloon, see ARCHITECTURE.md.
+  (`RingListenerService.broadcast`); `id` is the hex `hashCode` of the notification key
+  (`MediaAccessListener.idOf`). Removing it on the phone sends `phoneNotificationRemoved` with that
+  id; a `dismissPhoneNotification` push from the PC (dismissed there) makes the listener
+  `cancelNotification` it. "Apps auswählen" lists every app that has posted one since
+  (`seenApps`) with a checkbox; unticked ones (`mutedApps`) are not sent, new apps are. The PC shows
+  them as Windows notifications, see ARCHITECTURE.md.
+- The service also reports the battery (`ACTION_BATTERY_CHANGED`, only on a new level or charging
+  state, and on every connect) as `{"type":"phoneStatus","batteryLevel","charging"}`.
 - "Zwischenablage abgleichen": each socket sends `clipboardSync` on open; a pushed `clipboard` text is
   written to the phone clipboard with a silent "Am PC kopiert (PC)" notification (channel
   `yfremote_clipboard`, id 6, gone after 10 s). Images are not synced this way. Phone to PC: since

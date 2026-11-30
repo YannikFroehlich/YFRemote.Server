@@ -10,12 +10,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import com.yfremote.android.R
+import com.yfremote.android.media.MediaAccessListener
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -35,7 +38,32 @@ class RingListenerService : Service() {
     private val sockets = mutableListOf<WebSocket>()
     private var generation = 0
 
+    // Akkustand fuer das YFRemote-Fenster am PC; ACTION_BATTERY_CHANGED kommt auch bei jeder
+    // Temperaturaenderung, gesendet wird nur ein neuer Stand.
+    @Volatile
+    private var battery: JSONObject? = null
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level < 0 || scale <= 0) return
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val message = JSONObject()
+                .put("type", "phoneStatus")
+                .put("batteryLevel", level * 100 / scale)
+                .put("charging", status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+            if (message.toString() == battery?.toString()) return
+            battery = message
+            broadcast(message)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!isEnabled(this)) {
@@ -58,6 +86,7 @@ class RingListenerService : Service() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        unregisterReceiver(batteryReceiver)
         closeAll()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -78,6 +107,7 @@ class RingListenerService : Service() {
 
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     opened = true
+                    battery?.let { webSocket.send(it.toString()) }
                     if (syncsClipboard(this@RingListenerService)) {
                         webSocket.send(JSONObject().put("type", "clipboardSync").put("enabled", true).toString())
                     }
@@ -88,6 +118,9 @@ class RingListenerService : Service() {
                     when (message.optString("type")) {
                         "ring" -> PhoneRinger.start(this@RingListenerService)
                         "clipboard" -> message.optString("text").ifEmpty { null }?.let { main.post { receiveClipboard(it, device) } }
+                        "dismissPhoneNotification" -> message.optString("id").ifEmpty { null }?.let { id ->
+                            main.post { MediaAccessListener.instance?.dismiss(id) }
+                        }
                     }
                 }
 
@@ -182,6 +215,8 @@ class RingListenerService : Service() {
         private const val KEY_ENABLED = "enabled"
         private const val KEY_NOTIFICATIONS = "notifications"
         private const val KEY_CLIPBOARD = "clipboard"
+        private const val KEY_MUTED_APPS = "mutedApps"
+        private const val KEY_SEEN_APPS = "seenApps"
         private const val CLIPBOARD_NOTIFICATION_ID = 6
         private const val CLIPBOARD_CHANNEL_ID = "yfremote_clipboard"
 
@@ -210,6 +245,25 @@ class RingListenerService : Service() {
         fun syncsClipboard(context: Context): Boolean = isEnabled(context) && option(context, KEY_CLIPBOARD)
 
         fun setSyncsClipboard(context: Context, enabled: Boolean) = setOption(context, KEY_CLIPBOARD, enabled)
+
+        /** Apps, deren Benachrichtigungen nicht an den PC gehen ("Apps auswählen"). */
+        fun isAppMuted(context: Context, packageName: String): Boolean =
+            packageName in prefs(context).getStringSet(KEY_MUTED_APPS, emptySet())!!
+
+        fun setAppMuted(context: Context, packageName: String, muted: Boolean) {
+            val current = prefs(context).getStringSet(KEY_MUTED_APPS, emptySet())!!
+            prefs(context).edit().putStringSet(KEY_MUTED_APPS, if (muted) current + packageName else current - packageName).apply()
+        }
+
+        /** Apps, die schon einmal benachrichtigt haben - die Auswahl zeigt nur diese statt aller Apps. */
+        fun notifyingApps(context: Context): Set<String> = prefs(context).getStringSet(KEY_SEEN_APPS, emptySet())!!
+
+        fun rememberNotifyingApp(context: Context, packageName: String) {
+            val seen = notifyingApps(context)
+            if (packageName !in seen) prefs(context).edit().putStringSet(KEY_SEEN_APPS, seen + packageName).apply()
+        }
+
+        private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
         private fun option(context: Context, key: String) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)

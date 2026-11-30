@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Tests.Services;
 
@@ -619,6 +620,47 @@ public sealed class RemoteActionHandlerTests
         using var mediaOnly = new RemoteActionSession { DeviceName = "Handy", MediaOnly = true };
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneNotification", Name = "App" }, mediaOnly).Success);
         Assert.IsNull(received);
+    }
+
+    [TestMethod]
+    public void Handle_PhoneStatusAndRemoval_ReachRegistryAndTray()
+    {
+        var notifier = new ClipboardReadNotifier();
+        var registry = new WebSocketConnectionRegistry();
+        var deviceId = Guid.NewGuid();
+        (Guid, string)? removed = null;
+        notifier.PhoneNotificationRemoved += (device, id) => removed = (device, id);
+        PhoneNotification? received = null;
+        notifier.PhoneNotificationReceived += n => received = n;
+        var handler = new RemoteActionHandler(
+            new RecordingInputService(),
+            new RecordingMouseService(),
+            new RecordingPowerService(),
+            NullLogger<RemoteActionHandler>.Instance,
+            clipboardReadNotifier: notifier,
+            connectionRegistry: registry);
+        using var session = new RemoteActionSession { DeviceName = "Handy", DeviceId = deviceId };
+        using var cts = new CancellationTokenSource();
+        var registration = registry.Register(deviceId, cts);
+
+        Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "phoneStatus", BatteryLevel = 80, Charging = true }, session).Success);
+        Assert.AreEqual(new PhoneStatus(80, true), registry.GetPhoneStatus(deviceId));
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneStatus", BatteryLevel = 101, Charging = true }, session).Success);
+
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "1a2b", Title = "T" }, session).Success);
+        Assert.AreEqual(deviceId, received?.DeviceId);
+        Assert.AreEqual("1a2b", received?.Id);
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "not hex!" }, session).Success);
+        Assert.IsNull(received?.Id);
+
+        Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "phoneNotificationRemoved", Id = "1a2b" }, session).Success);
+        Assert.AreEqual((deviceId, "1a2b"), removed);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneNotificationRemoved" }, session).Success);
+
+        registration.Dispose();
+        Assert.IsNull(registry.GetPhoneStatus(deviceId));
     }
 
     [TestMethod]

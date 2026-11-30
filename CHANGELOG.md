@@ -28,6 +28,10 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   - "Benachrichtigungen senden" shows the phone's notifications on the PC as Windows notifications.
     You can switch them off in the YFRemote window under "Benachrichtigungen vom Handy". This needs
     notification access on the phone.
+    - Dismissing one on either side removes it on the other as well.
+    - "Apps auswählen" picks which apps send theirs to the PC.
+  - The PC shows the phone's battery level and whether it is charging, in the device list of the
+    YFRemote window and in the tray tooltip.
   - "Zwischenablage abgleichen" syncs the clipboard without opening the "Bildschirm" tab. Text copied
     on the PC lands on the phone right away, with a short "Am PC kopiert" notification. Text copied
     on the phone goes to the PC silently when you tap "Kopieren", so Ctrl+V on the PC pastes it. The

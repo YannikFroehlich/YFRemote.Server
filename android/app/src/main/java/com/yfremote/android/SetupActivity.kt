@@ -46,6 +46,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.webkit.WebStorage
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -558,6 +559,7 @@ class SetupActivity : Activity() {
                     show()
                 }
                 options.addView(notificationsButton)
+                options.addView(secondaryButton("Apps auswählen") { showNotificationAppsDialog() })
 
                 clipboard.row.setPadding(0, dp(14), 0, dp(10))
                 options.addView(clipboard.row)
@@ -957,6 +959,54 @@ class SetupActivity : Activity() {
         }
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    // Nur Apps, die schon benachrichtigt haben: alle installierten waeren eine lange Liste voller Apps,
+    // die nie etwas melden.
+    private fun showNotificationAppsDialog() {
+        val dialog = Dialog(this)
+        val apps = RingListenerService.notifyingApps(this)
+            .map { app -> app to runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString() }.getOrDefault(app) }
+            .sortedBy { it.second.lowercase() }
+        val list = column()
+        for ((app, label) in apps) {
+            list.addView(
+                CheckBox(this).apply {
+                    text = label
+                    isChecked = !RingListenerService.isAppMuted(this@SetupActivity, app)
+                    setTextColor(color(R.color.brand_text))
+                    buttonTintList = ColorStateList.valueOf(color(R.color.brand_accent))
+                    setPadding(dp(6), dp(10), 0, dp(10))
+                    setOnCheckedChangeListener { _, checked -> RingListenerService.setAppMuted(this@SetupActivity, app, !checked) }
+                },
+            )
+        }
+        showDialog(
+            dialog,
+            card("Apps auswählen").apply {
+                addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = if (apps.isEmpty()) {
+                            "Noch keine App hat etwas gemeldet. Jede App, die eine Benachrichtigung zeigt, erscheint hier."
+                        } else {
+                            "Nur angehakte Apps senden ihre Benachrichtigungen an den PC. Neue Apps sind angehakt."
+                        }
+                        setPadding(0, 0, 0, dp(8))
+                    },
+                )
+                addView(
+                    ScrollView(this@SetupActivity).apply {
+                        addView(list)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            if (apps.size > 6) dp(360) else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        )
+                    },
+                )
+                addView(primaryButton("Fertig") { dialog.dismiss() })
+            },
+        )
     }
 
     private fun regeneratePin() {

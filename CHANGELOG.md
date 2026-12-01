@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Android app: after an app update, "Im Hintergrund erreichbar" (ringing, notifications to the PC,
+  clipboard sync) only ran again once you opened the app. It now restarts by itself after an update,
+  like after a phone restart.
+
 ## [2.74.0] - 2026-11-30
 
 ### Added

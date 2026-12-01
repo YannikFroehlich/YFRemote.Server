@@ -202,10 +202,16 @@ class RingListenerService : Service() {
             .build()
     }
 
-    /** Startet den Dienst nach dem Hochfahren, wenn er an war. */
+    /**
+     * Startet den Dienst nach dem Hochfahren und nach einem App-Update, wenn er an war. Ohne das liefen
+     * Klingeln, Benachrichtigungen und Zwischenablage nach einem Update erst wieder, wenn man die App oeffnet.
+     * Beide Broadcasts duerfen laut Android einen Vordergrund-Dienst aus dem Hintergrund starten.
+     */
     class BootReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_BOOT_COMPLETED) refresh(context)
+            if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                refresh(context)
+            }
         }
     }
 

@@ -14,7 +14,9 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.yfremote.android"
+        // Package name registered for Android developer verification (com.yfremote.android was taken).
+        // The Kotlin namespace stays com.yfremote.android.
+        applicationId = "de.yfserver.yfremote"
         minSdk = 26
         targetSdk = 34
         versionCode = appVersionCode

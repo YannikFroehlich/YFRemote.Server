@@ -84,7 +84,8 @@ process, so the WebView and the background socket never play two tones. That soc
 `ring_listener` prefs): a `dataSync` foreground service (silent notification `yfremote_listener`,
 id 5) holding one OkHttp WebSocket per device with a stored token, `/ws?background=1` with a 30 s
 ping, reconnecting after 2 s / 5 s doubling to 1 min, and stopping on 401. It restarts on boot
-(`BootReceiver`), on app start, and whenever `RemoteDevices.setToken`/`remove` change the list.
+(`BootReceiver`), after an app update (`MY_PACKAGE_REPLACED` on the same receiver; an update kills
+the service and Android does not restart it, checked on an emulator on 2026-12-01), on app start, and whenever `RemoteDevices.setToken`/`remove` change the list.
 Without it, a ring only reaches the phone while `RemoteWebActivity` is connected. Its notification
 reads "YFRemote läuft im Hintergrund" and lists what runs over it. Two options in the same card
 (prefs `notifications`/`clipboard`, only effective while the service is on), modeled on Phone Link:

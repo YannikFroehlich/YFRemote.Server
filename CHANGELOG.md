@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.74.2] - 2026-12-01
+
 ### Fixed
 
 - Android app: after an app update, "Im Hintergrund erreichbar" (ringing, notifications to the PC,

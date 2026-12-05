@@ -10,6 +10,25 @@ public sealed class WindowsPhoneToastsTests
     private static readonly byte[] SamplePng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
 
     [TestMethod]
+    public void ResolveAppId_PrefersShortcutAumidFromSqVersion()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(dir, "sq.version"),
+                """<?xml version="1.0" encoding="utf-8"?><package><metadata><id>YFRemoteDev</id><shortcutAumid>velopack.YFRemoteDev</shortcutAumid></metadata></package>""");
+
+            Assert.AreEqual("velopack.YFRemoteDev", PhoneToasts.ResolveAppId(dir, null));
+            Assert.AreEqual("velopack.YFRemoteDev", PhoneToasts.ResolveAppId(dir, @"C:\Fallback\YFRemote.exe"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void BuildToastXml_IncludesAppLogoOverride_WhenIconPathProvided()
     {
         var notification = new PhoneNotification("Handy", "WhatsApp", "Anna", "Hallo");

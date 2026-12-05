@@ -6,7 +6,7 @@ internal static class WindowsStartupService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "YFRemote";
-    private const string LauncherFileName = "YFRemote.exe";
+    private static readonly string[] LauncherFileNames = ["YFRemote.exe", "YFRemote Dev.exe"];
 
     // Beim Windows-Start bleibt YFRemote im Infobereich; jeder andere Start oeffnet das Fenster.
     internal const string AutostartArgument = "--autostart";
@@ -79,10 +79,16 @@ internal static class WindowsStartupService
             return null;
         }
 
-        var launcherPath = Path.Combine(appDirectory.Parent.FullName, LauncherFileName);
-        return File.Exists(launcherPath)
-            ? Path.GetFullPath(launcherPath)
-            : null;
+        foreach (var fileName in LauncherFileNames)
+        {
+            var launcherPath = Path.Combine(appDirectory.Parent.FullName, fileName);
+            if (File.Exists(launcherPath))
+            {
+                return Path.GetFullPath(launcherPath);
+            }
+        }
+
+        return null;
     }
 
     internal static string? NormalizeCommand(string? command)

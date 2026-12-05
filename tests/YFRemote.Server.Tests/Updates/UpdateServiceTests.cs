@@ -24,6 +24,17 @@ public sealed class UpdateServiceTests
         var updateService = new UpdateService(CreateTestLocator("1.2.3"));
 
         Assert.AreEqual("1.2.3", updateService.CurrentVersion);
+        Assert.IsFalse(updateService.IsDevBuild);
+    }
+
+    [TestMethod]
+    public async Task DevBuild_DisablesStableSelfUpdates()
+    {
+        var updateService = new UpdateService(CreateTestLocator("2.74.2-dev.572"));
+
+        Assert.IsTrue(updateService.IsDevBuild);
+        Assert.IsFalse(updateService.CanUpdate);
+        Assert.IsNull(await updateService.CheckForUpdatesAsync());
     }
 
     private static TestVelopackLocator CreateTestLocator(string version) =>

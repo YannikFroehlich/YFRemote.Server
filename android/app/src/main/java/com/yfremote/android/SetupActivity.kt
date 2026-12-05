@@ -1015,10 +1015,11 @@ class SetupActivity : Activity() {
 
     // Wie der Tray unter Windows: beim Start und danach alle 6 Stunden, solange die App offen ist.
     private fun checkForUpdate() {
+        val current = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        if (current.contains("-dev", ignoreCase = true)) return
         val now = SystemClock.elapsedRealtime()
         if (lastUpdateCheck != 0L && now - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return
         lastUpdateCheck = now
-        val current = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         remoteCheckExecutor.execute {
             val release = try {
                 fetchLatestRelease()

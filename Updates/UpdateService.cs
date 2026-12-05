@@ -17,15 +17,27 @@ public sealed class UpdateService(IVelopackLocator? locator = null)
         options: null,
         locator);
 
-    public bool CanUpdate => updateManager.IsInstalled;
+    public bool IsDevBuild => IsDevVersion(CurrentVersion);
+
+    // Develop-Builds (z. B. 2.74.2-dev.572) aktualisieren sich ueber den privaten App Store, nie ueber
+    // das stabile GitHub-Release (in SemVer waere 2.74.2 sonst "neuer" als 2.74.2-dev.572).
+    public bool CanUpdate => updateManager.IsInstalled && !IsDevBuild;
 
     public string CurrentVersion =>
         updateManager.CurrentVersion?.ToString() ?? GetAssemblyVersion();
 
     public Task<UpdateInfo?> CheckForUpdatesAsync()
     {
+        if (!CanUpdate)
+        {
+            return Task.FromResult<UpdateInfo?>(null);
+        }
+
         return updateManager.CheckForUpdatesAsync();
     }
+
+    internal static bool IsDevVersion(string? version) =>
+        !string.IsNullOrWhiteSpace(version) && version.Contains("-dev", StringComparison.OrdinalIgnoreCase);
 
     public Task DownloadUpdatesAsync(UpdateInfo update, Action<int>? progress = null)
     {

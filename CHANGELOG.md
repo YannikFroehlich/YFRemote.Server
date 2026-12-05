@@ -29,6 +29,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   synced.
 - Android app: the permanent background notification now clearly shows which PC is connected
   ("YFRemote – Verbunden mit <PC>") or connecting, and tapping it opens the Settings view directly.
+- Android app: background clipboard sync ("Zwischenablage abgleichen") now also syncs images in
+  both directions (PC ↔ phone), with a thumbnail preview in the "Am PC kopiert" notification and
+  automatic PNG conversion for WebP/HEIC images copied on Android.
 
 ## [2.74.2] - 2026-12-01
 

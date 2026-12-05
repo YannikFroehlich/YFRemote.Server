@@ -1,9 +1,13 @@
 package com.yfremote.android.remote
 
 import com.yfremote.android.remote.RingListenerService.ConnectionState
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 class RingListenerServiceTest {
 
@@ -81,5 +85,37 @@ class RingListenerServiceTest {
             "Tippen, um einen PC auszuwählen",
             RingListenerService.notificationSubtitle(ConnectionState.NO_DEVICE, forwardsNotifications = false, syncsClipboard = false),
         )
+    }
+
+    @Test
+    fun `direct image MIME check only passes formats Windows Image FromStream accepts`() {
+        assertTrue(RingListenerService.isSupportedDirectImageMime("image/png"))
+        assertTrue(RingListenerService.isSupportedDirectImageMime("IMAGE/JPEG; charset=binary"))
+        assertFalse(RingListenerService.isSupportedDirectImageMime("image/webp"))
+        assertFalse(RingListenerService.isSupportedDirectImageMime("image/heic"))
+        assertFalse(RingListenerService.isSupportedDirectImageMime("text/plain"))
+    }
+
+    @Test
+    fun `calculateInSampleSize downscales large screenshots safely`() {
+        assertEquals(1, RingListenerService.calculateInSampleSize(400, 300, 512))
+        assertEquals(1, RingListenerService.calculateInSampleSize(1024, 768, 512))
+        assertEquals(2, RingListenerService.calculateInSampleSize(1920, 1080, 512))
+        assertEquals(4, RingListenerService.calculateInSampleSize(3840, 2160, 512))
+    }
+
+    @Test
+    fun `sha256Hex matches standard SHA-256 digest`() {
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            RingListenerService.sha256Hex("abc".toByteArray()),
+        )
+    }
+
+    @Test
+    fun `readBounded reads within limit and returns null when stream exceeds limit`() {
+        val data = byteArrayOf(1, 2, 3, 4, 5)
+        assertArrayEquals(data, RemoteClient.readBounded(ByteArrayInputStream(data), 5))
+        assertNull(RemoteClient.readBounded(ByteArrayInputStream(data), 4))
     }
 }

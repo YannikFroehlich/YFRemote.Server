@@ -24,6 +24,9 @@ public sealed class YFRemoteWebSocketHandler(
     // durchgehenden Flut (Bug oder Missbrauch). Bewegen/Scrollen sendet pro Animationsframe eine
     // Nachricht (~60-120/s bei hoher Bildwiederholrate), daher deutlich darüber ansetzen.
     internal const int MaxMessagesPerRateLimitWindow = 120;
+    // Stiftdaten im Zeichentablett laufen auf 120-240-Hz-Displays gleichmaessig alle ~8 ms, damit
+    // Programme wie Paint glatte Kurven statt eckiger Bursts zeichnen.
+    internal const int MaxPenMessagesPerRateLimitWindow = 300;
     private static readonly TimeSpan RateLimitWindow = TimeSpan.FromSeconds(1);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -44,6 +47,7 @@ public sealed class YFRemoteWebSocketHandler(
         logger.LogInformation("WebSocket client connected: {Client}", client);
 
         var rateLimiter = new FixedWindowRateLimiter(timeProvider, MaxMessagesPerRateLimitWindow, RateLimitWindow);
+        var penRateLimiter = new FixedWindowRateLimiter(timeProvider, MaxPenMessagesPerRateLimitWindow, RateLimitWindow);
         // Vibrationsmeldungen kommen auf einem Treiber-Thread, parallel zu den Antworten - ein
         // WebSocket erlaubt aber nur ein SendAsync gleichzeitig.
         var sendLock = new SemaphoreSlim(1, 1);
@@ -117,7 +121,8 @@ public sealed class YFRemoteWebSocketHandler(
                 }
 
                 RemoteActionResponse response;
-                if (!rateLimiter.TryAcquire())
+                var activeLimiter = IsPenMessage(receivedMessage.Payload) ? penRateLimiter : rateLimiter;
+                if (!activeLimiter.TryAcquire())
                 {
                     logger.LogWarning("WebSocket client {Client} exceeded the message rate limit.", client);
                     response = RemoteActionResponse.Fail("Rate limit exceeded.") with
@@ -183,6 +188,54 @@ public sealed class YFRemoteWebSocketHandler(
             logger.LogWarning(ex, "Invalid WebSocket JSON payload.");
             return RemoteActionResponse.Fail("Invalid JSON.");
         }
+    }
+
+    private static bool IsPenMessage(ReadOnlyMemory<byte>? payload)
+    {
+        if (payload is null || payload.Value.IsEmpty)
+        {
+            return false;
+        }
+
+        try
+        {
+            var reader = new Utf8JsonReader(payload.Value.Span);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            {
+                return false;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    return false;
+                }
+
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var isType = reader.ValueTextEquals("type"u8);
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (isType)
+                    {
+                        return reader.TokenType == JsonTokenType.String
+                            && string.Equals(reader.GetString(), "pen", StringComparison.OrdinalIgnoreCase);
+                    }
+
+                    reader.Skip();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        return false;
     }
 
     // Die requestId gehoert auch in die Ablehnung, sonst wartet der Client auf die Antwort zu

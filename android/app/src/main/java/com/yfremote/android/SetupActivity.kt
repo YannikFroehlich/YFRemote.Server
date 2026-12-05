@@ -148,6 +148,13 @@ class SetupActivity : Activity() {
     private val remoteCheckExecutor = Executors.newSingleThreadExecutor()
     private lateinit var foundContainer: LinearLayout
     private lateinit var foundStatus: TextView
+    private lateinit var usbStatus: StatusRow
+    private lateinit var usbHint: TextView
+    private lateinit var usbConnectButton: Button
+    // Ergebnis der letzten USB-Pruefung auf 127.0.0.1:15050 (automatischer ADB-Tunnel vom PC).
+    @Volatile
+    private var usbHealth: JSONObject? = null
+    private var renderedUsb: Any? = null
     // Ergebnis der letzten Netzwerksuche: Adresse und /health-Antwort (null, wenn sie fehlte).
     @Volatile
     private var foundDevices: List<Pair<String, JSONObject?>> = emptyList()
@@ -553,6 +560,19 @@ class SetupActivity : Activity() {
                 addView(remoteContainer)
                 addView(primaryButton("QR-Code scannen") { scanQrCode() })
                 addView(secondaryButton("Adresse eingeben") { showAddDeviceDialog() })
+            },
+        )
+        addView(
+            card("USB-Kabel").apply {
+                usbStatus = statusRow()
+                addView(usbStatus.row)
+                usbHint = mutedText().apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    setPadding(0, 0, 0, dp(6))
+                }
+                addView(usbHint)
+                usbConnectButton = primaryButton("Per USB verbinden") { openUsbRemote() }
+                addView(usbConnectButton)
             },
         )
         addView(
@@ -1422,11 +1442,36 @@ class SetupActivity : Activity() {
         refreshUi()
     }
 
+    private fun openUsbRemote() {
+        val name = usbHealth?.optString("name").orEmpty().trim().ifEmpty { "PC" }
+        openRemote(RemoteDevice(RemoteDevices.USB_URL, "$name (USB)"))
+    }
+
+    private fun refreshUsbCard() {
+        val health = usbHealth
+        val name = health?.optString("name").orEmpty().trim().ifEmpty { "PC" }
+        val rendered = (health != null) to name
+        if (rendered == renderedUsb) return
+        renderedUsb = rendered
+
+        if (health != null) {
+            usbStatus.set("$name per USB bereit", color(R.color.brand_ok))
+            usbHint.text = "Direkte Kabelverbindung ohne WLAN-Latenz · 127.0.0.1:${RemoteDevices.USB_PORT}"
+            usbConnectButton.visibility = View.VISIBLE
+        } else {
+            usbStatus.set("Kein PC per USB verbunden", color(R.color.brand_text_muted))
+            usbHint.text = "USB-Kabel einstecken und USB-Debugging aktivieren – der PC richtet die Verbindung automatisch ein."
+            usbConnectButton.visibility = View.GONE
+        }
+    }
+
     private fun checkRemoteDevices(devices: List<RemoteDevice>) {
-        if (devices.isEmpty() || !remoteCheckRunning.compareAndSet(false, true)) return
+        if (!remoteCheckRunning.compareAndSet(false, true)) return
 
         remoteCheckExecutor.execute {
             try {
+                // Kurzer Timeout fuer localhost: ohne USB-Tunnel lehnt Android sofort ab.
+                usbHealth = fetchHealth(RemoteDevice(RemoteDevices.USB_URL, "USB"), timeoutMs = 400)
                 for (device in devices) {
                     val health = fetchHealth(device)
                     remoteStatus[device.url] = health?.optString("platform") ?: OFFLINE
@@ -1448,14 +1493,14 @@ class SetupActivity : Activity() {
 
     // /health ist ohne Kopplung erreichbar und nennt Plattform und MAC - reicht fuer "online".
     // null heisst offline.
-    private fun fetchHealth(device: RemoteDevice): JSONObject? = try {
+    private fun fetchHealth(device: RemoteDevice, timeoutMs: Int = 1500): JSONObject? = try {
         (URL("${device.url}/health").openConnection() as HttpURLConnection).run {
             // HTTPS-Geraet: normale TLS-Pruefung, aber gegen seine gepinnte CA.
             if (this is HttpsURLConnection && device.ca != null) {
                 sslSocketFactory = PinnedCa.sslContext(PinnedCa.parse(Base64.decode(device.ca, Base64.DEFAULT))).socketFactory
             }
-            connectTimeout = 1500
-            readTimeout = 1500
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
             try {
                 if (responseCode == 200) JSONObject(inputStream.bufferedReader().readText()) else null
             } finally {
@@ -1577,6 +1622,7 @@ class SetupActivity : Activity() {
         // Nur pruefen, solange die Liste sichtbar ist - sonst laeuft im Hintergrund unnoetig Netzverkehr.
         if (remoteContainer.isShown) checkRemoteDevices(devices)
         if (remoteContainer.isShown && System.currentTimeMillis() - lastSearch > SEARCH_INTERVAL_MS) searchNetwork()
+        refreshUsbCard()
         refreshFound()
         // Nur bei einer Aenderung neu aufbauen: refreshUi laeuft alle 2 s, und ein Tipp genau waehrend
         // des Neuaufbaus ging verloren ("Aufwecken", "Entfernen", Geraet oeffnen).

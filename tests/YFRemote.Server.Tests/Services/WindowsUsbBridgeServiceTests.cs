@@ -1,0 +1,49 @@
+using YFRemote.Server.Services;
+
+namespace YFRemote.Server.Tests.Services;
+
+[TestClass]
+public sealed class WindowsUsbBridgeServiceTests
+{
+    [TestMethod]
+    public void ParseDeviceSerials_ReturnsOnlyAuthorizedUsbDevices()
+    {
+        var output = """
+            * daemon not running; starting now at tcp:5037
+            * daemon started successfully
+            List of devices attached
+            R52W123456A	device
+            R52W999999B	unauthorized
+            R52W000000C	offline
+            192.168.178.109:5555	device
+            """;
+
+        var serials = WindowsUsbBridgeService.ParseDeviceSerials(output);
+
+        CollectionAssert.AreEqual(new[] { "R52W123456A" }, serials.ToArray());
+    }
+
+    [TestMethod]
+    public void FindAdbPath_ChecksPathThenLocalAppDataAndroidSdk()
+    {
+        var sdkPath = Path.Combine(@"C:\Users\Test\AppData\Local", "Android", "Sdk", "platform-tools", "adb.exe");
+
+        var fromPath = WindowsUsbBridgeService.FindAdbPath(
+            pathEnv: @"C:\Tools;C:\Other",
+            localAppData: @"C:\Users\Test\AppData\Local",
+            fileExists: p => string.Equals(p, @"C:\Tools\adb.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.AreEqual(@"C:\Tools\adb.exe", fromPath);
+
+        var fromSdk = WindowsUsbBridgeService.FindAdbPath(
+            pathEnv: @"C:\Tools",
+            localAppData: @"C:\Users\Test\AppData\Local",
+            fileExists: p => string.Equals(p, sdkPath, StringComparison.OrdinalIgnoreCase));
+        Assert.AreEqual(sdkPath, fromSdk);
+
+        var missing = WindowsUsbBridgeService.FindAdbPath(
+            pathEnv: "",
+            localAppData: @"C:\Users\Test\AppData\Local",
+            fileExists: _ => false);
+        Assert.IsNull(missing);
+    }
+}

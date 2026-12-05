@@ -482,6 +482,29 @@ public sealed class YFRemoteWebSocketHandlerTests
         await AwaitHandlerAsync(handleTask);
     }
 
+    [TestMethod]
+    public async Task HandleAsync_PenMessagesUseDedicatedHigherRateLimit()
+    {
+        await using var pair = await WebSocketPair.CreateAsync();
+        var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        var handleTask = CreateHandler(timeProvider: timeProvider).HandleAsync(pair.Server, "test-client", CancellationToken.None);
+
+        for (var i = 0; i < YFRemoteWebSocketHandler.MaxMessagesPerRateLimitWindow + 20; i++)
+        {
+            await SendTextAsync(pair.Client, """{"type":"pen","pen":null}""");
+            var penResponse = await ReceiveResponseAsync(pair.Client);
+            Assert.AreNotEqual("Rate limit exceeded.", penResponse.Error);
+        }
+
+        // Normale Nachrichten haben weiterhin ihr eigenes Kontingent.
+        await SendTextAsync(pair.Client, """{"type":"key","keys":["ENTER"]}""");
+        var keyResponse = await ReceiveResponseAsync(pair.Client);
+        Assert.IsTrue(keyResponse.Success, keyResponse.Error);
+
+        await CloseClientAsync(pair.Client);
+        await AwaitHandlerAsync(handleTask);
+    }
+
     private sealed class NoOpPowerService : IPowerService
     {
         public void Shutdown()

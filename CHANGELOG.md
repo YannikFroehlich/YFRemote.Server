@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.75.0] - 2026-12-05
+
 ### Changed
 
 - Android app: background sync (clipboard, phone notifications, battery level, and "Gerät klingeln

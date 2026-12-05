@@ -516,6 +516,7 @@ internal static class Program
             TimeSpan.FromMilliseconds(50),
             announceCurrent: true,
             services.GetRequiredService<ILogger<PollingBroadcaster<ScreenCursorMessage>>>()));
+        builder.Services.AddHostedService<WindowsUsbBridgeService>();
 #else
         builder.Services.AddSingleton<LinuxInputSender>();
         builder.Services.AddSingleton<IInputService, LinuxInputService>();

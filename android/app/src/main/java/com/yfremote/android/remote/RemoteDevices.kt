@@ -22,6 +22,7 @@ data class RemoteDevice(
     /** "192.168.0.5:5050" - nur noch Nebeninfo unter dem Namen. */
     val address: String get() = url.substringAfter("://")
     val secure: Boolean get() = url.startsWith("https://")
+    val usb: Boolean get() = url == RemoteDevices.USB_URL
 }
 
 /** Inhalt eines YFRemote-QR-Codes; `caSha256` nur bei HTTPS mit Fingerabdruck der CA, `httpPort` dort,
@@ -113,6 +114,10 @@ class RemoteDevices(private val context: Context) {
         private const val KEY = "devices"
         private const val KEY_LAST = "last"
         const val DEFAULT_PORT = 5050
+        // Fester Lokalport fuer den automatischen ADB-USB-Tunnel von WindowsUsbBridgeService
+        // (kollidiert nicht mit einem eigenen Android-Server auf 5050).
+        const val USB_PORT = 15050
+        const val USB_URL = "http://127.0.0.1:$USB_PORT"
 
         /** "192.168.0.5", "pc.local:5060" oder "http://..." -> "http://host:port", sonst null. */
         fun normalizeAddress(input: String): String? {

@@ -45,9 +45,10 @@ const MAX_VIDEO_WIDTH = 2560;
 const DRAG_THRESHOLD_PX = 8;
 const ZOOM_STEP = 1.15;
 const MAX_TOUCH_POINTS = 10;
-// 120-Hz-Displays wuerden mit jedem Animationsframe an das 120-Nachrichten/s-Limit des Servers stossen.
-// 16 ms (~60 Pakete/s) buendelt weiterhin alle 120-240-Hz-Stiftpunkte in `penPoints`, ohne das Limit zu reissen.
+// Scrollen/Touch auf 16 ms (~60/s) drosseln; der Stift hat ein eigenes 300/s-Limit am Server und
+// sendet alle ~7 ms (120 Hz auf Samsung-Tablets) gleichmaessig statt in 16-ms-Bursts fuer glatte Kurven.
 const INPUT_INTERVAL_MS = 16;
+const PEN_FLUSH_INTERVAL_MS = 7;
 // PointerEvent.buttons eines Stifts mit Kontakt: Spitze (1) oder Radierer (32).
 const PEN_CONTACT = 1 | 32;
 const STALL_CHECK_MS = 1000;
@@ -552,7 +553,7 @@ export class DrawingTabletComponent implements OnDestroy {
 
     this.penFrame = requestAnimationFrame(() => {
       this.penFrame = null;
-      if (performance.now() - this.lastPenAt < INPUT_INTERVAL_MS) {
+      if (performance.now() - this.lastPenAt < PEN_FLUSH_INTERVAL_MS) {
         this.schedulePenFlush();
       } else {
         this.flushPenBatch();

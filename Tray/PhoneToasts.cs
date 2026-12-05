@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Security;
+using System.Security.Cryptography;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 using YFRemote.Server.Services;
@@ -13,11 +15,18 @@ namespace YFRemote.Server.Tray;
 // zeigt). Ein "dotnet run" hat keine Verknuepfung, dort bleibt es bei der Sprechblase.
 internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
 {
+    private const int MaxCachedIcons = 50;
+
     private static readonly (Environment.SpecialFolder Folder, string Id)[] KnownFolders =
     [
         (Environment.SpecialFolder.ProgramFiles, "{6D809377-6AF0-444B-8957-A3773F02200E}"),
         (Environment.SpecialFolder.LocalApplicationData, "{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}"),
     ];
+
+    private static readonly string IconCacheDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "YFRemote",
+        "toast-icons");
 
     private readonly string? appId = AppIdFor(WindowsStartupService.GetLauncherPath());
 
@@ -45,6 +54,79 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
         return launcherPath;
     }
 
+    internal static string BuildToastXml(PhoneNotification notification, string? iconPath)
+    {
+        var iconElement = iconPath is { Length: > 0 }
+            ? $"<image placement=\"appLogoOverride\" hint-crop=\"none\" src=\"{SecurityElement.Escape(new Uri(iconPath).AbsoluteUri)}\" />"
+            : "";
+        return "<toast><visual><binding template=\"ToastGeneric\">" +
+            iconElement +
+            $"<text>{SecurityElement.Escape(notification.Title.Length > 0 ? notification.Title : notification.App)}</text>" +
+            (notification.Text.Length > 0 ? $"<text>{SecurityElement.Escape(notification.Text)}</text>" : "") +
+            $"<text placement=\"attribution\">{SecurityElement.Escape($"{notification.App} · {notification.DeviceName}")}</text>" +
+            "</binding></visual></toast>";
+    }
+
+    // Schreibt das validierte App-Icon nach Hash-Name in den lokalen Cache; dieselbe App (z. B. WhatsApp)
+    // nutzt bei jeder weiteren Benachrichtigung dieselbe Datei.
+    internal static string? SaveIcon(byte[]? png, string directory, int maxFiles = MaxCachedIcons)
+    {
+        if (png is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(png))[..16];
+            var path = Path.Combine(directory, $"{hash}.png");
+            if (!File.Exists(path))
+            {
+                var tmp = path + ".tmp";
+                File.WriteAllBytes(tmp, png);
+                File.Move(tmp, path, overwrite: true);
+                PruneIcons(directory, maxFiles);
+            }
+            else
+            {
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            }
+
+            return path;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static void PruneIcons(string directory, int maxFiles)
+    {
+        try
+        {
+            var files = new DirectoryInfo(directory).GetFiles("*.png");
+            if (files.Length <= maxFiles)
+            {
+                return;
+            }
+
+            foreach (var old in files.OrderByDescending(f => f.LastWriteTimeUtc).Skip(maxFiles))
+            {
+                try
+                {
+                    old.Delete();
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
     // false: nicht angezeigt (keine App-ID, Windows lehnt ab) - der Aufrufer zeigt dann die Sprechblase.
     public bool Show(PhoneNotification notification)
     {
@@ -55,13 +137,9 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
 
         try
         {
+            var iconPath = SaveIcon(notification.IconPng, IconCacheDir);
             var xml = new XmlDocument();
-            xml.LoadXml(
-                "<toast><visual><binding template=\"ToastGeneric\">" +
-                $"<text>{SecurityElement.Escape(notification.Title.Length > 0 ? notification.Title : notification.App)}</text>" +
-                (notification.Text.Length > 0 ? $"<text>{SecurityElement.Escape(notification.Text)}</text>" : "") +
-                $"<text placement=\"attribution\">{SecurityElement.Escape($"{notification.App} · {notification.DeviceName}")}</text>" +
-                "</binding></visual></toast>");
+            xml.LoadXml(BuildToastXml(notification, iconPath));
             var toast = new ToastNotification(xml);
             if (notification is { DeviceId: { } deviceId, Id: { } id })
             {

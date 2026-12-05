@@ -411,7 +411,7 @@ public sealed class YFRemoteWebSocketHandlerTests
         await using var pair = await WebSocketPair.CreateAsync();
         var handleTask = CreateHandler().HandleAsync(pair.Server, "test-client", CancellationToken.None);
 
-        var oversizedText = $$"""{"type":"text","text":"{{new string('a', 20_000)}}"}""";
+        var oversizedText = $$"""{"type":"text","text":"{{new string('a', YFRemoteWebSocketHandler.MaxMessageBytes + 1)}}"}""";
         await SendTextAsync(pair.Client, oversizedText);
         var response = await ReceiveResponseAsync(pair.Client);
 

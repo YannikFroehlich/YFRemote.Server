@@ -32,6 +32,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 - Android app: background clipboard sync ("Zwischenablage abgleichen") now also syncs images in
   both directions (PC ↔ phone), with a thumbnail preview in the "Am PC kopiert" notification and
   automatic PNG conversion for WebP/HEIC images copied on Android.
+- Windows & Android: forwarded phone notifications ("Benachrichtigungen an PC") now display the
+  originating Android app's logo (e.g. WhatsApp) in the Windows toast notification instead of the
+  generic YFRemote icon.
 
 ## [2.74.2] - 2026-12-01
 

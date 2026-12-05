@@ -91,10 +91,12 @@ shows the live connection state ("YFRemote – Verbunden mit <PC>", "Verbinde mi
 (prefs `notifications`/`clipboard`, only effective while the service is on), modeled on Phone Link:
 - "Benachrichtigungen senden": `media/MediaAccessListener` (the notification listener that so far only
   unlocked `MediaSessionManager`) sends every new clearable, non-ongoing, non-summary notification of
-  another app as `{"type":"phoneNotification","id","name","title","text"}` (trimmed to 100/200/1000
-  characters, the same title+text per key only once) over the single Sync PC socket
+  another app as `{"type":"phoneNotification","id","name","title","text","icon"}` (trimmed to 100/200/1000
+  characters, the same title+text per key only once, with the app's launcher icon cached per package as a
+  Base64 PNG ≤ 24 KB) over the single Sync PC socket
   (`RingListenerService.broadcast`, only while `CONNECTED`); `id` is the hex `hashCode` of the notification key
-  (`MediaAccessListener.idOf`). Removing it on the phone sends `phoneNotificationRemoved` with that
+  (`MediaAccessListener.idOf`). On Windows, `PhoneToasts` caches the validated PNG by hash in
+  `%LOCALAPPDATA%\YFRemote\toast-icons\` and displays it via `appLogoOverride` in the toast. Removing it on the phone sends `phoneNotificationRemoved` with that
   id; a `dismissPhoneNotification` push from the PC (dismissed there) makes the listener
   `cancelNotification` it. "Apps auswählen" lists every app that has posted one since
   (`seenApps`) with a checkbox; unticked ones (`mutedApps`) are not sent, new apps are. The PC shows

@@ -46,6 +46,9 @@ public sealed partial class RemoteActionHandler(
     private const int MaxObsNameLength = 256;
     private const int MaxPhoneNotificationTitleLength = 200;
     private const int MaxPhoneNotificationTextLength = 1000;
+    private const int MaxPhoneNotificationIconBytes = 32 * 1024;
+    private const int MaxPhoneNotificationIconBase64Length = 48_000;
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     // Wortgleich im Client, der dafuer einen uebersetzten Hinweis zeigt.
     internal const string MediaOnlyError = "Not allowed for this device.";
@@ -750,6 +753,7 @@ public sealed partial class RemoteActionHandler(
         }
 
         var id = IsPhoneNotificationId(request.Id) ? request.Id : null;
+        var iconPng = DecodePhoneNotificationIcon(request.Icon);
         clipboardReadNotifier.NotifyPhoneNotification(
             new PhoneNotification(
                 session.DeviceName,
@@ -757,8 +761,32 @@ public sealed partial class RemoteActionHandler(
                 request.Title?.Trim() ?? "",
                 request.Text?.Trim() ?? "",
                 session.DeviceId,
-                id));
+                id,
+                iconPng));
         return RemoteActionResponse.Ok();
+    }
+
+    private static byte[]? DecodePhoneNotificationIcon(string? base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64) || base64.Length > MaxPhoneNotificationIconBase64Length)
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(base64);
+            if (bytes.Length < PngSignature.Length || bytes.Length > MaxPhoneNotificationIconBytes)
+            {
+                return null;
+            }
+
+            return bytes.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature) ? bytes : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     private RemoteActionResponse HandlePhoneNotificationRemoved(RemoteActionRequest request, RemoteActionSession? session)

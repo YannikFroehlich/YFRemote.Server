@@ -56,4 +56,12 @@ public sealed class ClipboardReadNotifier
 }
 
 // Id: Kennung des Handys fuer diese Benachrichtigung, null bei einer aelteren App (dann kein Abgleich).
-public sealed record PhoneNotification(string DeviceName, string App, string Title, string Text, Guid? DeviceId = null, string? Id = null);
+// IconPng: optionales App-Logo als PNG (z. B. WhatsApp), fuer Windows-Toast appLogoOverride.
+public sealed record PhoneNotification(
+    string DeviceName,
+    string App,
+    string Title,
+    string Text,
+    Guid? DeviceId = null,
+    string? Id = null,
+    byte[]? IconPng = null);

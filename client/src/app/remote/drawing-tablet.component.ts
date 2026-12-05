@@ -45,7 +45,9 @@ const MAX_VIDEO_WIDTH = 2560;
 const DRAG_THRESHOLD_PX = 8;
 const ZOOM_STEP = 1.15;
 const MAX_TOUCH_POINTS = 10;
-const TOUCH_INTERVAL_MS = 16;
+// 120-Hz-Displays wuerden mit jedem Animationsframe an das 120-Nachrichten/s-Limit des Servers stossen.
+// 16 ms (~60 Pakete/s) buendelt weiterhin alle 120-240-Hz-Stiftpunkte in `penPoints`, ohne das Limit zu reissen.
+const INPUT_INTERVAL_MS = 16;
 // PointerEvent.buttons eines Stifts mit Kontakt: Spitze (1) oder Radierer (32).
 const PEN_CONTACT = 1 | 32;
 const STALL_CHECK_MS = 1000;
@@ -150,6 +152,7 @@ export class DrawingTabletComponent implements OnDestroy {
   private lastPenState: PenPoint | null = null;
   private pendingPenPoints: PenPoint[] = [];
   private penFrame: number | null = null;
+  private lastPenAt = 0;
 
   // Finger: entweder echter Touch (Schalter "Finger") oder 2-Finger-Zoom/Scroll (Standard).
   private readonly touchSlots = new Map<number, { id: number; clientX: number; clientY: number }>();
@@ -165,6 +168,7 @@ export class DrawingTabletComponent implements OnDestroy {
   private pendingScrollX = 0;
   private pendingScrollY = 0;
   private scrollFrame: number | null = null;
+  private lastScrollAt = 0;
 
   private streamGeneration = 0;
   private videoAbort: AbortController | null = null;
@@ -216,6 +220,8 @@ export class DrawingTabletComponent implements OnDestroy {
     this.remote.saveScreenMonitor((event.target as HTMLSelectElement).value);
     if (this.showScreen()) {
       this.videoAbort?.abort();
+      this.jpegAbort.abort();
+      this.jpegAbort = new AbortController();
     }
   }
 
@@ -546,7 +552,11 @@ export class DrawingTabletComponent implements OnDestroy {
 
     this.penFrame = requestAnimationFrame(() => {
       this.penFrame = null;
-      this.flushPenBatch();
+      if (performance.now() - this.lastPenAt < INPUT_INTERVAL_MS) {
+        this.schedulePenFlush();
+      } else {
+        this.flushPenBatch();
+      }
     });
   }
 
@@ -564,6 +574,7 @@ export class DrawingTabletComponent implements OnDestroy {
     this.pendingPenPoints = [];
     this.lastPenState = batch[batch.length - 1];
     this.penInRange = true;
+    this.lastPenAt = performance.now();
     const monitor = this.remote.screenMonitor();
     const monitorPart = monitor === null ? {} : { monitor };
     if (batch.length === 1) {
@@ -672,7 +683,7 @@ export class DrawingTabletComponent implements OnDestroy {
 
     this.touchFrame = requestAnimationFrame(() => {
       this.touchFrame = null;
-      if (performance.now() - this.lastTouchAt < TOUCH_INTERVAL_MS) {
+      if (performance.now() - this.lastTouchAt < INPUT_INTERVAL_MS) {
         this.scheduleTouch();
       } else {
         this.sendTouch();
@@ -784,8 +795,17 @@ export class DrawingTabletComponent implements OnDestroy {
   }
 
   private scheduleScroll(): void {
-    this.scrollFrame ??= requestAnimationFrame(() => {
+    if (this.scrollFrame !== null) {
+      return;
+    }
+
+    this.scrollFrame = requestAnimationFrame(() => {
       this.scrollFrame = null;
+      if (performance.now() - this.lastScrollAt < INPUT_INTERVAL_MS) {
+        this.scheduleScroll();
+        return;
+      }
+
       const clamp = (value: number) =>
         Math.max(-MAX_SCROLL_DELTA, Math.min(MAX_SCROLL_DELTA, Math.round(value)));
       const x = clamp(this.pendingScrollX);
@@ -793,6 +813,7 @@ export class DrawingTabletComponent implements OnDestroy {
       this.pendingScrollX -= x;
       this.pendingScrollY -= y;
       if (x !== 0 || y !== 0) {
+        this.lastScrollAt = performance.now();
         this.remote.sendAction({
           type: 'mouseScroll',
           ...(y !== 0 ? { delta: y } : {}),

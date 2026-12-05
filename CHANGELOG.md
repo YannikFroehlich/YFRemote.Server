@@ -21,6 +21,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Changed
+
+- Android app: background sync (clipboard, phone notifications, battery level, and "Gerät klingeln
+  lassen") now connects to exactly one PC that you explicitly choose in the new Settings view
+  (gear icon at the top right). Opening another PC under "Steuern" no longer affects which PC is
+  synced.
+- Android app: the permanent background notification now clearly shows which PC is connected
+  ("YFRemote – Verbunden mit <PC>") or connecting, and tapping it opens the Settings view directly.
+
 ## [2.74.2] - 2026-12-01
 
 ### Fixed

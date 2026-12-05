@@ -21,6 +21,23 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Changed
+
+- Android app: background sync (clipboard, phone notifications, battery level, and "Gerät klingeln
+  lassen") now connects to exactly one PC that you explicitly choose in the new Settings view
+  (gear icon at the top right). Opening another PC under "Steuern" no longer affects which PC is
+  synced.
+- Android app: the permanent background notification now clearly shows which PC is connected
+  ("YFRemote – Verbunden mit <PC>") or connecting, and tapping it opens the Settings view directly.
+- Android app: background clipboard sync ("Zwischenablage abgleichen") now also syncs images in
+  both directions (PC ↔ phone), with a thumbnail preview in the "Am PC kopiert" notification and
+  automatic PNG conversion for WebP/HEIC images copied on Android.
+- Windows & Android: forwarded phone notifications ("Benachrichtigungen an PC") now display the
+  originating Android app's logo (e.g. WhatsApp) in the Windows toast notification instead of the
+  generic YFRemote icon.
+
+## [2.74.2] - 2026-12-01
+
 ### Fixed
 
 - Android app: after an app update, "Im Hintergrund erreichbar" (ringing, notifications to the PC,

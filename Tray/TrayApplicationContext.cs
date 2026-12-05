@@ -175,6 +175,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 ? "Nach Updates suchen..."
                 : "Updates nach Installation verfügbar");
         updateItem.Enabled = updateService.CanUpdate;
+        updateItem.Visible = !updateService.IsDevBuild;
         updateItem.Click += async (_, _) => await HandleUpdateClickAsync();
 
         startWithWindowsItem = new ToolStripMenuItem("Mit Windows starten")

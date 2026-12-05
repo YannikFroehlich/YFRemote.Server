@@ -11,10 +11,14 @@
     <string name="ring_channel_name">Gerät suchen</string>
     <string name="ring_title">Der PC sucht dieses Gerät</string>
     <string name="ring_stop">Stopp</string>
-    <string name="listener_channel_name">Im Hintergrund erreichbar</string>
-    <string name="listener_title">YFRemote läuft im Hintergrund</string>
+    <string name="listener_channel_name">PC-Verbindung (Hintergrund)</string>
+    <string name="listener_title_connected">YFRemote – Verbunden mit %1$s</string>
+    <string name="listener_title_connecting">YFRemote – Verbinde mit %1$s …</string>
+    <string name="listener_title_auth_required">YFRemote – %1$s neu koppeln</string>
+    <string name="listener_title_no_device">YFRemote – Kein PC gewählt</string>
     <string name="clipboard_channel_name">Zwischenablage vom PC</string>
     <string name="clipboard_copied_title">Am PC kopiert (%1$s)</string>
+    <string name="clipboard_copied_image">Bild in der Zwischenablage</string>
     <string name="widget_description">Wiedergabe und Lautstärke des zuletzt geöffneten Geräts</string>
     <string name="widget_no_device">Zuerst ein Gerät in YFRemote öffnen</string>
     <string name="widget_volume_down">Leiser</string>

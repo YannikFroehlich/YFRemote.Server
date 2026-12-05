@@ -1,6 +1,7 @@
 package com.yfremote.android.remote
 
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
@@ -52,6 +53,54 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
     /** POST /clipboard/text - Text in die Zwischenablage des Geraets. */
     fun clipboardText(text: String): Result =
         post("/clipboard/text", JSONObject().put("text", text).toString().toRequestBody(JSON))
+
+    /** GET /clipboard/image - aktuelles Bild der PC-Zwischenablage als PNG, null ohne Bild oder bei Fehler. */
+    fun getClipboardImage(maxBytes: Int = MAX_CLIPBOARD_IMAGE_BYTES): ByteArray? {
+        val request = Request.Builder()
+            .url(device.url + "/clipboard/image")
+            .header("Authorization", "Bearer $token")
+            .header("Origin", device.url)
+            .get()
+            .build()
+        return try {
+            http.newCall(request).execute().use { response ->
+                if (response.code != 200) return null
+                val len = response.body?.contentLength() ?: -1L
+                if (len > maxBytes) return null
+                response.body?.byteStream()?.let { readBounded(it, maxBytes) }
+            }
+        } catch (e: IOException) {
+            null
+        }
+    }
+
+    /** POST /clipboard/image - Bild in die Zwischenablage des PCs; liefert Ergebnis + serverseitige imageId gegen Echo. */
+    fun clipboardImage(bytes: ByteArray, mimeType: String = "image/png"): Pair<Result, String?> {
+        val fileName = if (mimeType.equals("image/jpeg", ignoreCase = true)) "clipboard.jpg" else "clipboard.png"
+        val form = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("image", fileName, bytes.toRequestBody(mimeType.toMediaTypeOrNull()))
+            .build()
+        val request = Request.Builder()
+            .url(device.url + "/clipboard/image")
+            .header("Authorization", "Bearer $token")
+            .header("Origin", device.url)
+            .post(form)
+            .build()
+        return try {
+            http.newCall(request).execute().use { response ->
+                val body = response.body?.string()
+                if (response.isSuccessful) {
+                    val imageId = body?.let { runCatching { JSONObject(it).optString("imageId") }.getOrNull() }?.ifEmpty { null }
+                    Result.Ok to imageId
+                } else {
+                    failure(response.code, body) to null
+                }
+            }
+        } catch (e: IOException) {
+            Result.Unreachable to null
+        }
+    }
 
     /**
      * Eine Aktion ueber /ws, wie ein Button im Web-Client. Wartet auf die Antwort mit derselben
@@ -159,7 +208,22 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
     }
 
     internal companion object {
+        const val MAX_CLIPBOARD_IMAGE_BYTES = 20 * 1024 * 1024
         private val JSON = "application/json".toMediaTypeOrNull()
+
+        /** Liest hoechstens [maxBytes] aus [input]; bei mehr Bytes wird abgebrochen und null geliefert. */
+        fun readBounded(input: InputStream, maxBytes: Int): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) return out.toByteArray()
+                total += n
+                if (total > maxBytes) return null
+                out.write(buf, 0, n)
+            }
+        }
 
         // RemoteActionHandler.MediaOnlyError - dieselbe Ablehnung bei /ws und den Bearer-Endpunkten.
         private const val MEDIA_ONLY_ERROR = "Not allowed for this device."

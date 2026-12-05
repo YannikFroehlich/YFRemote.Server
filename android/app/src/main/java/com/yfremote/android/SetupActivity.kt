@@ -115,6 +115,12 @@ class SetupActivity : Activity() {
     private lateinit var gamepadDevices: LinearLayout
     private lateinit var gamepadPageView: View
     private val gamepadListener = { refreshGamepad() }
+    private lateinit var navigationView: View
+    private lateinit var settingsPageView: View
+    private lateinit var settingsButton: ImageView
+    private var settingsOpen = false
+    private var renderedSyncDevices: Any? = null
+    private val syncListener = { runOnUiThread { showBackgroundOptions() } }
     private var currentSection = -1
     private var renderedPairedDevices: Any? = null
     private lateinit var headerView: View
@@ -195,12 +201,18 @@ class SetupActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleUpdateStatus(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
+            intent.removeExtra(EXTRA_OPEN_SETTINGS)
+            showSettings(true)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         BluetoothGamepad.listeners += gamepadListener
+        RingListenerService.listeners += syncListener
         refreshHandler.post(refreshRunnable)
         checkForUpdate()
         if (installAfterPermission) {
@@ -211,8 +223,18 @@ class SetupActivity : Activity() {
 
     override fun onPause() {
         BluetoothGamepad.listeners -= gamepadListener
+        RingListenerService.listeners -= syncListener
         refreshHandler.removeCallbacks(refreshRunnable)
         super.onPause()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (settingsOpen) {
+            showSettings(false)
+            return
+        }
+        super.onBackPressed()
     }
 
     override fun onDestroy() {
@@ -238,6 +260,11 @@ class SetupActivity : Activity() {
             root.addView(it.page)
             (it.page as ViewGroup).layoutTransition = smoothResize()
         }
+        settingsPageView = settingsPage().apply {
+            visibility = View.GONE
+            (this as ViewGroup).layoutTransition = smoothResize()
+        }
+        root.addView(settingsPageView)
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -245,6 +272,7 @@ class SetupActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         val navigation = navigationBar()
+        navigationView = navigation
 
         return column().apply {
             background = backgroundGlow()
@@ -258,6 +286,10 @@ class SetupActivity : Activity() {
                 insets
             }
             showSection(prefs().getInt(KEY_SECTION, 0).coerceIn(sections.indices))
+            if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
+                intent.removeExtra(EXTRA_OPEN_SETTINGS)
+                showSettings(true)
+            }
         }
     }
 
@@ -417,6 +449,40 @@ class SetupActivity : Activity() {
         prefs().edit().putInt(KEY_SECTION, index).apply()
     }
 
+    private fun showSettings(open: Boolean) {
+        if (open == settingsOpen) return
+        settingsOpen = open
+        if (open) {
+            sections.forEach { it.page.visibility = View.GONE }
+            settingsPageView.visibility = View.VISIBLE
+            navigationView.visibility = View.GONE
+            settingsButton.setImageResource(R.drawable.ic_nav_close)
+            settingsButton.setColorFilter(color(R.color.brand_text))
+            settingsButton.contentDescription = "Einstellungen schließen"
+            subtitleText.swapText("Einstellungen")
+            showBackgroundOptions()
+            val page = settingsPageView as ViewGroup
+            val cards = (0 until page.childCount).map { page.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+            animateIn(cards, 0, dp(24))
+        } else {
+            settingsPageView.visibility = View.GONE
+            navigationView.visibility = View.VISIBLE
+            settingsButton.setImageResource(R.drawable.ic_nav_settings)
+            settingsButton.setColorFilter(color(R.color.brand_text_muted))
+            settingsButton.contentDescription = "Einstellungen"
+            val index = currentSection.coerceIn(sections.indices)
+            sections.forEachIndexed { i, section ->
+                section.page.visibility = if (i == index) View.VISIBLE else View.GONE
+            }
+            subtitleText.swapText(sections[index].subtitle)
+            val page = sections[index].page as ViewGroup
+            val cards = (0 until page.childCount).map { page.getChildAt(it) }
+            animateIn(cards, 0, dp(24))
+            if (sections[index].page === gamepadPageView) refreshGamepad()
+            refreshRemoteDevices()
+        }
+    }
+
     private fun animateIn(views: List<View>, fromX: Int, fromY: Int) {
         views.forEachIndexed { i, view ->
             view.alpha = 0f
@@ -501,93 +567,266 @@ class SetupActivity : Activity() {
                 addView(secondaryButton("Erneut suchen") { searchNetwork() })
             },
         )
+    }
+
+    private fun settingsPage(): View = column().apply {
+        val connectionStatus = statusRow()
+        val syncDevicesContainer = column()
+        lateinit var toggleSyncButton: Button
+        lateinit var optionsCard: View
+        val notifications = statusRow()
+        val clipboard = statusRow()
+        lateinit var notificationsButton: Button
+        lateinit var clipboardButton: Button
+
         addView(
-            card("Im Hintergrund erreichbar").apply {
-                val status = statusRow()
-                addView(status.row)
+            card("Synchronisierter PC").apply {
+                addView(connectionStatus.row)
                 addView(
                     mutedText().apply {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                        text = "Hält die Verbindung zu den gekoppelten PCs, damit „Gerät klingeln lassen“ auch bei " +
-                            "geschlossener App klingelt. Darüber laufen auch Benachrichtigungen und Zwischenablage. " +
-                            "Eine dauerhafte Benachrichtigung zeigt, dass YFRemote im Hintergrund läuft. Kostet etwas Akku."
-                        setPadding(0, 0, 0, dp(14))
+                        text = "Hält eine dauerhafte Verbindung zu genau einem PC für Zwischenablage, " +
+                            "Handy-Benachrichtigungen, Akkustand und „Gerät klingeln lassen“. Eine dauerhafte " +
+                            "Benachrichtigung zeigt jederzeit, welcher PC verbunden ist. Das Öffnen eines anderen " +
+                            "PCs unter „Steuern“ ändert diese Auswahl nicht."
+                        setPadding(0, 0, 0, dp(12))
                     },
                 )
-                lateinit var button: Button
-                val options = column()
-                val notifications = statusRow()
-                val clipboard = statusRow()
-                lateinit var notificationsButton: Button
-                lateinit var clipboardButton: Button
-                fun show() {
-                    val on = RingListenerService.isEnabled(this@SetupActivity)
-                    if (on) status.set("An", color(R.color.brand_ok)) else status.set("Aus", color(R.color.brand_text_muted))
-                    button.text = if (on) "Ausschalten" else "Einschalten"
-                    options.visibility = if (on) View.VISIBLE else View.GONE
-
-                    val forwards = RingListenerService.forwardsNotifications(this@SetupActivity)
-                    val listener = NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)
-                    when {
-                        !forwards -> notifications.set("Benachrichtigungen an PC: aus", color(R.color.brand_text_muted))
-                        listener -> notifications.set("Benachrichtigungen an PC: an", color(R.color.brand_ok))
-                        else -> notifications.set("Benachrichtigungen an PC: Zugriff fehlt", color(R.color.brand_warn))
-                    }
-                    notificationsButton.text = if (forwards) "Nicht mehr senden" else "Benachrichtigungen senden"
-
-                    val syncs = RingListenerService.syncsClipboard(this@SetupActivity)
-                    when {
-                        !syncs -> clipboard.set("Zwischenablage: aus", color(R.color.brand_text_muted))
-                        YFRemoteAccessibilityService.instance != null -> clipboard.set("Zwischenablage: an", color(R.color.brand_ok))
-                        else -> clipboard.set("Zwischenablage: nur PC → Handy", color(R.color.brand_warn))
-                    }
-                    clipboardButton.text = if (syncs) "Abgleich ausschalten" else "Zwischenablage abgleichen"
+                addView(syncDevicesContainer)
+                toggleSyncButton = secondaryButton("") {
+                    RingListenerService.setEnabled(
+                        this@SetupActivity,
+                        !RingListenerService.isEnabled(this@SetupActivity),
+                    )
+                    renderedSyncDevices = null
+                    renderedRemoteDevices = null
+                    showBackgroundOptions()
+                    refreshRemoteDevices()
                 }
-                showBackgroundOptions = ::show
-                button = secondaryButton("") {
-                    RingListenerService.setEnabled(this@SetupActivity, !RingListenerService.isEnabled(this@SetupActivity))
-                    show()
-                }
-                addView(button)
-
-                notifications.row.setPadding(0, dp(14), 0, dp(10))
-                options.addView(notifications.row)
-                notificationsButton = secondaryButton("") {
-                    val enable = !RingListenerService.forwardsNotifications(this@SetupActivity)
-                    RingListenerService.setForwardsNotifications(this@SetupActivity, enable)
-                    if (enable && !NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)) {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    }
-                    show()
-                }
-                options.addView(notificationsButton)
-                options.addView(secondaryButton("Apps auswählen") { showNotificationAppsDialog() })
-
-                clipboard.row.setPadding(0, dp(14), 0, dp(10))
-                options.addView(clipboard.row)
-                clipboardButton = secondaryButton("") {
-                    val enable = !RingListenerService.syncsClipboard(this@SetupActivity)
-                    RingListenerService.setSyncsClipboard(this@SetupActivity, enable)
-                    if (enable && YFRemoteAccessibilityService.instance == null) {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    }
-                    show()
-                }
-                options.addView(clipboardButton)
-                options.addView(
-                    mutedText().apply {
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                        text = "Am PC Kopiertes landet sofort auf dem Handy („Am PC kopiert“). Andersherum geht " +
-                            "es still an den PC, sobald du auf „Kopieren“ tippst - dafür braucht YFRemote die " +
-                            "Bedienungshilfe, weil Android das Lesen der Zwischenablage im Hintergrund sperrt. " +
-                            "Kopieren per Tastenkürzel bemerkt sie nicht."
-                        setPadding(0, dp(10), 0, 0)
-                    },
-                )
-                addView(options)
-                show()
+                addView(toggleSyncButton)
             },
         )
+
+        optionsCard = card("Teilen & Benachrichtigungen").apply {
+            addView(clipboard.row)
+            clipboardButton = secondaryButton("") {
+                val enable = !RingListenerService.syncsClipboard(this@SetupActivity)
+                RingListenerService.setSyncsClipboard(this@SetupActivity, enable)
+                if (enable && YFRemoteAccessibilityService.instance == null) {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                showBackgroundOptions()
+            }
+            addView(clipboardButton)
+            addView(
+                mutedText().apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    text = "Am PC Kopiertes (Text und Bilder) landet sofort auf dem Handy („Am PC kopiert“). " +
+                        "Andersherum geht es still an den PC, sobald du auf „Kopieren“ tippst - dafür braucht " +
+                        "YFRemote die Bedienungshilfe, weil Android das Lesen der Zwischenablage im Hintergrund " +
+                        "sperrt. Kopieren per Tastenkürzel bemerkt sie nicht."
+                    setPadding(0, dp(10), 0, 0)
+                },
+            )
+
+            notifications.row.setPadding(0, dp(16), 0, dp(10))
+            addView(notifications.row)
+            notificationsButton = secondaryButton("") {
+                val enable = !RingListenerService.forwardsNotifications(this@SetupActivity)
+                RingListenerService.setForwardsNotifications(this@SetupActivity, enable)
+                if (enable && !NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)) {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+                showBackgroundOptions()
+            }
+            addView(notificationsButton)
+            addView(secondaryButton("Apps auswählen") { showNotificationAppsDialog() })
+            addView(
+                mutedText().apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    text = "Akkustand und „Gerät klingeln lassen“ laufen automatisch über denselben PC."
+                    setPadding(0, dp(12), 0, 0)
+                },
+            )
+        }
+        addView(optionsCard)
+
+        fun show() {
+            val on = RingListenerService.isEnabled(this@SetupActivity)
+            val status = RingListenerService.currentStatus(this@SetupActivity)
+            when (status.state) {
+                RingListenerService.ConnectionState.CONNECTED ->
+                    connectionStatus.set("Verbunden mit ${status.deviceName}", color(R.color.brand_ok))
+                RingListenerService.ConnectionState.CONNECTING ->
+                    connectionStatus.set("Verbinde mit ${status.deviceName} …", color(R.color.brand_warn))
+                RingListenerService.ConnectionState.AUTH_REQUIRED ->
+                    connectionStatus.set("${status.deviceName}: unter „Steuern“ öffnen", color(R.color.brand_warn))
+                RingListenerService.ConnectionState.NO_DEVICE ->
+                    connectionStatus.set("Kein PC gewählt", color(R.color.brand_warn))
+                RingListenerService.ConnectionState.DISABLED ->
+                    connectionStatus.set("Aus", color(R.color.brand_text_muted))
+            }
+            toggleSyncButton.text = if (on) "Verbindung ausschalten" else "Verbindung einschalten"
+            optionsCard.visibility = if (on) View.VISIBLE else View.GONE
+
+            val forwards = RingListenerService.forwardsNotifications(this@SetupActivity)
+            val listener = NotificationManagerCompat.getEnabledListenerPackages(this@SetupActivity).contains(packageName)
+            when {
+                !forwards -> notifications.set("Benachrichtigungen an PC: aus", color(R.color.brand_text_muted))
+                listener -> notifications.set("Benachrichtigungen an PC: an", color(R.color.brand_ok))
+                else -> notifications.set("Benachrichtigungen an PC: Zugriff fehlt", color(R.color.brand_warn))
+            }
+            notificationsButton.text = if (forwards) "Nicht mehr senden" else "Benachrichtigungen senden"
+
+            val syncs = RingListenerService.syncsClipboard(this@SetupActivity)
+            when {
+                !syncs -> clipboard.set("Zwischenablage: aus", color(R.color.brand_text_muted))
+                YFRemoteAccessibilityService.instance != null -> clipboard.set("Zwischenablage: an", color(R.color.brand_ok))
+                else -> clipboard.set("Zwischenablage: nur PC → Handy", color(R.color.brand_warn))
+            }
+            clipboardButton.text = if (syncs) "Abgleich ausschalten" else "Zwischenablage abgleichen"
+
+            val devices = remoteDevices.load()
+            val selectedUrl = status.deviceUrl ?: RingListenerService.targetUrl(this@SetupActivity)
+            val tokens = devices.map { remoteDevices.token(it.url) != null }
+            val rendered = listOf(devices, tokens, selectedUrl, status)
+            if (rendered == renderedSyncDevices) return
+            renderedSyncDevices = rendered
+            syncDevicesContainer.removeAllViews()
+
+            if (devices.isEmpty()) {
+                syncDevicesContainer.addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = "Noch kein PC hinzugefügt. Füge zuerst unter „Steuern“ einen PC per QR-Code oder Adresse hinzu."
+                        setPadding(0, 0, 0, dp(6))
+                    },
+                )
+                return
+            }
+
+            for ((index, device) in devices.withIndex()) {
+                val hasToken = tokens[index]
+                val selected = device.url == selectedUrl
+                val connected = selected && status.state == RingListenerService.ConnectionState.CONNECTED
+                val highlight = if (connected) color(R.color.brand_ok) else color(R.color.brand_accent)
+
+                val radio = FrameLayout(this@SetupActivity).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setStroke(dp(2), if (selected) highlight else color(R.color.brand_text_muted))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(12) }
+                    if (selected) {
+                        addView(
+                            View(this@SetupActivity).apply {
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(highlight)
+                                }
+                                layoutParams = FrameLayout.LayoutParams(dp(10), dp(10), Gravity.CENTER)
+                            },
+                        )
+                    }
+                }
+
+                val subtext = when {
+                    connected -> listOfNotNull(
+                        "Verbunden",
+                        device.address.takeIf { it != device.name },
+                        "verschlüsselt".takeIf { device.secure },
+                    ).joinToString(" · ")
+                    selected && status.state == RingListenerService.ConnectionState.CONNECTING -> listOfNotNull(
+                        "Verbinde …",
+                        device.address.takeIf { it != device.name },
+                    ).joinToString(" · ")
+                    selected && status.state == RingListenerService.ConnectionState.AUTH_REQUIRED ->
+                        "Erst unter „Steuern“ einmal öffnen"
+                    !hasToken -> listOfNotNull(
+                        "Erst unter „Steuern“ öffnen",
+                        device.address.takeIf { it != device.name },
+                    ).joinToString(" · ")
+                    else -> listOfNotNull(
+                        device.address.takeIf { it != device.name },
+                        "verschlüsselt".takeIf { device.secure },
+                    ).joinToString(" · ")
+                }
+
+                syncDevicesContainer.addView(
+                    LinearLayout(this@SetupActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { bottomMargin = dp(8) }
+                        val rowShape = GradientDrawable().apply {
+                            cornerRadius = dp(16).toFloat()
+                            if (selected) {
+                                setColor(withAlpha(highlight, 0x22))
+                                setStroke(dp(1), withAlpha(highlight, 0x80))
+                            } else {
+                                setColor(color(R.color.brand_surface_high))
+                                setStroke(dp(1), color(R.color.brand_surface_stroke))
+                            }
+                        }
+                        background = RippleDrawable(
+                            ColorStateList.valueOf(withAlpha(Color.WHITE, 0x1F)),
+                            rowShape,
+                            GradientDrawable().apply {
+                                cornerRadius = dp(16).toFloat()
+                                setColor(Color.WHITE)
+                            },
+                        )
+                        setOnClickListener {
+                            RingListenerService.setTargetUrl(this@SetupActivity, device.url)
+                            if (!RingListenerService.isEnabled(this@SetupActivity)) {
+                                RingListenerService.setEnabled(this@SetupActivity, true)
+                            }
+                            renderedSyncDevices = null
+                            renderedRemoteDevices = null
+                            show()
+                            refreshRemoteDevices()
+                        }
+                        pressScale(0.98f)
+
+                        addView(radio)
+                        addView(
+                            column().apply {
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                                addView(
+                                    TextView(this@SetupActivity).apply {
+                                        text = device.name
+                                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                                        setTextColor(color(R.color.brand_text))
+                                        if (selected) setTypeface(null, Typeface.BOLD)
+                                    },
+                                )
+                                if (subtext.isNotEmpty()) {
+                                    addView(
+                                        TextView(this@SetupActivity).apply {
+                                            text = subtext
+                                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                                            setTextColor(
+                                                when {
+                                                    connected -> color(R.color.brand_ok)
+                                                    selected && status.state == RingListenerService.ConnectionState.AUTH_REQUIRED ->
+                                                        color(R.color.brand_warn)
+                                                    else -> color(R.color.brand_text_muted)
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+        }
+        showBackgroundOptions = ::show
+        show()
     }
 
     private fun sharePage(): View = column().apply {
@@ -679,7 +918,7 @@ class SetupActivity : Activity() {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                         text = "Optional: zeigt Titel, Interpret, Cover und Zeitleiste der laufenden " +
                             "Wiedergabe in der Fernbedienung. Andere Benachrichtigungen liest YFRemote nur mit " +
-                            "„Benachrichtigungen senden“ unter Steuern."
+                            "„Benachrichtigungen senden“ in den Einstellungen."
                     },
                 )
 
@@ -721,9 +960,13 @@ class SetupActivity : Activity() {
         addView(
             column().apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { leftMargin = dp(14) }
+                    1f,
+                ).apply {
+                    leftMargin = dp(14)
+                    rightMargin = dp(8)
+                }
 
                 addView(
                     TextView(this@SetupActivity).apply {
@@ -737,6 +980,29 @@ class SetupActivity : Activity() {
                 addView(subtitleText)
             },
         )
+        settingsButton = ImageView(this@SetupActivity).apply {
+            setImageResource(R.drawable.ic_nav_settings)
+            setColorFilter(color(R.color.brand_text_muted))
+            contentDescription = "Einstellungen"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = RippleDrawable(
+                ColorStateList.valueOf(withAlpha(Color.WHITE, 0x26)),
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color(R.color.brand_surface))
+                    setStroke(dp(1), color(R.color.brand_surface_stroke))
+                },
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.WHITE)
+                },
+            )
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            setOnClickListener { showSettings(!settingsOpen) }
+            pressScale(0.92f)
+        }
+        addView(settingsButton)
     }
 
     private fun updateCard(): View = card("Update verfügbar").also { updateCard = it }.apply {
@@ -749,10 +1015,11 @@ class SetupActivity : Activity() {
 
     // Wie der Tray unter Windows: beim Start und danach alle 6 Stunden, solange die App offen ist.
     private fun checkForUpdate() {
+        val current = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        if (current.contains("-dev", ignoreCase = true)) return
         val now = SystemClock.elapsedRealtime()
         if (lastUpdateCheck != 0L && now - lastUpdateCheck < UPDATE_CHECK_INTERVAL_MS) return
         lastUpdateCheck = now
-        val current = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         remoteCheckExecutor.execute {
             val release = try {
                 fetchLatestRelease()
@@ -1314,7 +1581,8 @@ class SetupActivity : Activity() {
         // Nur bei einer Aenderung neu aufbauen: refreshUi laeuft alle 2 s, und ein Tipp genau waehrend
         // des Neuaufbaus ging verloren ("Aufwecken", "Entfernen", Geraet oeffnen).
         val showSecure = prefs().getBoolean(KEY_DEVICE_TAB_SECURE, true)
-        val rendered = Triple(devices, devices.map { remoteStatus[it.url] }, showSecure)
+        val syncTarget = if (RingListenerService.isEnabled(this)) RingListenerService.targetUrl(this) else null
+        val rendered = listOf(devices, devices.map { remoteStatus[it.url] }, showSecure, syncTarget)
         // Waehrend des Ziehens nicht neu aufbauen: neue Zeilen bekaemen das Loslassen nicht mehr mit.
         if (rendered == renderedRemoteDevices || draggingRemote) return
         renderedRemoteDevices = rendered
@@ -1412,6 +1680,7 @@ class SetupActivity : Activity() {
                                     // steht die Adresse schon oben.
                                     text = listOfNotNull(
                                         remoteStatusText(status),
+                                        "Sync-PC".takeIf { device.url == syncTarget },
                                         device.address.takeIf { it != device.name },
                                         "verschlüsselt".takeIf { device.secure },
                                     ).joinToString(" · ")
@@ -1916,17 +2185,18 @@ class SetupActivity : Activity() {
         emptyList()
     }
 
-    private companion object {
-        const val OFFLINE = "offline"
-        const val KEY_SECTION = "section"
-        const val KEY_DEVICE_TAB_SECURE = "deviceTabSecure"
-        const val ACTION_UPDATE_STATUS = "com.yfremote.android.UPDATE_STATUS"
-        const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
-        const val BLUETOOTH_REQUEST = 2
-        const val QR_SIZE_DP = 220
+    companion object {
+        const val EXTRA_OPEN_SETTINGS = "open_settings"
+        private const val OFFLINE = "offline"
+        private const val KEY_SECTION = "section"
+        private const val KEY_DEVICE_TAB_SECURE = "deviceTabSecure"
+        private const val ACTION_UPDATE_STATUS = "com.yfremote.android.UPDATE_STATUS"
+        private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        private const val BLUETOOTH_REQUEST = 2
+        private const val QR_SIZE_DP = 220
         // Solange "Steuern" offen ist, sucht die App so oft neu - ein gerade gestarteter PC taucht
         // dann ohne Antippen auf.
-        const val SEARCH_INTERVAL_MS = 30_000L
+        private const val SEARCH_INTERVAL_MS = 30_000L
     }
 }
 

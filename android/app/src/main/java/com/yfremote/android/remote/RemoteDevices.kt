@@ -55,7 +55,7 @@ class RemoteDevices(private val context: Context) {
         buttons.edit().remove(url).apply()
         if (lastUrl == url) prefs.edit().remove(KEY_LAST).apply()
         MediaWidget.refresh(context)
-        RingListenerService.refresh(context)
+        RingListenerService.clearTargetIfMatches(context, url)
     }
 
     fun token(url: String): String? = tokens.getString(url, null)
@@ -64,7 +64,9 @@ class RemoteDevices(private val context: Context) {
     fun setToken(url: String, token: String?) {
         if (token == token(url)) return
         if (token == null) tokens.edit().remove(url).apply() else tokens.edit().putString(url, token).apply()
-        RingListenerService.refresh(context)
+        if (RingListenerService.targetUrl(context) == null || RingListenerService.targetUrl(context) == url) {
+            RingListenerService.refresh(context)
+        }
     }
 
     /** Zuletzt geoeffnetes Geraet - das Ziel des Medien-Widgets. */
@@ -81,15 +83,22 @@ class RemoteDevices(private val context: Context) {
         save(load().map { if (it.url == url) it.copy(mac = mac, macWireless = wireless) else it })
 
     /** Vom Geraet gemeldeter Name - ersetzt nur einen Namen, den der Nutzer nicht selbst vergeben hat. */
-    fun setReportedName(url: String, name: String) =
-        save(load().map { if (it.url == url && !it.named) it.copy(name = name) else it })
+    fun setReportedName(url: String, name: String) {
+        val before = load()
+        val after = before.map { if (it.url == url && !it.named) it.copy(name = name) else it }
+        save(after)
+        if (before != after && RingListenerService.targetUrl(context) == url) RingListenerService.refresh(context)
+    }
 
     /** Leerer Name: wieder automatisch, bis /health den Geraetenamen liefert gilt die Adresse. */
-    fun rename(url: String, name: String) = save(
-        load().map {
-            if (it.url != url) it else if (name.isBlank()) it.copy(name = it.address, named = false) else it.copy(name = name.trim(), named = true)
-        },
-    )
+    fun rename(url: String, name: String) {
+        save(
+            load().map {
+                if (it.url != url) it else if (name.isBlank()) it.copy(name = it.address, named = false) else it.copy(name = name.trim(), named = true)
+            },
+        )
+        if (RingListenerService.targetUrl(context) == url) RingListenerService.refresh(context)
+    }
 
     /** Verschiebt `url` an die Stelle von `target` (Reihenfolge unter "Steuern"). */
     fun move(url: String, target: String) = save(moved(load(), url, target))

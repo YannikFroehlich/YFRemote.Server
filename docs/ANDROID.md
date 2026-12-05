@@ -80,44 +80,50 @@ the native side of the tray's "Gerät klingeln lassen": the Client's `RING_PLAYE
 a high-importance notification (`yfremote_ring`, id 4) whose "Stopp" action or swipe answers with a
 `yfremote-ring-stop` event that clears the Client's overlay. `PhoneRinger` is one object per
 process, so the WebView and the background socket never play two tones. That socket is
-`remote/RingListenerService` ("Im Hintergrund erreichbar" in the "Steuern" tab, off by default,
-`ring_listener` prefs): a `dataSync` foreground service (silent notification `yfremote_listener`,
-id 5) holding one OkHttp WebSocket per device with a stored token, `/ws?background=1` with a 30 s
-ping, reconnecting after 2 s / 5 s doubling to 1 min, and stopping on 401. It restarts on boot
+`remote/RingListenerService` (configured in the Settings view opened via the gear icon in `SetupActivity`'s header, off by default,
+`ring_listener` prefs): a `dataSync` foreground service (silent `IMPORTANCE_LOW` notification on channel `yfremote_connection`,
+id 5; legacy `yfremote_listener` channel deleted) holding a single OkHttp WebSocket to the one PC explicitly chosen by the user (`targetUrl`/`targetChosen` prefs; initial upgrade migrates once to the first device with a token), `/ws?background=1` with a 30 s
+ping, reconnecting after 2 s / 5 s doubling to 1 min, and switching to `AUTH_REQUIRED` on 401. Opening another PC under "Steuern" (`RemoteDevices.setLast`) never changes the Sync PC, and removing the chosen PC clears `targetUrl` instead of jumping to another device. It restarts on boot
 (`BootReceiver`), after an app update (`MY_PACKAGE_REPLACED` on the same receiver; an update kills
-the service and Android does not restart it, checked on an emulator on 2026-12-01), on app start, and whenever `RemoteDevices.setToken`/`remove` change the list.
-Without it, a ring only reaches the phone while `RemoteWebActivity` is connected. Its notification
-reads "YFRemote läuft im Hintergrund" and lists what runs over it. Two options in the same card
+the service and Android does not restart it, checked on an emulator on 2026-12-01), on app start, and whenever the chosen target is changed, renamed, removed, or receives a token.
+Without it, a ring only reaches the phone while `RemoteWebActivity` is connected. Its permanent notification
+shows the live connection state ("YFRemote – Verbunden mit <PC>", "Verbinde mit <PC> …", "<PC> neu koppeln", or "Kein PC gewählt"), lists active features, and tapping it opens `SetupActivity` directly in Settings (`EXTRA_OPEN_SETTINGS`). Two options in the "Teilen & Benachrichtigungen" Settings card
 (prefs `notifications`/`clipboard`, only effective while the service is on), modeled on Phone Link:
 - "Benachrichtigungen senden": `media/MediaAccessListener` (the notification listener that so far only
   unlocked `MediaSessionManager`) sends every new clearable, non-ongoing, non-summary notification of
-  another app as `{"type":"phoneNotification","id","name","title","text"}` (trimmed to 100/200/1000
-  characters, the same title+text per key only once) over the open sockets
-  (`RingListenerService.broadcast`); `id` is the hex `hashCode` of the notification key
-  (`MediaAccessListener.idOf`). Removing it on the phone sends `phoneNotificationRemoved` with that
+  another app as `{"type":"phoneNotification","id","name","title","text","icon"}` (trimmed to 100/200/1000
+  characters, the same title+text per key only once, with the app's launcher icon cached per package as a
+  Base64 PNG ≤ 24 KB) over the single Sync PC socket
+  (`RingListenerService.broadcast`, only while `CONNECTED`); `id` is the hex `hashCode` of the notification key
+  (`MediaAccessListener.idOf`). On Windows, `PhoneToasts` caches the validated PNG by hash in
+  `%LOCALAPPDATA%\YFRemote\toast-icons\` and displays it via `appLogoOverride` in the toast. Removing it on the phone sends `phoneNotificationRemoved` with that
   id; a `dismissPhoneNotification` push from the PC (dismissed there) makes the listener
   `cancelNotification` it. "Apps auswählen" lists every app that has posted one since
   (`seenApps`) with a checkbox; unticked ones (`mutedApps`) are not sent, new apps are. The PC shows
   them as Windows notifications, see ARCHITECTURE.md.
 - The service also reports the battery (`ACTION_BATTERY_CHANGED`, only on a new level or charging
-  state, and on every connect) as `{"type":"phoneStatus","batteryLevel","charging"}`.
-- "Zwischenablage abgleichen": each socket sends `clipboardSync` on open; a pushed `clipboard` text is
+  state, and on every connect) as `{"type":"phoneStatus","batteryLevel","charging"}` to that single Sync PC.
+- "Zwischenablage abgleichen": the Sync PC socket sends `clipboardSync` on open; a pushed `clipboard` text is
   written to the phone clipboard with a silent "Am PC kopiert (PC)" notification (channel
-  `yfremote_clipboard`, id 6, gone after 10 s). Images are not synced this way. Phone to PC: since
+  `yfremote_clipboard`, id 6, gone after 10 s). A pushed `clipboard` with `imageId` fetches the PNG from
+  `GET /clipboard/image` on a serialized queue, stores it via `ClipboardBridge.setImage` (pruning older cached PNGs
+  in `cacheDir/clipboard/`), and shows the same silent notification with a downscaled `BigPictureStyle` preview.
+  Phone to PC: since
   Android 10 only the focused app or the selected IME may read the clipboard, so
   `YFRemoteAccessibilityService` watches `TYPE_VIEW_CLICKED` of other apps and
   `TYPE_NOTIFICATION_STATE_CHANGED` of `com.android.systemui` for a text matching
   "kopieren/kopiert/copy/copied" (`ClipboardSendActivity.isCopyLabel`). Chrome's selection toolbar
   sends no click event for "Kopieren"; One UI shows a systemui toast after every copy ("Auf deine
   verbundenen Geräte kopiert." with Link to Windows), which is what catches it there (measured on the
-  S25, One UI 9, 2026-11-30). Within 3 s of a text from the PC (`receivedAt`) it does nothing, since
-  writing that text raises the same toast. 300 ms later it starts the transparent
+  S25, One UI 9, 2026-11-30). Within 3 s of a text or image from the PC (`receivedAt`) it does nothing, since
+  writing that content raises the same toast. 300 ms later it starts the transparent
   `ClipboardSendActivity` (own empty task affinity, an accessibility service may start activities
-  from the background), which reads the clipboard once it has window focus and posts it with
-  `POST /clipboard/text` to every paired device; the PC shows nothing for that. A copy by keyboard
-  shortcut or through an unlabeled button is missed. `RingListenerService.lastClipboard` keeps the
-  last text in either direction, so the PC's echo of a sent text and the same text from a second PC
-  stay silent.
+  from the background), which reads the clipboard once it has window focus — either text (`POST /clipboard/text`)
+  or an image URI (`POST /clipboard/image`, transcoding WebP/HEIC to PNG for Windows `System.Drawing`, skipping our
+  own `FileProvider` authority) — and posts it exclusively to the chosen Sync PC; the PC shows nothing for that. A copy by keyboard
+  shortcut or through an unlabeled button is missed. `RingListenerService.lastClipboard`, `lastImageId` (from the
+  server's `POST /clipboard/image` response), and `lastImageHash` (SHA-256) keep the PC's echo silent on the shared
+  serial queue.
 Checked on the S25 against a dev server on 2026-11-30: battery in the tray tooltip, notifications as
 Windows toasts, removal in both directions, "Apps auswählen", PC to phone with "Am PC kopiert" and
 phone to PC from Chrome (Chrome stays in front). Not checked: other apps' copy buttons, a phone

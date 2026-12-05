@@ -655,6 +655,24 @@ public sealed class RemoteActionHandlerTests
             new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "not hex!" }, session).Success);
         Assert.IsNull(received?.Id);
 
+        var fakePng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x02 };
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "WhatsApp", Title = "Hi", Icon = Convert.ToBase64String(fakePng) }, session).Success);
+        CollectionAssert.AreEqual(fakePng, received?.IconPng);
+
+        // Ungueltiges Base64 oder Nicht-PNG wird ignoriert, die Benachrichtigung selbst kommt aber trotzdem durch.
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "WhatsApp", Title = "Hi", Icon = "not-base64!!!" }, session).Success);
+        Assert.IsNull(received?.IconPng);
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "WhatsApp", Title = "Hi", Icon = Convert.ToBase64String("not a png"u8.ToArray()) }, session).Success);
+        Assert.IsNull(received?.IconPng);
+        var tooLarge = new byte[33 * 1024];
+        fakePng.CopyTo(tooLarge, 0);
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "WhatsApp", Title = "Hi", Icon = Convert.ToBase64String(tooLarge) }, session).Success);
+        Assert.IsNull(received?.IconPng);
+
         Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "phoneNotificationRemoved", Id = "1a2b" }, session).Success);
         Assert.AreEqual((deviceId, "1a2b"), removed);
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneNotificationRemoved" }, session).Success);

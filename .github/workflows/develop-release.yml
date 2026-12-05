@@ -1,0 +1,232 @@
+name: Release Develop (Windows & Android)
+
+# Baut bei jedem Push auf develop signierte/installierbare Parallel-Builds ("YFRemote Dev"):
+# - Windows: Velopack-Setup (packId YFRemoteDev, YFRemoteDev-win-Setup.exe)
+# - Android: signierte APK (de.yfserver.yfremote.dev, YFRemote-Dev-Android.apk)
+# Beide landen im GitHub Pre-Release "develop" (nie "Latest", loest kein v*.*.*-Release aus).
+# yf-apps veroeffentlicht beide exklusiv im geschuetzten Private-Repo des YFAppstore.
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yfremote-develop-release
+  cancel-in-progress: true
+
+jobs:
+  develop-windows:
+    runs-on: windows-latest
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Version ermitteln
+        id: version
+        shell: pwsh
+        run: |
+          $shortSha = (git rev-parse --short HEAD).Trim()
+          $commitCount = (git rev-list --count HEAD).Trim()
+          $baseTag = (git tag -l 'v*.*.*' --sort=-v:refname | Select-Object -First 1)
+          if ([string]::IsNullOrWhiteSpace($baseTag)) { $baseTag = 'v0.0.0' }
+          $baseVer = $baseTag.Trim() -replace '^v', ''
+          $versionName = "$baseVer-dev.$commitCount"
+
+          "version_name=$versionName" >> $env:GITHUB_OUTPUT
+          "version_code=$commitCount" >> $env:GITHUB_OUTPUT
+          "short_sha=$shortSha" >> $env:GITHUB_OUTPUT
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: .NET einrichten
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Angular-Client bauen
+        shell: pwsh
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+
+      - name: Client in Server integrieren
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path wwwroot -Force | Out-Null
+          Copy-Item -Path client/dist/YFRemote.Client/browser/* -Destination wwwroot -Recurse -Force
+
+      - name: Client-Build fuer Android-Job bereitstellen
+        uses: actions/upload-artifact@v7
+        with:
+          name: wwwroot-develop
+          path: wwwroot
+          retention-days: 1
+
+      - name: Server veroeffentlichen
+        shell: pwsh
+        run: >-
+          dotnet publish YFRemote.Server.csproj
+          --configuration Release
+          --framework net10.0-windows10.0.17763.0
+          --runtime win-x64
+          --self-contained true
+          --output publish
+          -p:Version=${{ steps.version.outputs.version_name }}
+
+      - name: Laufzeit-Dateien im Publish pruefen
+        shell: pwsh
+        run: |
+          $missing = @('YFRemote.Server.exe', 'WebView2Loader.dll') |
+            Where-Object { -not (Test-Path (Join-Path publish $_)) }
+          if ($missing) {
+            Write-Error "Im Publish-Ordner fehlt: $($missing -join ', ')"
+            exit 1
+          }
+
+      - name: Velopack installieren
+        shell: pwsh
+        run: dotnet tool install --global vpk --version 1.2.161
+
+      - name: Windows-Dev-Installer bauen
+        shell: pwsh
+        run: >-
+          vpk pack
+          --packId YFRemoteDev
+          --packVersion ${{ steps.version.outputs.version_name }}
+          --packDir publish
+          --mainExe YFRemote.Server.exe
+          --packTitle "YFRemote Dev"
+          --packAuthors YannikFroehlich
+          --icon client/public/favicon.ico
+          --noPortable
+          --instLocation PerUser
+          --shortcuts StartMenuRoot
+          --splashImage branding/installer/splash.png
+          --splashProgressColor "#38BDF8"
+          --instWelcome branding/installer/welcome.txt
+          --instConclusion branding/installer/conclusion.txt
+
+      - name: Develop-Pre-Release mit Windows-Setup veroeffentlichen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          SHORT_SHA: ${{ steps.version.outputs.short_sha }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          $setupSrc = Join-Path "Releases" "YFRemoteDev-win-Setup.exe"
+          if (-not (Test-Path $setupSrc)) {
+            throw "Windows-Setup nicht gefunden: $setupSrc"
+          }
+          $setup = Join-Path "Releases" "YFRemoteDev-win-Setup-$env:VERSION_NAME.exe"
+          Copy-Item $setupSrc $setup -Force
+          $notes = "Automatischer Develop-Build ``$env:VERSION_NAME`` (Commit ``$env:SHORT_SHA``). Parallel zur stabilen Version installierbar als **YFRemote Dev** (Windows ``YFRemoteDev``, Android ``de.yfserver.yfremote.dev``)."
+          gh release delete develop --cleanup-tag --yes 2>$null
+          gh release create develop $setup `
+            --target $env:COMMIT_SHA `
+            --prerelease `
+            --title "YFRemote Develop" `
+            --notes $notes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  develop-android:
+    needs: develop-windows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Signierung pruefen
+        id: signing
+        shell: bash
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEYSTORE" = true ] && [ "$HAS_STORE_PASS" = true ] && [ "$HAS_ALIAS" = true ] && [ "$HAS_KEY_PASS" = true ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Android-Signing-Secrets fehlen - Develop-APK wird nicht gebaut."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Client-Build vom Windows-Job laden
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: wwwroot-develop
+          path: android/app/src/main/assets/www
+
+      - name: JDK einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android-SDK einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: ./.github/actions/setup-android
+
+      - name: Gradle einrichten
+        if: steps.signing.outputs.configured == 'true'
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.7"
+
+      - name: Keystore aus Secret wiederherstellen
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/yfremote-release.keystore"
+
+      - name: Develop-APK bauen und signieren
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        env:
+          YFREMOTE_KEYSTORE_PATH: ${{ runner.temp }}/yfremote-release.keystore
+          YFREMOTE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          YFREMOTE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          YFREMOTE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ needs.develop-windows.outputs.version_name }}
+          VERSION_CODE: ${{ needs.develop-windows.outputs.version_code }}
+        run: |
+          gradle -p android assembleRelease \
+            "-PappIdSuffix=.dev" \
+            "-PappLabel=YFRemote Dev" \
+            "-PappVersionName=$VERSION_NAME" \
+            "-PappVersionCode=$VERSION_CODE"
+
+          apk=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n1)
+          cp "$apk" "$RUNNER_TEMP/YFRemote-Dev-Android.apk"
+
+      - name: Develop-APK an Pre-Release anhaengen
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload develop "$RUNNER_TEMP/YFRemote-Dev-Android.apk" --clobber

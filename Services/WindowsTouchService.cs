@@ -122,8 +122,12 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
 
     private void ApplyPenLocked(PenState state, ScreenMonitor screen)
     {
-        var x = screen.Left + Math.Min((int)(state.X * screen.Width), screen.Width - 1);
-        var y = screen.Top + Math.Min((int)(state.Y * screen.Height), screen.Height - 1);
+        var (x, y) = ToSyntheticPenPixel(
+            screen,
+            state.X,
+            state.Y,
+            GetSystemMetrics(SmXVirtualScreen),
+            GetSystemMetrics(SmYVirtualScreen));
         var wasInContact = pen?.State.Contact == true;
         var flags = (state.Contact, wasInContact) switch
         {
@@ -135,6 +139,21 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
         InjectPen(x, y, state, PointerFlagInRange | flags);
         pen = (x, y, state);
     }
+
+    // InjectSyntheticPointerInput erwartet ptPixelLocation relativ zur linken oberen Ecke des
+    // virtuellen Desktops (SM_XVIRTUALSCREEN / SM_YVIRTUALSCREEN), nicht relativ zum Hauptmonitor.
+    // Steht ein Monitor links vom Hauptmonitor (z. B. Left = -1920), landen Koordinaten ohne diesen
+    // Versatz einen Bildschirm zu weit links.
+    internal static (int X, int Y) ToSyntheticPenPixel(
+        ScreenMonitor screen,
+        double normalizedX,
+        double normalizedY,
+        int virtualLeft,
+        int virtualTop) =>
+        (
+            screen.Left + Math.Min((int)(normalizedX * screen.Width), screen.Width - 1) - virtualLeft,
+            screen.Top + Math.Min((int)(normalizedY * screen.Height), screen.Height - 1) - virtualTop
+        );
 
     public void Dispose()
     {
@@ -348,6 +367,8 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
     private const uint TouchMaskOrientation = 0x2;
     private const uint TouchMaskPressure = 0x4;
     private const uint TouchFeedbackDefault = 0x1;
+    private const int SmXVirtualScreen = 76;
+    private const int SmYVirtualScreen = 77;
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Point(int X, int Y);
@@ -435,4 +456,7 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 }

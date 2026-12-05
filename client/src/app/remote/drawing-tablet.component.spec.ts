@@ -157,9 +157,11 @@ describe('DrawingTabletComponent', () => {
     };
   }
 
-  it('batches coalesced S-Pen moves per animation frame and lifts on leave', async () => {
+  it('batches coalesced S-Pen moves per 16ms frame and lifts on leave', async () => {
     const { stage, sendAction } = await setup({ showScreen: false });
 
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     const callbacks: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
       callbacks.push(cb);
@@ -223,9 +225,19 @@ describe('DrawingTabletComponent', () => {
       }),
     );
 
+    // Ein 120-Hz-Frame nach 8 ms wartet noch, damit der Server unter 120 Nachrichten/s bleibt.
+    now += 8;
+    const early = callbacks.splice(0);
+    for (const cb of early) {
+      cb(now);
+    }
     expect(sendAction).not.toHaveBeenCalled();
-    while (callbacks.length > 0) {
-      callbacks.shift()?.(16);
+
+    // Nach 16 ms gehen alle gesammelten Punkte in einer einzigen Nachricht raus.
+    now += 10;
+    const ready = callbacks.splice(0);
+    for (const cb of ready) {
+      cb(now);
     }
 
     expect(sendAction).toHaveBeenCalledWith({

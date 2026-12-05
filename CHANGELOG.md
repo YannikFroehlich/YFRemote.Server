@@ -32,6 +32,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 - Android app: disables Android 14+ WebView auto-handwriting so S-Pen strokes draw cleanly instead
   of opening stylus text input.
 
+### Fixed
+
+- Drawing tablet / Windows pen injection: offset synthetic pen coordinates by `SM_XVIRTUALSCREEN` /
+  `SM_YVIRTUALSCREEN` so pen input lands on the selected monitor even when another monitor sits to
+  the left or above the primary display.
+- Drawing tablet: throttle pen batches and two-finger scroll messages to 16 ms (~60 messages/s while
+  keeping all coalesced 120-240 Hz pen points) so 120 Hz tablets no longer hit the server's
+  120 messages/s rate limit and drop cursor moves.
+
 ## [2.75.0] - 2026-12-05
 
 ### Changed

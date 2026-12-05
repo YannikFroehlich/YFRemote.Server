@@ -25,8 +25,18 @@ export const DISMISSED_FILE_OFFER_STORAGE_KEY = 'yfremote.dismissedFileOffer';
 export const SCREEN_QUALITY_STORAGE_KEY = 'yfremote.screenQuality';
 export const SCREEN_MONITOR_STORAGE_KEY = 'yfremote.screenMonitor';
 export const SCREEN_TOUCH_STORAGE_KEY = 'yfremote.screenTouch';
+export const TABLET_SHOW_SCREEN_STORAGE_KEY = 'yfremote.tabletShowScreen';
+export const TABLET_PRESSURE_CURVE_STORAGE_KEY = 'yfremote.tabletPressureCurve';
+export const TABLET_BARREL_ERASER_STORAGE_KEY = 'yfremote.tabletBarrelEraser';
+export const TABLET_FINGER_TOUCH_STORAGE_KEY = 'yfremote.tabletFingerTouch';
 export type ScreenQuality = 'performance' | 'balanced' | 'quality';
 export const SCREEN_QUALITIES: readonly ScreenQuality[] = ['performance', 'balanced', 'quality'];
+export type PressureCurve = 'soft' | 'linear' | 'firm';
+export const PRESSURE_CURVES: readonly PressureCurve[] = ['soft', 'linear', 'firm'];
+
+export function parseStoredPressureCurve(rawValue: string | null): PressureCurve {
+  return PRESSURE_CURVES.find((curve) => curve === rawValue) ?? 'linear';
+}
 
 const IPV4_SEGMENT_PATTERN = '(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])';
 const IPV4_PATTERN = new RegExp(

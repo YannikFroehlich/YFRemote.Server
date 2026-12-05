@@ -21,6 +21,17 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Drawing tablet mode ("Zeichentablett" tab on Windows PCs): turn a tablet with an S-Pen or stylus
+  into a Windows Ink graphics tablet with 1024 pressure levels, tilt, hover, barrel button, and
+  eraser. Displays the live PC screen behind the drawing area by default with a toggle to switch it
+  off for a pure low-latency drawing pad in the monitor's aspect ratio, batches coalesced 120-240 Hz
+  pen points per frame (`penPoints`), and adds quick Undo/Redo/Eraser controls, adjustable pressure
+  curves (soft/linear/firm), optional S-Pen side-button-as-eraser, and two-finger canvas zoom/scroll.
+- Android app: disables Android 14+ WebView auto-handwriting so S-Pen strokes draw cleanly instead
+  of opening stylus text input.
+
 ## [2.75.0] - 2026-12-05
 
 ### Changed

@@ -321,10 +321,11 @@ public sealed partial class RemoteActionHandler(
     }
 
     private const int MaxTouchPoints = 10;
+    private const int MaxPenBatch = 32;
     private const string TouchHoldKey = "touch";
     private const string PenHoldKey = "pen";
 
-    // Der Stift mit "Touch": wie bei den Fingern nimmt ein Abbruch der Verbindung ihn vom Bildschirm.
+    // Der Stift mit "Touch" und im Zeichentablett: wie bei den Fingern nimmt ein Abbruch der Verbindung ihn vom Bildschirm.
     private RemoteActionResponse HandlePen(RemoteActionRequest request, RemoteActionSession? session)
     {
         if (touch is null)
@@ -332,15 +333,25 @@ public sealed partial class RemoteActionHandler(
             return Fail("Touch input is not supported on this server.");
         }
 
+        var monitor = request.Monitor;
+        if (request.PenPoints is { } batch)
+        {
+            if (batch.Count == 0 || batch.Count > MaxPenBatch || batch.Any(point => point is null || !IsValidPenState(point)))
+            {
+                return Fail($"Action 'pen' requires 1 to {MaxPenBatch} penPoints with x, y and pressure between 0 and 1 and tiltX and tiltY between -90 and 90.");
+            }
+
+            touch.ApplyPenBatch(batch, monitor);
+            session?.HoldMouseButton(PenHoldKey, () => touch.ApplyPen(null, monitor));
+            return RemoteActionResponse.Ok();
+        }
+
         var pen = request.Pen;
-        if (pen is not null
-            && (!(pen.X is >= 0 and <= 1) || !(pen.Y is >= 0 and <= 1) || !(pen.Pressure is >= 0 and <= 1)
-                || !(pen.TiltX is >= -90 and <= 90) || !(pen.TiltY is >= -90 and <= 90)))
+        if (pen is not null && !IsValidPenState(pen))
         {
             return Fail("Action 'pen' requires x, y and pressure between 0 and 1 and tiltX and tiltY between -90 and 90.");
         }
 
-        var monitor = request.Monitor;
         touch.ApplyPen(pen, monitor);
         if (pen is null)
         {
@@ -353,6 +364,13 @@ public sealed partial class RemoteActionHandler(
 
         return RemoteActionResponse.Ok();
     }
+
+    private static bool IsValidPenState(PenState pen) =>
+        pen.X is >= 0 and <= 1
+        && pen.Y is >= 0 and <= 1
+        && pen.Pressure is >= 0 and <= 1
+        && pen.TiltX is >= -90 and <= 90
+        && pen.TiltY is >= -90 and <= 90;
 
     private RemoteActionResponse HandleMouseClick(RemoteActionRequest request)
     {

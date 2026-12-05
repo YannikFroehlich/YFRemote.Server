@@ -403,7 +403,7 @@ describe('App', () => {
     const tabOrder = compiled.querySelector<HTMLElement>('.tab-order')!;
     queryButtonByText(tabOrder, 'Tastatur').click();
     queryButtonByText(tabOrder, 'Folien').click();
-    for (let step = 0; step < 3; step++) {
+    for (let step = 0; step < 4; step++) {
       queryButton(compiled, 'Folien nach oben').click();
       fixture.detectChanges();
     }

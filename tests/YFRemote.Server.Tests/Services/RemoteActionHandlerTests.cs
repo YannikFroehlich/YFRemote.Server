@@ -102,6 +102,58 @@ public sealed class RemoteActionHandlerTests
         Assert.IsFalse(unsupported.Handle(new RemoteActionRequest { Type = "pen" }).Success);
     }
 
+    [TestMethod]
+    public void Handle_PenBatch_AppliesPointsInOrderAndRejectsInvalidOrOversizedBatch()
+    {
+        var touch = new RecordingTouchService();
+        var handler = new RemoteActionHandler(
+            new RecordingInputService(),
+            new RecordingMouseService(),
+            new RecordingPowerService(),
+            NullLogger<RemoteActionHandler>.Instance,
+            touch: touch);
+        var session = new RemoteActionSession();
+
+        var response = handler.Handle(
+            new RemoteActionRequest
+            {
+                Type = "pen",
+                Monitor = "M",
+                PenPoints =
+                [
+                    new PenState(0.1, 0.2, 0.5, -10, 15, Contact: true),
+                    new PenState(0.3, 0.4, 0.8, -5, 20, Contact: true, Eraser: true),
+                ],
+            },
+            session);
+
+        Assert.IsTrue(response.Success, response.Error);
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "pen 0.1,0.2 p0.5 t-10,15 contact @M",
+                "pen 0.3,0.4 p0.8 t-5,20 contact eraser @M",
+            },
+            touch.Calls);
+
+        session.Dispose();
+        Assert.AreEqual("pen - @M", touch.Calls[^1]);
+
+        touch.Calls.Clear();
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "pen", PenPoints = [] }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest
+        {
+            Type = "pen",
+            PenPoints = Enumerable.Repeat(new PenState(0.5, 0.5, 0.5, Contact: true), 33).ToArray(),
+        }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest
+        {
+            Type = "pen",
+            PenPoints = [new PenState(0.5, 0.5, 0.5), new PenState(1.2, 0.5, 0.5)],
+        }).Success);
+        Assert.IsEmpty(touch.Calls);
+    }
+
     private sealed class RecordingTouchService : ITouchService
     {
         public List<string> Calls { get; } = [];

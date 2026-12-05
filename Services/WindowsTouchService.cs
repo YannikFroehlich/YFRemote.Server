@@ -86,24 +86,54 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                 }
 
                 var screen = WindowsMonitors.Find(monitor);
-                var x = screen.Left + Math.Min((int)(state.X * screen.Width), screen.Width - 1);
-                var y = screen.Top + Math.Min((int)(state.Y * screen.Height), screen.Height - 1);
-                var wasInContact = pen?.State.Contact == true;
-                var flags = (state.Contact, wasInContact) switch
-                {
-                    (true, true) => PointerFlagInContact | PointerFlagUpdate,
-                    (true, false) => PointerFlagInContact | PointerFlagDown,
-                    (false, true) => PointerFlagUp,
-                    (false, false) => PointerFlagUpdate,
-                };
-                InjectPen(x, y, state, PointerFlagInRange | flags);
-                pen = (x, y, state);
+                ApplyPenLocked(state, screen);
             }
             finally
             {
                 SetThreadDpiAwarenessContext(previousDpiContext);
             }
         }
+    }
+
+    public void ApplyPenBatch(IReadOnlyList<PenState> states, string? monitor)
+    {
+        if (states.Count == 0)
+        {
+            return;
+        }
+
+        lock (gate)
+        {
+            var previousDpiContext = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
+            try
+            {
+                var screen = WindowsMonitors.Find(monitor);
+                foreach (var state in states)
+                {
+                    ApplyPenLocked(state, screen);
+                }
+            }
+            finally
+            {
+                SetThreadDpiAwarenessContext(previousDpiContext);
+            }
+        }
+    }
+
+    private void ApplyPenLocked(PenState state, ScreenMonitor screen)
+    {
+        var x = screen.Left + Math.Min((int)(state.X * screen.Width), screen.Width - 1);
+        var y = screen.Top + Math.Min((int)(state.Y * screen.Height), screen.Height - 1);
+        var wasInContact = pen?.State.Contact == true;
+        var flags = (state.Contact, wasInContact) switch
+        {
+            (true, true) => PointerFlagInContact | PointerFlagUpdate,
+            (true, false) => PointerFlagInContact | PointerFlagDown,
+            (false, true) => PointerFlagUp,
+            (false, false) => PointerFlagUpdate,
+        };
+        InjectPen(x, y, state, PointerFlagInRange | flags);
+        pen = (x, y, state);
     }
 
     public void Dispose()
@@ -165,14 +195,22 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                     return;
                 }
 
-                if (contacts.Count > 0)
+                var previousDpiContext = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
+                try
                 {
-                    Inject([.. contacts.Select(contact => Contact(contact.Key, contact.Value, HeldFlags | PointerFlagUpdate))]);
-                }
+                    if (contacts.Count > 0)
+                    {
+                        Inject([.. contacts.Select(contact => Contact(contact.Key, contact.Value, HeldFlags | PointerFlagUpdate))]);
+                    }
 
-                if (pen is { State.Contact: true } held)
+                    if (pen is { State.Contact: true } held)
+                    {
+                        InjectPen(held.X, held.Y, held.State, HeldFlags | PointerFlagUpdate);
+                    }
+                }
+                finally
                 {
-                    InjectPen(held.X, held.Y, held.State, HeldFlags | PointerFlagUpdate);
+                    SetThreadDpiAwarenessContext(previousDpiContext);
                 }
             }
         }
@@ -255,7 +293,7 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                     },
                     PenFlags = penFlags,
                     PenMask = PenMaskPressure | PenMaskTiltX | PenMaskTiltY,
-                    Pressure = (uint)Math.Round(state.Pressure * 1024),
+                    Pressure = (uint)Math.Clamp((int)Math.Round(state.Pressure * 1024), 0, 1024),
                     TiltX = (int)Math.Round(state.TiltX),
                     TiltY = (int)Math.Round(state.TiltY),
                 },

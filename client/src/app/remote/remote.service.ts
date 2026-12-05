@@ -42,10 +42,16 @@ import {
   getServerWebSocketBaseUrl,
   HAPTICS_STORAGE_KEY,
   parseScreenQuality,
+  parseStoredPressureCurve,
+  PressureCurve,
   SCREEN_MONITOR_STORAGE_KEY,
   SCREEN_QUALITY_STORAGE_KEY,
   SCREEN_TOUCH_STORAGE_KEY,
   ScreenQuality,
+  TABLET_BARREL_ERASER_STORAGE_KEY,
+  TABLET_FINGER_TOUCH_STORAGE_KEY,
+  TABLET_PRESSURE_CURVE_STORAGE_KEY,
+  TABLET_SHOW_SCREEN_STORAGE_KEY,
   INVERT_SCROLL_STORAGE_KEY,
   LIVE_TYPING_STORAGE_KEY,
   MOUSE_SENSITIVITY_STORAGE_KEY,
@@ -232,6 +238,18 @@ export class RemoteService implements OnDestroy {
   private readonly screenTouchSignal = signal(
     parseStoredFlag(this.readStorage(SCREEN_TOUCH_STORAGE_KEY), false),
   );
+  private readonly tabletShowScreenSignal = signal(
+    parseStoredFlag(this.readStorage(TABLET_SHOW_SCREEN_STORAGE_KEY), true),
+  );
+  private readonly tabletPressureCurveSignal = signal<PressureCurve>(
+    parseStoredPressureCurve(this.readStorage(TABLET_PRESSURE_CURVE_STORAGE_KEY)),
+  );
+  private readonly tabletBarrelEraserSignal = signal(
+    parseStoredFlag(this.readStorage(TABLET_BARREL_ERASER_STORAGE_KEY), false),
+  );
+  private readonly tabletFingerTouchSignal = signal(
+    parseStoredFlag(this.readStorage(TABLET_FINGER_TOUCH_STORAGE_KEY), false),
+  );
   private readonly voicemeeterSignal = signal<VoicemeeterMessage | null>(null);
   private readonly recordedStepsSignal = signal<readonly MacroStep[] | null>(null);
   private lastRecordedAt = 0;
@@ -353,6 +371,14 @@ export class RemoteService implements OnDestroy {
   readonly serverName = this.serverNameSignal.asReadonly();
   /** Schalter "Touch" im Tab "Bildschirm": Finger statt Maus. */
   readonly screenTouch = this.screenTouchSignal.asReadonly();
+  /** Schalter "Bildschirm" im Tab "Zeichentablett": PC-Bild im Hintergrund anzeigen. */
+  readonly tabletShowScreen = this.tabletShowScreenSignal.asReadonly();
+  /** Druckkurve im Tab "Zeichentablett" ("soft", "linear", "firm"). */
+  readonly tabletPressureCurve = this.tabletPressureCurveSignal.asReadonly();
+  /** Seitentaste des Stifts im Zeichentablett als Radierer statt Stifttaste senden. */
+  readonly tabletBarrelEraser = this.tabletBarrelEraserSignal.asReadonly();
+  /** Finger im Zeichentablett als echte Touch-Eingabe durchlassen statt nur 2-Finger-Zoom/Scroll. */
+  readonly tabletFingerTouch = this.tabletFingerTouchSignal.asReadonly();
   /** Zuletzt gemeldete Voicemeeter-Kanaele; `null`, solange niemand zusieht oder nichts kam. */
   readonly voicemeeter = this.voicemeeterSignal.asReadonly();
   /** Apps mit Ton am PC; `null`, solange niemand zusieht oder nichts kam. Nur PC-Server. */
@@ -489,6 +515,26 @@ export class RemoteService implements OnDestroy {
     this.storage?.setItem(SCREEN_TOUCH_STORAGE_KEY, String(enabled));
   }
 
+  saveTabletShowScreen(enabled: boolean): void {
+    this.tabletShowScreenSignal.set(enabled);
+    this.storage?.setItem(TABLET_SHOW_SCREEN_STORAGE_KEY, String(enabled));
+  }
+
+  saveTabletPressureCurve(curve: PressureCurve): void {
+    this.tabletPressureCurveSignal.set(curve);
+    this.storage?.setItem(TABLET_PRESSURE_CURVE_STORAGE_KEY, curve);
+  }
+
+  saveTabletBarrelEraser(enabled: boolean): void {
+    this.tabletBarrelEraserSignal.set(enabled);
+    this.storage?.setItem(TABLET_BARREL_ERASER_STORAGE_KEY, String(enabled));
+  }
+
+  saveTabletFingerTouch(enabled: boolean): void {
+    this.tabletFingerTouchSignal.set(enabled);
+    this.storage?.setItem(TABLET_FINGER_TOUCH_STORAGE_KEY, String(enabled));
+  }
+
   saveHaptics(enabled: boolean): void {
     this.hapticsSignal.set(enabled);
     this.storage?.setItem(HAPTICS_STORAGE_KEY, String(enabled));
@@ -531,7 +577,8 @@ export class RemoteService implements OnDestroy {
       (view === 'system' && !this.systemStatsSupported()) ||
       (view === 'mixer' && !this.mixerSupported()) ||
       (view === 'obs' && !this.obsAvailable()) ||
-      (view === 'screen' && !this.screenAvailable())
+      (view === 'screen' && !this.screenAvailable()) ||
+      (view === 'tablet' && !this.touchAvailable())
     );
   }
 

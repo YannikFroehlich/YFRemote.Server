@@ -1,0 +1,137 @@
+.drawing-tablet__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+}
+
+.drawing-tablet__stage--pad {
+  background: var(--screen-letterbox);
+}
+
+.drawing-tablet__pad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(10px * var(--radius-scale));
+  background-color: var(--surface-soft);
+  background-image:
+    linear-gradient(to right, rgba(var(--accent-rgb), 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--accent-rgb), 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+  pointer-events: none;
+}
+
+.drawing-tablet__pad-hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  opacity: 0.7;
+  pointer-events: none;
+  user-select: none;
+}
+
+.drawing-tablet__cursor {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb), 0.16);
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(calc(0.75 + var(--pen-pressure, 0) * 1.1));
+}
+
+.drawing-tablet__cursor--contact {
+  background: rgba(var(--accent-rgb), 0.45);
+}
+
+.drawing-tablet__cursor--eraser {
+  border-color: var(--danger);
+  background: rgba(var(--danger-rgb), 0.28);
+}
+
+.drawing-tablet__pressure {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(999px * var(--radius-pill));
+  background: rgba(var(--overlay-rgb), 0.76);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.drawing-tablet__pressure-bar {
+  width: 56px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.2);
+}
+
+.drawing-tablet__pressure-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+
+.drawing-tablet__pressure-fill--eraser {
+  background: var(--danger);
+}
+
+.drawing-tablet__quick {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+
+.drawing-tablet__quick .snap-switch {
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
+  padding: 0;
+  background: rgba(var(--overlay-rgb), 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.drawing-tablet__quick .snap-switch svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.drawing-tablet__quick .snap-switch[aria-checked='true'] {
+  background: rgba(var(--accent-rgb), 0.3);
+}
+
+.drawing-tablet:is(:fullscreen, .screen-view--fullscreen) .drawing-tablet__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.drawing-tablet:is(:fullscreen, .screen-view--fullscreen) .drawing-tablet__stage--pad {
+  container-type: size;
+}
+
+.drawing-tablet:is(:fullscreen, .screen-view--fullscreen) .drawing-tablet__pad {
+  width: min(100cqw, calc(100cqh * var(--pad-aspect, 1.7778)));
+  height: min(100cqh, calc(100cqw / var(--pad-aspect, 1.7778)));
+}

@@ -113,6 +113,10 @@ class RemoteWebActivity : Activity() {
                 super.onWindowVisibilityChanged(if (media.isShowing) View.VISIBLE else visibility)
         }.apply {
             setBackgroundColor(getColor(R.color.brand_background))
+            // Ab Android 14 startet das System bei S-Pen-Strichen sonst die Handschrifterkennung im WebView.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                isAutoHandwritingEnabled = false
+            }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             // index.html und brand-mark.png haben keinen Hash im Namen - aus dem Cache kaeme nach

@@ -28,6 +28,7 @@ public sealed class ServerEndpointsTests
     private string baseUrl = null!;
     private string wsUrl = null!;
     private FakeInputService fakeInput = null!;
+    private FakeUsbBridgeState fakeUsbBridge = null!;
 
     [TestInitialize]
     public async Task InitializeAsync()
@@ -41,6 +42,7 @@ public sealed class ServerEndpointsTests
         wsUrl = $"ws://127.0.0.1:{port}";
 
         fakeInput = new FakeInputService();
+        fakeUsbBridge = new FakeUsbBridgeState();
         app = Program.BuildApplication(
             [
                 "Server:Host=127.0.0.1",
@@ -53,6 +55,7 @@ public sealed class ServerEndpointsTests
             {
                 services.AddSingleton<IInputService>(fakeInput);
                 services.AddSingleton<IMouseService>(fakeInput);
+                services.AddSingleton<IUsbBridgeState>(fakeUsbBridge);
             });
         await app.StartAsync();
 
@@ -111,6 +114,58 @@ public sealed class ServerEndpointsTests
 
         Assert.IsTrue(response.Success, response.Error);
         Assert.IsFalse(string.IsNullOrEmpty(response.Token));
+    }
+
+    [TestMethod]
+    public async Task PairUsb_RequiresActiveUsbDeviceAndUsbPortAndPairsWithoutPin()
+    {
+        // Ohne aktives USB-Geraet abgelehnt.
+        using (var rejected = CreateUsbPairRequest("Galaxy Tab"))
+        {
+            var response = await httpClient.SendAsync(rejected);
+            Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        // Mit aktivem USB-Geraet, aber auf dem normalen Server-Port (nicht 15050) abgelehnt.
+        fakeUsbBridge.HasConnectedUsbDevice = true;
+        using (var wrongPort = new HttpRequestMessage(HttpMethod.Post, "/pair/usb")
+        {
+            Content = JsonBody("""{"deviceName":"Galaxy Tab"}""")
+        })
+        {
+            wrongPort.Headers.Add("Origin", baseUrl);
+            var response = await httpClient.SendAsync(wrongPort);
+            Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        // Ueber den USB-Port 15050 mit passendem Origin und aktivem USB-Geraet klappt es ohne PIN.
+        using var allowed = CreateUsbPairRequest("Galaxy Tab");
+        var okResponse = await httpClient.SendAsync(allowed);
+        Assert.AreEqual(HttpStatusCode.OK, okResponse.StatusCode);
+        var payload = await okResponse.Content.ReadFromJsonAsync<PairResponse>(JsonOptions);
+        Assert.IsTrue(payload!.Success, payload.Error);
+        Assert.IsFalse(string.IsNullOrEmpty(payload.Token));
+
+        var status = await httpClient.GetFromJsonAsync<PairStatusResponse>(
+            $"/pair/status?token={Uri.EscapeDataString(payload.Token!)}",
+            JsonOptions);
+        Assert.IsTrue(status!.Valid);
+    }
+
+    private static HttpRequestMessage CreateUsbPairRequest(string deviceName)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/pair/usb")
+        {
+            Content = JsonBody(JsonSerializer.Serialize(new { deviceName }))
+        };
+        request.Headers.Host = $"127.0.0.1:{IUsbBridgeState.UsbDevicePort}";
+        request.Headers.Add("Origin", $"http://127.0.0.1:{IUsbBridgeState.UsbDevicePort}");
+        return request;
+    }
+
+    private sealed class FakeUsbBridgeState : IUsbBridgeState
+    {
+        public bool HasConnectedUsbDevice { get; set; }
     }
 
     [TestMethod]

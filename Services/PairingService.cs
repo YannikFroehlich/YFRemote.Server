@@ -131,6 +131,37 @@ public sealed class PairingService
         }
     }
 
+    // Kopplung ohne PIN fuer ein physisch per USB (ADB-Tunnel auf 127.0.0.1:15050) verbundenes Geraet.
+    // Die laufende WLAN-PIN bleibt davon unberuehrt.
+    public PairResponse PairViaUsb(string? rawDeviceName, string clientIp)
+    {
+        lock (syncRoot)
+        {
+            var now = UtcNow;
+            var token = GenerateDeviceToken();
+            var deviceName = NormalizeDeviceName(rawDeviceName);
+            var device = new PairedDeviceRecord(
+                Guid.NewGuid(),
+                deviceName,
+                HashToken(token),
+                now,
+                now);
+
+            devices.Add(device);
+            if (!TryPersistDevices())
+            {
+                devices.Remove(device);
+                return PairResponse.Fail(
+                    "Kopplung konnte nicht dauerhaft gespeichert werden. Bitte erneut versuchen.");
+            }
+
+            nextLastSeenPersistenceUtc = now.Add(options.LastSeenPersistenceInterval);
+            logger.LogInformation("Device paired via USB: {DeviceName} from {ClientIp}", deviceName, clientIp);
+
+            return PairResponse.Ok(token);
+        }
+    }
+
     public bool IsValidToken(string? token)
     {
         return TryValidateToken(token, out _);

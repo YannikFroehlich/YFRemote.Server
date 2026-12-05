@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Security;
 using System.Security.Cryptography;
+using System.Xml.Linq;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 using YFRemote.Server.Services;
@@ -28,12 +29,37 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
         "YFRemote",
         "toast-icons");
 
-    private readonly string? appId = AppIdFor(WindowsStartupService.GetLauncherPath());
+    private readonly string? appId = ResolveAppId(AppContext.BaseDirectory, WindowsStartupService.GetLauncherPath());
 
     // Ohne Referenz raeumte der GC das Objekt samt Dismissed-Handler weg, solange es noch angezeigt wird.
     private readonly ConcurrentDictionary<(string Group, string Tag), ToastNotification> shown = new();
 
     public bool IsAvailable => appId is not null;
+
+    // Velopack 1.2 traegt in current\sq.version die exakte Shortcut-AUMID ein ("velopack.YFRemote" bzw.
+    // "velopack.YFRemoteDev"). Nur wenn sie fehlt, auf den Pfad der Start-EXE zurueckfallen.
+    internal static string? ResolveAppId(string baseDirectory, string? launcherPath) =>
+        ReadShortcutAumid(baseDirectory) ?? AppIdFor(launcherPath);
+
+    internal static string? ReadShortcutAumid(string baseDirectory)
+    {
+        try
+        {
+            var sqVersion = Path.Combine(baseDirectory, "sq.version");
+            if (!File.Exists(sqVersion))
+            {
+                return null;
+            }
+
+            var doc = XDocument.Load(sqVersion);
+            var aumid = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "shortcutAumid")?.Value?.Trim();
+            return string.IsNullOrEmpty(aumid) ? null : aumid;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     internal static string? AppIdFor(string? launcherPath)
     {

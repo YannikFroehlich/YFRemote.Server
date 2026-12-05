@@ -621,10 +621,10 @@ class SetupActivity : Activity() {
             addView(
                 mutedText().apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                    text = "Am PC Kopiertes landet sofort auf dem Handy („Am PC kopiert“). Andersherum geht " +
-                        "es still an den PC, sobald du auf „Kopieren“ tippst - dafür braucht YFRemote die " +
-                        "Bedienungshilfe, weil Android das Lesen der Zwischenablage im Hintergrund sperrt. " +
-                        "Kopieren per Tastenkürzel bemerkt sie nicht."
+                    text = "Am PC Kopiertes (Text und Bilder) landet sofort auf dem Handy („Am PC kopiert“). " +
+                        "Andersherum geht es still an den PC, sobald du auf „Kopieren“ tippst - dafür braucht " +
+                        "YFRemote die Bedienungshilfe, weil Android das Lesen der Zwischenablage im Hintergrund " +
+                        "sperrt. Kopieren per Tastenkürzel bemerkt sie nicht."
                     setPadding(0, dp(10), 0, 0)
                 },
             )

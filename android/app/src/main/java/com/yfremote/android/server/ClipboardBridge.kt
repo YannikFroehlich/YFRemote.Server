@@ -42,6 +42,11 @@ class ClipboardBridge(private val context: Context) {
             val cacheSubdir = File(context.cacheDir, "clipboard").apply { mkdirs() }
             val cacheFile = File(cacheSubdir, "${UUID.randomUUID()}.png")
             cacheFile.writeBytes(bytes)
+            // Nur die neuesten Bilder im Cache behalten, damit der Speicher bei haeufigem Abgleich nicht waechst.
+            cacheSubdir.listFiles()
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(MAX_CACHED_IMAGES)
+                ?.forEach { it.delete() }
 
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cacheFile)
             context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -51,5 +56,9 @@ class ClipboardBridge(private val context: Context) {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private companion object {
+        const val MAX_CACHED_IMAGES = 5
     }
 }

@@ -39,7 +39,7 @@ jobs:
         run: |
           $shortSha = (git rev-parse --short HEAD).Trim()
           $commitCount = (git rev-list --count HEAD).Trim()
-          $baseTag = git describe --tags --abbrev=0 --match 'v*.*.*' 2>$null
+          $baseTag = (git tag -l 'v*.*.*' --sort=-v:refname | Select-Object -First 1)
           if ([string]::IsNullOrWhiteSpace($baseTag)) { $baseTag = 'v0.0.0' }
           $baseVer = $baseTag.Trim() -replace '^v', ''
           $versionName = "$baseVer-dev.$commitCount"

@@ -516,7 +516,9 @@ internal static class Program
             TimeSpan.FromMilliseconds(50),
             announceCurrent: true,
             services.GetRequiredService<ILogger<PollingBroadcaster<ScreenCursorMessage>>>()));
-        builder.Services.AddHostedService<WindowsUsbBridgeService>();
+        builder.Services.AddSingleton<WindowsUsbBridgeService>();
+        builder.Services.AddSingleton<IUsbBridgeState>(services => services.GetRequiredService<WindowsUsbBridgeService>());
+        builder.Services.AddHostedService(services => services.GetRequiredService<WindowsUsbBridgeService>());
 #else
         builder.Services.AddSingleton<LinuxInputSender>();
         builder.Services.AddSingleton<IInputService, LinuxInputService>();

@@ -25,8 +25,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 - Automatic USB cable connection (Windows & Android): when an Android device with USB debugging is
   plugged into a Windows PC, `WindowsUsbBridgeService` automatically sets up an ADB reverse tunnel
-  (`127.0.0.1:15050 -> PC port`), and the Android app's "Steuern" tab automatically shows a
-  "USB-Kabel" card to connect directly over USB alongside Wi-Fi.
+  (`127.0.0.1:15050 -> PC port`), the Android app's "Steuern" tab automatically shows a
+  "USB-Kabel" card to connect directly over USB alongside Wi-Fi, and USB connections pair
+  automatically via `POST /pair/usb` without requiring a 6-digit PIN.
 - Drawing tablet mode ("Zeichentablett" tab on Windows PCs): turn a tablet with an S-Pen or stylus
   into a Windows Ink graphics tablet with 1024 pressure levels, tilt, hover, barrel button, and
   eraser. Displays the live PC screen behind the drawing area by default with a toggle to switch it

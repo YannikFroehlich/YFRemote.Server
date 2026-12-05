@@ -8,16 +8,19 @@ namespace YFRemote.Server.Services;
 // Port 15050 kollidiert nicht mit einem eigenen YFRemote-Server auf dem Android-Geraet (5050).
 public sealed class WindowsUsbBridgeService(
     ServerOptions serverOptions,
-    ILogger<WindowsUsbBridgeService> logger) : BackgroundService
+    ILogger<WindowsUsbBridgeService> logger) : BackgroundService, IUsbBridgeState
 {
-    internal const int UsbDevicePort = 15050;
+    internal const int UsbDevicePort = IUsbBridgeState.UsbDevicePort;
     private static readonly TimeSpan InitialDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan MissingAdbRetryInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan AdbCommandTimeout = TimeSpan.FromSeconds(3);
 
     private readonly HashSet<string> forwardedSerials = new(StringComparer.Ordinal);
+    private int connectedUsbCount;
     private string? adbPath;
+
+    public bool HasConnectedUsbDevice => Volatile.Read(ref connectedUsbCount) > 0;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -85,6 +88,8 @@ public sealed class WindowsUsbBridgeService(
                     serverOptions.Port);
             }
         }
+
+        Volatile.Write(ref connectedUsbCount, forwardedSerials.Count);
     }
 
     private async Task RemoveAllTunnelsAsync()
@@ -110,6 +115,7 @@ public sealed class WindowsUsbBridgeService(
         }
 
         forwardedSerials.Clear();
+        Volatile.Write(ref connectedUsbCount, 0);
     }
 
     internal static HashSet<string> ParseDeviceSerials(string adbDevicesOutput)

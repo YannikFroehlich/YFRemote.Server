@@ -189,7 +189,34 @@ describe('PairingService', () => {
 
     await pairing.pair('123456', 'Tablet', false);
 
+    expect(pairing.token()).toBe('secure-token');
     expect(fakeFetch.calls[0].url).toBe('https://remote.example:7443/pair');
+  });
+
+  it('auto-pairs via /pair/usb on the USB bridge origin', async () => {
+    const { pairing, storage, fakeFetch } = setupPairingService({
+      serverUrl: 'http://127.0.0.1:15050/',
+    });
+    expect(pairing.isUsbOrigin).toBe(true);
+    fakeFetch.queueJson({ success: true, token: 'usb-token' });
+
+    const ok = await pairing.pairOverUsb('Galaxy Tab S');
+
+    expect(ok).toBe(true);
+    expect(pairing.token()).toBe('usb-token');
+    expect(storage.getItem(PAIRING_TOKEN_STORAGE_KEY)).toBe('usb-token');
+    expect(fakeFetch.calls[0].url).toBe('http://127.0.0.1:15050/pair/usb');
+  });
+
+  it('silently falls back without an error when /pair/usb is rejected', async () => {
+    const { pairing, fakeFetch } = setupPairingService({
+      serverUrl: 'http://127.0.0.1:15050/',
+    });
+    fakeFetch.queueStatus(403);
+
+    expect(await pairing.pairOverUsb('Galaxy Tab S')).toBe(false);
+    expect(pairing.token()).toBeNull();
+    expect(pairing.lastError()).toBeNull();
   });
 
   it('surfaces the server error and does not set a token on a wrong PIN', async () => {

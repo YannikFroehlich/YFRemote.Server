@@ -18,7 +18,7 @@ public sealed class YFRemoteWebSocketHandler(
     WebSocketConnectionRegistry? connectionRegistry = null)
 {
     private const int BufferSize = 4096;
-    private const int MaxMessageBytes = 64 * 1024;
+    internal const int MaxMessageBytes = 64 * 1024;
 
     // Ein gepairtes Gerät gilt bereits als vertrauenswürdig; das Limit schützt nur vor einer
     // durchgehenden Flut (Bug oder Missbrauch). Bewegen/Scrollen sendet pro Animationsframe eine

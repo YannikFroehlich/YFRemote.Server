@@ -8,6 +8,8 @@ plugins {
 // lokale Builds ohne diese Properties bekommen einen unverwechselbaren Dev-Stand.
 val appVersionName: String = (project.findProperty("appVersionName") as String?) ?: "0.1-dev"
 val appVersionCode: Int = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+val appIdSuffix: String = (project.findProperty("appIdSuffix") as String?) ?: ""
+val appLabel: String = (project.findProperty("appLabel") as String?) ?: "YFRemote"
 
 android {
     namespace = "com.yfremote.android"
@@ -16,7 +18,8 @@ android {
     defaultConfig {
         // Package name registered for Android developer verification (com.yfremote.android was taken).
         // The Kotlin namespace stays com.yfremote.android.
-        applicationId = "de.yfserver.yfremote"
+        applicationId = "de.yfserver.yfremote$appIdSuffix"
+        manifestPlaceholders["appLabel"] = appLabel
         minSdk = 26
         targetSdk = 34
         versionCode = appVersionCode

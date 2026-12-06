@@ -225,6 +225,12 @@
     (contextmenu)="onContextMenu($event)"
   >
     @if (showScreen()) {
+      <canvas
+        #canvas
+        class="screen-view__image"
+        [hidden]="!canvasShown()"
+        [attr.aria-label]="i18n.t('screen.alt')"
+      ></canvas>
       <video
         #video
         class="screen-view__image"
@@ -280,7 +286,7 @@
       <p class="stats-waiting">{{ i18n.t('screen.blocked') }}</p>
     } @else if (stalled()) {
       <p class="stats-waiting" role="status">{{ i18n.t('screen.stalled') }}</p>
-    } @else if (frame() === null && !videoShown()) {
+    } @else if (frame() === null && !videoShown() && !canvasShown()) {
       <p class="stats-waiting">{{ i18n.t('screen.waiting') }}</p>
     }
   }

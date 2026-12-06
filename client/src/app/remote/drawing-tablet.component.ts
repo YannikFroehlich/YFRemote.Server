@@ -21,7 +21,7 @@ import { REMOTE_ICON_PATHS } from './remote-icons';
 import { PenPoint, ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
 import { distance, Point } from './screen-gestures';
-import { SCREEN_VIDEO_PLAYER } from './screen-video';
+import { SCREEN_CANVAS_VIDEO_PLAYER, SCREEN_VIDEO_PLAYER } from './screen-video';
 import {
   PRESSURE_CURVES,
   PressureCurve,
@@ -49,6 +49,8 @@ const MAX_TOUCH_POINTS = 10;
 // sendet alle ~7 ms (120 Hz auf Samsung-Tablets) gleichmaessig statt in 16-ms-Bursts fuer glatte Kurven.
 const INPUT_INTERVAL_MS = 16;
 const PEN_FLUSH_INTERVAL_MS = 7;
+// Druckanzeige in der Ecke mit ~30 Hz aktualisieren, damit Pointer-Events die UI nicht ueberlasten.
+const PEN_INDICATOR_INTERVAL_MS = 33;
 // PointerEvent.buttons eines Stifts mit Kontakt: Spitze (1) oder Radierer (32).
 const PEN_CONTACT = 1 | 32;
 const STALL_CHECK_MS = 1000;
@@ -67,7 +69,7 @@ interface PenIndicator {
 
 @Component({
   selector: 'app-drawing-tablet',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './drawing-tablet.component.html',
   styleUrl: './drawing-tablet.component.scss',
   host: {
@@ -81,6 +83,7 @@ export class DrawingTabletComponent implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly document = inject(DOCUMENT);
   private readonly videoPlayer = inject(SCREEN_VIDEO_PLAYER);
+  private readonly canvasPlayer = inject(SCREEN_CANVAS_VIDEO_PLAYER);
   protected readonly iconPaths = REMOTE_ICON_PATHS;
 
   protected readonly screenAvailable = this.remote.screenAvailable;
@@ -123,6 +126,7 @@ export class DrawingTabletComponent implements OnDestroy {
 
   protected readonly frame = signal<string | null>(null);
   protected readonly videoShown = signal(false);
+  protected readonly canvasShown = signal(false);
   protected readonly blocked = signal(false);
   protected readonly stalled = signal(false);
   protected readonly fullscreen = signal(false);
@@ -138,6 +142,7 @@ export class DrawingTabletComponent implements OnDestroy {
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly optionalView = viewChild<ElementRef<HTMLElement>>('view');
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
+  private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
   private readonly image = viewChild<ElementRef<HTMLImageElement>>('image');
 
@@ -154,6 +159,8 @@ export class DrawingTabletComponent implements OnDestroy {
   private pendingPenPoints: PenPoint[] = [];
   private penFrame: number | null = null;
   private lastPenAt = 0;
+  private lastIndicatorAt = 0;
+  private canvasFallback = false;
 
   // Finger: entweder echter Touch (Schalter "Finger") oder 2-Finger-Zoom/Scroll (Standard).
   private readonly touchSlots = new Map<number, { id: number; clientX: number; clientY: number }>();
@@ -502,7 +509,7 @@ export class DrawingTabletComponent implements OnDestroy {
     }
 
     this.pendingPenPoints.push(point);
-    this.updatePenIndicator(point);
+    this.updatePenIndicator(point, true);
     this.flushPenBatch();
   }
 
@@ -538,8 +545,9 @@ export class DrawingTabletComponent implements OnDestroy {
       return;
     }
 
-    this.updatePenIndicator(lastValid);
-    if (stateChanged) {
+    this.updatePenIndicator(lastValid, stateChanged);
+    // Sofort senden, sobald der 7-ms-Takt abgelaufen ist, statt auf den naechsten rAF zu warten.
+    if (stateChanged || performance.now() - this.lastPenAt >= PEN_FLUSH_INTERVAL_MS) {
       this.flushPenBatch();
     } else {
       this.schedulePenFlush();
@@ -599,7 +607,13 @@ export class DrawingTabletComponent implements OnDestroy {
     this.remote.sendAction({ type: 'pen', pen: null, ...(monitor === null ? {} : { monitor }) });
   }
 
-  private updatePenIndicator(point: PenPoint): void {
+  private updatePenIndicator(point: PenPoint, force = false): void {
+    const now = performance.now();
+    if (!force && this.showScreen() && now - this.lastIndicatorAt < PEN_INDICATOR_INTERVAL_MS) {
+      return;
+    }
+
+    this.lastIndicatorAt = now;
     this.penIndicator.set({
       x: point.x,
       y: point.y,
@@ -615,12 +629,18 @@ export class DrawingTabletComponent implements OnDestroy {
     clampToRect: boolean,
   ): { x: number; y: number } | null {
     if (this.showScreen()) {
-      const media = this.videoShown() ? this.video()?.nativeElement : this.image()?.nativeElement;
+      const media = this.canvasShown()
+        ? this.canvas()?.nativeElement
+        : this.videoShown()
+          ? this.video()?.nativeElement
+          : this.image()?.nativeElement;
       if (media !== undefined) {
         const [naturalWidth, naturalHeight] =
-          media instanceof HTMLVideoElement
-            ? [media.videoWidth, media.videoHeight]
-            : [media.naturalWidth, media.naturalHeight];
+          media instanceof HTMLCanvasElement
+            ? [media.width, media.height]
+            : media instanceof HTMLVideoElement
+              ? [media.videoWidth, media.videoHeight]
+              : [media.naturalWidth, media.naturalHeight];
         return mapClientPointToRect(
           clientX,
           clientY,
@@ -867,6 +887,7 @@ export class DrawingTabletComponent implements OnDestroy {
       video.load();
     }
     this.videoShown.set(false);
+    this.canvasShown.set(false);
     this.blocked.set(false);
     this.stalled.set(false);
     this.show(null);
@@ -877,7 +898,7 @@ export class DrawingTabletComponent implements OnDestroy {
   }
 
   private async runStream(generation: number): Promise<void> {
-    if (this.videoPlayer !== null && (await this.runVideo(generation))) {
+    if ((this.canvasPlayer !== null || this.videoPlayer !== null) && (await this.runVideo(generation))) {
       return;
     }
 
@@ -894,8 +915,11 @@ export class DrawingTabletComponent implements OnDestroy {
         continue;
       }
 
+      const useCanvas = this.canvasPlayer !== null && !this.canvasFallback;
+      const canvasElement = this.canvas()?.nativeElement;
       const videoElement = this.video()?.nativeElement;
-      if (videoElement === undefined || this.host.nativeElement.clientWidth === 0) {
+      const targetReady = useCanvas ? canvasElement !== undefined : videoElement !== undefined;
+      if (!targetReady || this.host.nativeElement.clientWidth === 0) {
         await delay(50);
         continue;
       }
@@ -918,6 +942,7 @@ export class DrawingTabletComponent implements OnDestroy {
       this.blocked.set(stream === 'blocked');
       if (stream === 'blocked') {
         this.videoShown.set(false);
+        this.canvasShown.set(false);
         const still = await this.remote.readScreen(
           width,
           profile.jpegQuality,
@@ -938,28 +963,59 @@ export class DrawingTabletComponent implements OnDestroy {
 
       if (!abort.signal.aborted && (stream === 'unsupported' || (stream === null && !played))) {
         this.videoShown.set(false);
+        this.canvasShown.set(false);
         return false;
       }
 
       if (stream !== null && stream !== 'blocked' && stream !== 'unsupported') {
+        let roundPlayed = false;
         try {
-          await this.videoPlayer!.play(
-            stream.body,
-            videoElement,
-            stream.codec,
-            abort.signal,
-            () => {
-              if (!this.isStreamActive(generation)) {
-                return;
-              }
-              played = true;
-              this.videoShown.set(true);
-              this.show(null);
-              this.noteData();
-            },
-          );
+          if (useCanvas && canvasElement !== undefined) {
+            await this.canvasPlayer!.play(
+              stream.body,
+              canvasElement,
+              stream.codec,
+              abort.signal,
+              () => {
+                if (!this.isStreamActive(generation)) {
+                  return;
+                }
+                played = true;
+                roundPlayed = true;
+                this.canvasShown.set(true);
+                this.videoShown.set(false);
+                this.show(null);
+                this.noteData();
+              },
+            );
+          } else if (this.videoPlayer !== null && videoElement !== undefined) {
+            await this.videoPlayer.play(
+              stream.body,
+              videoElement,
+              stream.codec,
+              abort.signal,
+              () => {
+                if (!this.isStreamActive(generation)) {
+                  return;
+                }
+                played = true;
+                roundPlayed = true;
+                this.videoShown.set(true);
+                this.canvasShown.set(false);
+                this.show(null);
+                this.noteData();
+              },
+            );
+          }
         } catch {
-          // Strom abgerissen oder abgelehnt.
+          // Strom abgerissen oder Decoder nicht unterstuetzt.
+        }
+
+        if (!roundPlayed && useCanvas && !abort.signal.aborted && this.videoPlayer !== null) {
+          // WebCodecs fehlgeschlagen: direkt auf MediaSource (<video>) zurueckfallen.
+          this.canvasFallback = true;
+          this.canvasShown.set(false);
+          continue;
         }
 
         if (!played) {
@@ -1026,7 +1082,9 @@ export class DrawingTabletComponent implements OnDestroy {
 
     const now = Date.now();
     const watching =
-      !this.document.hidden && !this.blocked() && (this.videoShown() || this.frame() !== null);
+      !this.document.hidden &&
+      !this.blocked() &&
+      (this.canvasShown() || this.videoShown() || this.frame() !== null);
     this.stalled.set(watching && now - this.lastDataAt >= STALL_HINT_MS);
     if (watching && now - Math.max(this.lastDataAt, this.lastReconnectAt) >= STALL_RECONNECT_MS) {
       this.lastReconnectAt = now;

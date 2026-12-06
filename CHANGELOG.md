@@ -37,6 +37,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 - Android app: disables Android 14+ WebView auto-handwriting so S-Pen strokes draw cleanly instead
   of opening stylus text input.
 
+### Changed
+
+- Drawing tablet & screen video: decode the H.264 stream with WebCodecs (`VideoDecoder`,
+  `optimizeForLatency: true`) directly onto a desynchronized `<canvas>` when available (such as
+  over USB `127.0.0.1:15050` or HTTPS) with automatic fallback to tightened low-latency MediaSource,
+  flush S-Pen moves immediately without waiting for `requestAnimationFrame`, switch the drawing
+  tablet component to `OnPush` change detection, and trim server-side H.264 video buffering to 1
+  frame with `0` B-frames.
+
 ### Fixed
 
 - Windows USB bridge (`WindowsUsbBridgeService`): start the ADB daemon via `adb start-server`

@@ -29,6 +29,7 @@ public sealed partial class WindowsScreenCapture
     // Auch ohne Aenderung ein Bild pro Sekunde, damit der Browser die Verbindung nicht fuer tot haelt.
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(1);
     private static readonly Guid LowLatencyMode = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
+    private static readonly Guid DefaultBPictureCount = new("8d390aac-dc5c-4200-b57f-814d04babab2");
     private static readonly Guid GopSize = new("95f31b26-95a4-41aa-9303-246a7fc6eef1");
     private static readonly Guid MeanBitRate = new("f7222374-2144-4815-b550-a37f8e12ee52");
     private static readonly Guid RateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
@@ -49,9 +50,9 @@ public sealed partial class WindowsScreenCapture
         Func<byte[], Task> onFragment,
         CancellationToken cancellationToken)
     {
-        // Rueckstau: kommt das WLAN nicht nach, wartet die Aufnahme - die Bildrate sinkt, statt
-        // dass sich Bilder stauen. Das Warten beim Senden senkt zugleich die Bitrate.
-        var fragments = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(3) { SingleReader = true, SingleWriter = true });
+        // Rueckstau: kommt die Verbindung nicht nach, wartet die Aufnahme - hoechstens 1 Bild im
+        // Puffer, damit beim Zeichnen keine zusaetzliche Verzoegerung entsteht.
+        var fragments = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1) { SingleReader = true, SingleWriter = true });
         var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var bitrate = new VideoBitrateControl(bitrateKbps);
@@ -353,6 +354,8 @@ public sealed partial class WindowsScreenCapture
                 attributes.Set(LowLatencyMode, 1u);
                 encoder.ProcessMessage(TMessageType.MessageSetD3DManager, (UIntPtr)(ulong)deviceManager.NativePointer);
                 SetCodecValue(encoder, LowLatencyMode, 1u);
+                // Keine B-Bilder zulassen: verhindert Pufferverzoegerungen bei Hardware-Encodern.
+                SetCodecValue(encoder, DefaultBPictureCount, 0u);
                 SetCodecValue(encoder, GopSize, GopFrames);
                 // Nur im VBR-Modus nimmt der Intel-Encoder eine neue Bitrate waehrend des Stroms an;
                 // im Standardmodus und bei CBR meldet IsModifiable S_FALSE und nichts aendert sich.

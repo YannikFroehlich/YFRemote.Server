@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.76.0] - 2026-12-06
+
 ### Added
 
 - Native 120 Hz Drawing Tablet mode on Android (`TabletActivity`, `GET /screen/video/raw`): streams

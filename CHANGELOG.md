@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.77.1] - 2026-12-06
+
 ### Added
 
 - Second Monitor mode ("Zweiter Monitor (Beta)" tab on Windows PCs, hidden by default under "Tabs"

@@ -16,6 +16,8 @@ import {
   FolderFile,
   ProcessInfo,
   ScreenMonitor,
+  StartVirtualDisplayOptions,
+  VirtualDisplayStatus,
   RemoteAction,
   RemoteResponse,
   ServerConfig,
@@ -232,6 +234,8 @@ export class RemoteService implements OnDestroy {
   private readonly voicemeeterAvailableSignal = signal(false);
   private readonly httpsPortSignal = signal<number | null>(null);
   private readonly screenAvailableSignal = signal(false);
+  private readonly virtualDisplayAvailableSignal = signal(false);
+  private readonly virtualDisplayDriverInstalledSignal = signal(false);
   private readonly audioAvailableSignal = signal(false);
   private readonly touchAvailableSignal = signal(false);
   private readonly serverNameSignal = signal<string | null>(null);
@@ -362,6 +366,9 @@ export class RemoteService implements OnDestroy {
   readonly httpsPort = this.httpsPortSignal.asReadonly();
   /** `GET /screen` gibt es erst ab dem Server, der es in /health meldet. */
   readonly screenAvailable = this.screenAvailableSignal.asReadonly();
+  /** `POST /display/virtual` (Zweiter Monitor ueber Parsec VDD), laut /health. */
+  readonly virtualDisplayAvailable = this.virtualDisplayAvailableSignal.asReadonly();
+  readonly virtualDisplayDriverInstalled = this.virtualDisplayDriverInstalledSignal.asReadonly();
   /** `GET /screen/audio` (PC-Ton im Tab "Bildschirm"), ebenfalls laut /health. */
   readonly audioAvailable = this.audioAvailableSignal.asReadonly();
   /** Aktion `touch` (echte Touch-Eingabe im Tab "Bildschirm"), laut /health. */
@@ -578,6 +585,7 @@ export class RemoteService implements OnDestroy {
       (view === 'mixer' && !this.mixerSupported()) ||
       (view === 'obs' && !this.obsAvailable()) ||
       (view === 'screen' && !this.screenAvailable()) ||
+      (view === 'display' && (!this.screenAvailable() || !this.virtualDisplayAvailable())) ||
       (view === 'tablet' && !this.touchAvailable())
     );
   }
@@ -941,6 +949,111 @@ export class RemoteService implements OnDestroy {
         : 'unsupported';
     } catch {
       return null;
+    }
+  }
+
+  /** Liest den Status des virtuellen Monitors (`GET /display/virtual`). */
+  async readVirtualDisplayStatus(): Promise<VirtualDisplayStatus | null> {
+    const token = this.pairing.token();
+    if (token === null) {
+      return null;
+    }
+
+    try {
+      const response = await this.fetchFn(
+        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual`,
+        { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok) {
+        return null;
+      }
+
+      const status = (await response.json()) as VirtualDisplayStatus;
+      this.virtualDisplayDriverInstalledSignal.set(status.driverInstalled === true);
+      return status;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Legt den virtuellen Monitor am PC an oder passt Aufloesung/Position/Hz an (`POST /display/virtual`). */
+  async startVirtualDisplay(
+    options: StartVirtualDisplayOptions,
+  ): Promise<{ ok: true; status: VirtualDisplayStatus } | { ok: false; driverMissing: boolean }> {
+    const token = this.pairing.token();
+    if (token === null) {
+      return { ok: false, driverMissing: false };
+    }
+
+    try {
+      const response = await this.fetchFn(
+        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual`,
+        {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(options),
+        },
+      );
+      if (response.ok) {
+        const status = (await response.json()) as VirtualDisplayStatus;
+        this.virtualDisplayDriverInstalledSignal.set(status.driverInstalled === true);
+        return { ok: true, status };
+      }
+
+      let driverMissing = false;
+      try {
+        const body = (await response.json()) as { readonly error?: unknown };
+        driverMissing = body.error === 'driver_missing';
+        if (driverMissing) {
+          this.virtualDisplayDriverInstalledSignal.set(false);
+        }
+      } catch {
+        // Ignorieren, falls der Fehlertext kein JSON ist.
+      }
+      return { ok: false, driverMissing };
+    } catch {
+      return { ok: false, driverMissing: false };
+    }
+  }
+
+  /** Haelt die Lease des virtuellen Monitors aktiv (`POST /display/virtual/heartbeat`). */
+  async heartbeatVirtualDisplay(): Promise<boolean> {
+    const token = this.pairing.token();
+    if (token === null) {
+      return false;
+    }
+
+    try {
+      const response = await this.fetchFn(
+        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual/heartbeat`,
+        { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` } },
+      );
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Entfernt den virtuellen Monitor am PC wieder (`DELETE /display/virtual`). */
+  async stopVirtualDisplay(keepalive = false): Promise<void> {
+    const token = this.pairing.token();
+    if (token === null) {
+      return;
+    }
+
+    try {
+      await this.fetchFn(`${getServerHttpBaseUrl(this.serverLocation)}/display/virtual`, {
+        method: 'DELETE',
+        cache: 'no-store',
+        keepalive,
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Beim Schliessen der Seite oder Netzverlust greift das Server-Timeout.
     }
   }
 
@@ -1389,6 +1502,8 @@ export class RemoteService implements OnDestroy {
         readonly name?: unknown;
         readonly httpsPort?: unknown;
         readonly obs?: unknown;
+        readonly virtualDisplay?: unknown;
+        readonly virtualDisplayDriverInstalled?: unknown;
       };
       this.httpsPortSignal.set(
         Number.isInteger(body.httpsPort) && (body.httpsPort as number) > 0
@@ -1408,6 +1523,8 @@ export class RemoteService implements OnDestroy {
       this.gamepadAvailableSignal.set(body.gamepad === true);
       this.voicemeeterAvailableSignal.set(body.voicemeeter === true);
       this.screenAvailableSignal.set(body.screen === true);
+      this.virtualDisplayAvailableSignal.set(body.virtualDisplay === true);
+      this.virtualDisplayDriverInstalledSignal.set(body.virtualDisplayDriverInstalled === true);
       this.audioAvailableSignal.set(body.audio === true);
       this.touchAvailableSignal.set(body.touch === true);
       this.obsAvailableSignal.set(body.obs === true);
@@ -1417,6 +1534,8 @@ export class RemoteService implements OnDestroy {
       this.gamepadAvailableSignal.set(false);
       this.voicemeeterAvailableSignal.set(false);
       this.screenAvailableSignal.set(false);
+      this.virtualDisplayAvailableSignal.set(false);
+      this.virtualDisplayDriverInstalledSignal.set(false);
       this.audioAvailableSignal.set(false);
       this.touchAvailableSignal.set(false);
       this.obsAvailableSignal.set(false);

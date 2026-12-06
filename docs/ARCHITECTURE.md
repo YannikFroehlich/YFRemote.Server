@@ -18,8 +18,18 @@ feature.
   tab - an older server would answer `GET /screen` with the SPA's `index.html`, and `audio` (an
   `IAudioCapture` is registered), without which the tab hides its "Ton" switch, and `httpsPort`
   (`Https:Port` while `Https:Enabled`, otherwise `null`), from which the Client's iPhone guide
-  builds the `https://` address, and `obs` (`IObsService.IsInstalled`: the OBS Studio config
-  folder exists or `Obs:Port` is set), without which the Client hides the "OBS" tab.
+  builds the `https://` address, `obs` (`IObsService.IsInstalled`: the OBS Studio config
+  folder exists or `Obs:Port` is set), without which the Client hides the "OBS" tab, and
+  `virtualDisplay`/`virtualDisplayDriverInstalled` (`IVirtualDisplayService`), from which the Client
+  shows the "Zweiter Monitor" tab and checks whether the Parsec Virtual Display Driver is ready.
+- `GET /display/virtual`, `POST /display/virtual`, `POST /display/virtual/heartbeat`, `DELETE /display/virtual`
+  (`VirtualDisplayEndpoints`, same `Bearer`/optional-`Origin` gate as `/screen`, not for "Nur Medien",
+  `501` on Linux) → controls the WHQL-signed Parsec Virtual Display Adapter (`WindowsVirtualDisplayService`,
+  `parsec-vdd.h` `DeviceIoControl` with 60 ms keep-alive thread and 30 s client lease timeout) to attach,
+  configure (resolution, 60/120 Hz, left/right/above/below primary monitor), and remove a virtual
+  extended display. Windows releases bundle `drivers/parsec-vdd-setup.exe` (SHA-256 verified) and run
+  it silently on first install (`WindowsVirtualDisplayDriverInstaller`); tray/settings also offer a
+  one-click installer when missing.
 - `/ws` → upgraded to a WebSocket and handed to `YFRemoteWebSocketHandler`, but only after both
   an `Origin` check and a `?token=` pairing-token check (`PairingService.IsValidToken`) pass.
 - `POST /pair` → exchanges a PIN for a device token (`PairingService.TryPair`).

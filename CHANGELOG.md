@@ -25,6 +25,14 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Second Monitor mode ("Zweiter Monitor" tab on Windows PCs): turn a phone, tablet, or second device
+  into a true extended Windows monitor powered by the WHQL-signed Parsec Virtual Display Driver
+  (`WindowsVirtualDisplayService`, `GET/POST/DELETE /display/virtual`, `/display/virtual/heartbeat`).
+  Automatically runs at 60 Hz over Wi-Fi and up to 120 Hz with WebCodecs over USB cable, supports
+  configurable position (left/right/above/below primary monitor) and resolution presets, seeds the
+  initial DXGI frame on newly attached static virtual displays for instant H.264 streaming, bundles
+  `parsec-vdd-setup.exe` in Windows releases for automatic installation on first install, and offers
+  a one-click "Monitor-Treiber installieren..." button in tray/settings if the driver is missing.
 - Native 120 Hz Drawing Tablet mode on Android (`TabletActivity`, `GET /screen/video/raw`): streams
   raw scrcpy-style 12-byte framed H.264 packets at up to 120 fps (`fps=30..120` also supported on
   `GET /screen/video`) straight into Android hardware `MediaCodec` (`KEY_LOW_LATENCY = 1`,

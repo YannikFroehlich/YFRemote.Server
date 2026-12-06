@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
@@ -159,7 +160,7 @@ export class ScreenViewComponent implements OnDestroy {
     const image = await this.remote.readScreen(
       SCREENSHOT_WIDTH,
       SCREENSHOT_QUALITY,
-      this.remote.screenMonitor(),
+      this.currentMonitor(),
     );
     if (image instanceof Blob) {
       const stamp = new Date().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-');
@@ -171,6 +172,22 @@ export class ScreenViewComponent implements OnDestroy {
   protected readonly quality = this.remote.screenQuality;
   /** Aus dem Geraetefenster der Desktop-App: gleich im Vollbild beginnen. */
   readonly startFullscreen = input(false);
+  /** Fester Zielmonitor (z. B. virtueller Zweitmonitor); blendet die Monitorauswahl aus. */
+  readonly lockedMonitor = input<string | null>(null);
+  /** Optionale Ziel-Bildrate (z. B. 60 Hz im WLAN, 120 Hz ueber USB). */
+  readonly forcedFps = input<number | null>(null);
+
+  private readonly lockedStreamEffect = effect(() => {
+    const monitor = this.lockedMonitor();
+    const fps = this.forcedFps();
+    if (monitor !== null || fps !== null) {
+      this.videoAbort?.abort();
+    }
+  });
+
+  private currentMonitor(): string | null {
+    return this.lockedMonitor() ?? this.remote.screenMonitor();
+  }
   // Im Geraetefenster der Desktop-App (WebView2) fuellte Element-Vollbild nur die Flaeche unter
   // dessen Leiste. Dort fuellt die Ansicht das Fenster per CSS, und das Fenster selbst den Monitor.
   private readonly desktopWindow =
@@ -349,7 +366,11 @@ export class ScreenViewComponent implements OnDestroy {
         continue;
       }
 
-      const useCanvas = this.usbMode && this.canvasPlayer !== null && !this.canvasFallback;
+      const targetFps = this.forcedFps() ?? (this.usbMode ? USB_VIDEO_FPS : undefined);
+      const useCanvas =
+        (this.usbMode || (targetFps ?? 0) > 60) &&
+        this.canvasPlayer !== null &&
+        !this.canvasFallback;
       const canvasElement = this.canvas()?.nativeElement;
       // Direkt nach dem Erzeugen ist die Ansicht noch nicht eingehaengt und 0 Pixel breit.
       if (this.host.nativeElement.clientWidth === 0 || (useCanvas && canvasElement === undefined)) {
@@ -364,20 +385,21 @@ export class ScreenViewComponent implements OnDestroy {
       // Die Bitraten gelten fuer bis zu 1080p; mehr Pixel brauchen beim Scrollen mehr Bitrate. Bei
       // 4K sind das 64 Mbit/s, die Obergrenze des Servers (ScreenEndpoints.MaxBitrateKbps).
       const kbps = Math.round(profile.videoKbps * Math.max(1, (width / MAX_PHONE_VIDEO_WIDTH) ** 2));
-      const stream = this.usbMode
-        ? await this.remote.openScreenVideo(
-            width,
-            kbps,
-            abort.signal,
-            this.remote.screenMonitor(),
-            USB_VIDEO_FPS,
-          )
-        : await this.remote.openScreenVideo(
-            width,
-            kbps,
-            abort.signal,
-            this.remote.screenMonitor(),
-          );
+      const stream =
+        targetFps !== undefined
+          ? await this.remote.openScreenVideo(
+              width,
+              kbps,
+              abort.signal,
+              this.currentMonitor(),
+              targetFps,
+            )
+          : await this.remote.openScreenVideo(
+              width,
+              kbps,
+              abort.signal,
+              this.currentMonitor(),
+            );
       if (this.stopped) {
         return true;
       }
@@ -390,7 +412,7 @@ export class ScreenViewComponent implements OnDestroy {
         const still = await this.remote.readScreen(
           width,
           profile.jpegQuality,
-          this.remote.screenMonitor(),
+          this.currentMonitor(),
           this.jpegAbort.signal,
         );
         if (this.stopped) {
@@ -514,7 +536,7 @@ export class ScreenViewComponent implements OnDestroy {
       const result = await this.remote.readScreen(
         this.viewWidth() * profile.pixelRatio,
         profile.jpegQuality,
-        this.remote.screenMonitor(),
+        this.currentMonitor(),
         this.jpegAbort.signal,
       );
       if (this.stopped) {
@@ -1047,7 +1069,7 @@ export class ScreenViewComponent implements OnDestroy {
   private sendClick(event: MouseEvent, button: 'left' | 'right'): void {
     const position = this.toScreenPosition(event.clientX, event.clientY);
     if (position !== null) {
-      const monitor = this.remote.screenMonitor();
+      const monitor = this.currentMonitor();
       this.remote.sendAction({
         type: 'screenClick',
         ...position,
@@ -1097,7 +1119,7 @@ export class ScreenViewComponent implements OnDestroy {
       const position = finger && this.toScreenPosition(finger.x, finger.y, true);
       return position ? [{ id, ...position }] : [];
     });
-    const monitor = this.remote.screenMonitor();
+    const monitor = this.currentMonitor();
     this.lastTouchAt = performance.now();
     this.remote.sendAction({ type: 'touch', points, ...(monitor === null ? {} : { monitor }) });
   }
@@ -1142,7 +1164,7 @@ export class ScreenViewComponent implements OnDestroy {
             barrel: (event.buttons & 2) !== 0,
             eraser: (event.buttons & 32) !== 0,
           };
-    const monitor = this.remote.screenMonitor();
+    const monitor = this.currentMonitor();
     this.penInRange = pen !== null;
     this.lastPenAt = performance.now();
     this.remote.sendAction({ type: 'pen', pen, ...(monitor === null ? {} : { monitor }) });
@@ -1183,7 +1205,7 @@ export class ScreenViewComponent implements OnDestroy {
   }
 
   private sendMove(position: { x: number; y: number }): void {
-    const monitor = this.remote.screenMonitor();
+    const monitor = this.currentMonitor();
     this.lastMoveAt = performance.now();
     this.remote.sendAction({
       type: 'screenMove',

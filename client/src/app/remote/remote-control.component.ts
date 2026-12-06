@@ -32,6 +32,7 @@ import { MixerComponent } from './mixer.component';
 import { ObsComponent } from './obs.component';
 import { PresentationComponent } from './presentation.component';
 import { ScreenViewComponent } from './screen-view.component';
+import { ExtendedDisplayComponent } from './extended-display.component';
 import { DrawingTabletComponent } from './drawing-tablet.component';
 import { RING_PLAYER } from './ring-player';
 import { VIEW_TAB_DETAILS } from './view-tabs';
@@ -55,6 +56,7 @@ const SEEK_SETTLE_MS = 1500;
     ObsComponent,
     PresentationComponent,
     ScreenViewComponent,
+    ExtendedDisplayComponent,
     DrawingTabletComponent,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -148,6 +150,9 @@ export class RemoteControlComponent {
   protected readonly obsAvailable = this.remote.obsAvailable;
   // Bildschirmaufnahme kann nur der Windows-Server, und erst ab der Version mit GET /screen.
   protected readonly screenSupported = this.remote.screenAvailable;
+  protected readonly virtualDisplaySupported = computed(
+    () => this.remote.screenAvailable() && this.remote.virtualDisplayAvailable(),
+  );
   protected readonly tabletSupported = this.remote.touchAvailable;
   protected readonly systemTabKey = computed(() =>
     this.remote.serverPlatform() === 'android' ? 'shell.tabSystem.android' : 'shell.tabSystem',

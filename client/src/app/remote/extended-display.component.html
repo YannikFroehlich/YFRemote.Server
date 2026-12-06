@@ -1,0 +1,159 @@
+<div class="extended-display">
+  @if (activeMonitorId(); as monitorId) {
+    <div class="extended-display__bar">
+      <span class="extended-display__badge" [class.extended-display__badge--usb]="usbMode">
+        <span class="extended-display__dot" aria-hidden="true"></span>
+        {{ activeBadge() }}
+      </span>
+      <div class="extended-display__bar-controls">
+        <select
+          class="screen-view__quality"
+          [attr.aria-label]="i18n.t('display.position')"
+          [value]="position()"
+          (change)="selectPosition($any($event.target).value)"
+        >
+          @for (pos of positions; track pos) {
+            <option [value]="pos" [selected]="pos === position()">
+              {{ i18n.t('display.position.' + pos) }}
+            </option>
+          }
+        </select>
+        <select
+          class="screen-view__quality"
+          [attr.aria-label]="i18n.t('display.resolution')"
+          [value]="resolution()"
+          (change)="selectResolution($event)"
+        >
+          @for (res of resolutions; track res) {
+            <option [value]="res" [selected]="res === resolution()">
+              {{ res === 'auto' ? i18n.t('display.resolution.auto') : res.replace('x', ' × ') }}
+            </option>
+          }
+        </select>
+        @if (usbMode) {
+          <div class="extended-display__hz-toggle" role="group" [attr.aria-label]="i18n.t('display.refreshRate')">
+            <button
+              type="button"
+              class="snap-switch"
+              [attr.aria-pressed]="usbRefreshRate() === 60"
+              (click)="selectUsbRefreshRate(60)"
+            >
+              60 Hz
+            </button>
+            <button
+              type="button"
+              class="snap-switch"
+              [attr.aria-pressed]="usbRefreshRate() === 120"
+              (click)="selectUsbRefreshRate(120)"
+            >
+              120 Hz
+            </button>
+          </div>
+        }
+        <button class="secondary-button extended-display__stop" type="button" (click)="stop()">
+          {{ i18n.t('display.stop') }}
+        </button>
+      </div>
+    </div>
+
+    <app-screen-view [lockedMonitor]="monitorId" [forcedFps]="activeRefreshRate()" />
+  } @else {
+    <section class="extended-display__setup">
+      <div class="extended-display__intro">
+        <h2>{{ i18n.t('display.title') }}</h2>
+        <p>{{ i18n.t('display.subtitle') }}</p>
+        <span class="extended-display__mode" [class.extended-display__mode--usb]="usbMode">
+          {{ i18n.t(usbMode ? 'display.modeUsb' : 'display.modeWifi') }}
+        </span>
+      </div>
+
+      @if (!driverInstalled()) {
+        <div class="extended-display__notice" role="alert">
+          <strong>{{ i18n.t('display.driverMissingTitle') }}</strong>
+          <p>{{ i18n.t('display.driverMissingHint') }}</p>
+          <button class="secondary-button" type="button" (click)="refreshStatus()">
+            {{ i18n.t('display.recheck') }}
+          </button>
+        </div>
+      } @else {
+        <div class="extended-display__options">
+          <div class="extended-display__field">
+            <span class="extended-display__label">{{ i18n.t('display.position') }}</span>
+            <div class="extended-display__positions" role="radiogroup" [attr.aria-label]="i18n.t('display.position')">
+              @for (pos of positions; track pos) {
+                <button
+                  type="button"
+                  class="extended-display__pos-btn"
+                  [class.extended-display__pos-btn--active]="position() === pos"
+                  role="radio"
+                  [attr.aria-checked]="position() === pos"
+                  (click)="selectPosition(pos)"
+                >
+                  {{ i18n.t('display.position.' + pos) }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="extended-display__row">
+            <label class="extended-display__field">
+              <span class="extended-display__label">{{ i18n.t('display.resolution') }}</span>
+              <select
+                class="screen-view__quality extended-display__select"
+                [value]="resolution()"
+                (change)="selectResolution($event)"
+              >
+                @for (res of resolutions; track res) {
+                  <option [value]="res" [selected]="res === resolution()">
+                    {{ res === 'auto' ? i18n.t('display.resolution.auto') : res.replace('x', ' × ') }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            @if (usbMode) {
+              <div class="extended-display__field">
+                <span class="extended-display__label">{{ i18n.t('display.refreshRate') }}</span>
+                <div class="extended-display__positions" role="radiogroup" [attr.aria-label]="i18n.t('display.refreshRate')">
+                  <button
+                    type="button"
+                    class="extended-display__pos-btn"
+                    [class.extended-display__pos-btn--active]="usbRefreshRate() === 60"
+                    role="radio"
+                    [attr.aria-checked]="usbRefreshRate() === 60"
+                    (click)="selectUsbRefreshRate(60)"
+                  >
+                    60 Hz
+                  </button>
+                  <button
+                    type="button"
+                    class="extended-display__pos-btn"
+                    [class.extended-display__pos-btn--active]="usbRefreshRate() === 120"
+                    role="radio"
+                    [attr.aria-checked]="usbRefreshRate() === 120"
+                    (click)="selectUsbRefreshRate(120)"
+                  >
+                    120 Hz
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+
+          @if (error(); as message) {
+            <p class="extended-display__error" role="alert">{{ message }}</p>
+          }
+
+          <button
+            class="primary-button extended-display__cta"
+            type="button"
+            [disabled]="starting()"
+            (click)="start()"
+          >
+            {{ i18n.t(starting() ? 'display.starting' : 'display.start') }}
+          </button>
+        </div>
+      }
+    </section>
+  }
+</div>

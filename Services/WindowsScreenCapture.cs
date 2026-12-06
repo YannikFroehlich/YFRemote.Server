@@ -127,7 +127,7 @@ public sealed partial class WindowsScreenCapture : IScreenCapture, IDisposable
                     return null;
                 }
 
-                capture.Duplication.WaitForChange(FrameWaitMs);
+                capture.Duplication.WaitForChange(FrameWaitMs, screen);
                 var cursor = ReadCursor(screen);
                 key = (capture.Duplication.Frame, cursor.X, cursor.Y, cursor.Handle, maxWidth, quality);
                 if (capture.Jpeg is not null && key == capture.JpegKey)
@@ -488,13 +488,15 @@ public sealed partial class WindowsScreenCapture : IScreenCapture, IDisposable
             return null;
         }
 
-        public void WaitForChange(uint timeoutMs)
+        public void WaitForChange(uint timeoutMs, ScreenMonitor screen)
         {
             // Bis zum ersten Bild darf es laenger dauern: ohne Aenderung kaeme sonst gar keins.
-            var result = outputDuplication.AcquireNextFrame(HasImage ? timeoutMs : 500, out var info, out var resource);
+            // Ein frisch angelegter virtueller Monitor (Parsec VDD) zeigt oft erst stillen Desktop;
+            // dann fuellt ein einmaliges GDI-Startbild die Textur, damit H.264 sofort mit 60/120 Hz startet.
+            var result = outputDuplication.AcquireNextFrame(HasImage ? timeoutMs : 350, out var info, out var resource);
             if (result.Code == Vortice.DXGI.ResultCode.WaitTimeout.Code)
             {
-                if (!HasImage)
+                if (!HasImage && !TrySeedFromGdi(screen))
                 {
                     throw new SharpGen.Runtime.SharpGenException(result);
                 }
@@ -517,6 +519,54 @@ public sealed partial class WindowsScreenCapture : IScreenCapture, IDisposable
             {
                 resource?.Dispose();
                 outputDuplication.ReleaseFrame();
+            }
+        }
+
+        private bool TrySeedFromGdi(ScreenMonitor screen)
+        {
+            try
+            {
+                using var bitmap = new Bitmap(screen.Width, screen.Height, PixelFormat.Format32bppArgb);
+                using (var graphics = Graphics.FromImage(bitmap))
+                {
+                    graphics.CopyFromScreen(screen.Left, screen.Top, 0, 0, bitmap.Size, CopyPixelOperation.SourceCopy);
+                }
+
+                var rotateFlip = rotation switch
+                {
+                    ModeRotation.Rotate90 => RotateFlipType.Rotate270FlipNone,
+                    ModeRotation.Rotate180 => RotateFlipType.Rotate180FlipNone,
+                    ModeRotation.Rotate270 => RotateFlipType.Rotate90FlipNone,
+                    _ => RotateFlipType.RotateNoneFlipNone,
+                };
+                if (rotateFlip != RotateFlipType.RotateNoneFlipNone)
+                {
+                    bitmap.RotateFlip(rotateFlip);
+                }
+
+                if (bitmap.Width != textureWidth || bitmap.Height != textureHeight)
+                {
+                    return false;
+                }
+
+                var locked = bitmap.LockBits(
+                    new Rectangle(0, 0, bitmap.Width, bitmap.Height),
+                    ImageLockMode.ReadOnly,
+                    PixelFormat.Format32bppArgb);
+                try
+                {
+                    Context.UpdateSubresource(Latest, 0, null, locked.Scan0, (uint)locked.Stride, 0);
+                    Frame++;
+                    return true;
+                }
+                finally
+                {
+                    bitmap.UnlockBits(locked);
+                }
+            }
+            catch
+            {
+                return false;
             }
         }
 

@@ -361,7 +361,7 @@ public sealed partial class WindowsScreenCapture
                                 }
 
                                 capture.LastUse = DateTime.UtcNow;
-                                source.WaitForChange(50);
+                                source.WaitForChange(50, screen);
                                 var cursor = ReadCursor(screen);
                                 if (source.Frame == lastFrame && cursor == lastCursor && clock.Elapsed - lastInput < KeepAlive)
                                 {

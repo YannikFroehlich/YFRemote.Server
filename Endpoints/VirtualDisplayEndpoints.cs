@@ -1,0 +1,140 @@
+using YFRemote.Server.Services;
+
+namespace YFRemote.Server.Endpoints;
+
+internal static class VirtualDisplayEndpoints
+{
+    private const int DefaultWidth = 1920;
+    private const int DefaultHeight = 1080;
+    private const int DefaultRefreshRate = 60;
+
+    internal static void MapVirtualDisplayEndpoints(this WebApplication app)
+    {
+        app.MapGet("/display/virtual", async context =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IVirtualDisplayService>() is not { } service)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(ToResponse(service.GetStatus()), context.RequestAborted);
+        });
+
+        app.MapPost("/display/virtual", async context =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IVirtualDisplayService>() is not { } service)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            StartVirtualDisplayBody? body = null;
+            if (context.Request.ContentLength is not 0)
+            {
+                try
+                {
+                    body = await context.Request.ReadFromJsonAsync<StartVirtualDisplayBody>(context.RequestAborted);
+                }
+                catch
+                {
+                    context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                    return;
+                }
+            }
+
+            var request = new VirtualDisplayRequest(
+                body?.Width ?? DefaultWidth,
+                body?.Height ?? DefaultHeight,
+                body?.RefreshRate ?? DefaultRefreshRate,
+                VirtualDisplayPositions.Normalize(body?.Position),
+                deviceId.ToString());
+
+            try
+            {
+                var status = await service.StartAsync(request, context.RequestAborted);
+                await context.Response.WriteAsJsonAsync(ToResponse(status), context.RequestAborted);
+            }
+            catch (VirtualDisplayUnavailableException exception)
+            {
+                app.Logger.LogWarning(exception, "Virtueller Monitor nicht verfuegbar.");
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(
+                    new
+                    {
+                        error = service.IsDriverInstalled ? "unavailable" : "driver_missing",
+                        message = exception.Message,
+                    },
+                    context.RequestAborted);
+            }
+        });
+
+        app.MapPost("/display/virtual/heartbeat", async context =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IVirtualDisplayService>() is not { } service)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            context.Response.StatusCode = service.Heartbeat(deviceId.ToString())
+                ? StatusCodes.Status204NoContent
+                : StatusCodes.Status404NotFound;
+        });
+
+        app.MapDelete("/display/virtual", async context =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IVirtualDisplayService>() is not { } service)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            service.Stop();
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        });
+    }
+
+    private static object ToResponse(VirtualDisplayStatus status) => new
+    {
+        driverInstalled = status.DriverInstalled,
+        active = status.Active,
+        monitorId = status.MonitorId,
+        width = status.Width,
+        height = status.Height,
+        refreshRate = status.RefreshRate,
+        position = status.Position,
+        supportedModes = status.SupportedModes.Select(mode => new
+        {
+            width = mode.Width,
+            height = mode.Height,
+            maxRefreshRate = mode.MaxRefreshRate,
+        }),
+    };
+
+    private sealed record StartVirtualDisplayBody(int? Width, int? Height, int? RefreshRate, string? Position);
+}

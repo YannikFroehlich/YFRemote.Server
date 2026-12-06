@@ -449,6 +449,10 @@
         @defer (on immediate) {
           <app-screen-view [startFullscreen]="screenStartFullscreen()" />
         }
+      } @else if (activeView() === 'display' && virtualDisplaySupported()) {
+        @defer (on immediate) {
+          <app-extended-display />
+        }
       } @else if (activeView() === 'tablet' && tabletSupported()) {
         @defer (on immediate) {
           <app-drawing-tablet />

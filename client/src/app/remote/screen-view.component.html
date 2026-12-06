@@ -119,7 +119,7 @@
         </option>
       }
     </select>
-    @if (monitors().length > 1) {
+    @if (lockedMonitor() === null && monitors().length > 1) {
       <select
         class="screen-view__quality"
         [attr.aria-label]="i18n.t('screen.monitor')"

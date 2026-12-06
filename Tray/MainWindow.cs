@@ -36,6 +36,7 @@ internal sealed class MainWindow : Form
     private readonly ToggleSwitch startWithWindowsSwitch;
     private readonly ToggleSwitch secureDesktopSwitch;
     private readonly PillButton gamepadDriverButton;
+    private readonly PillButton displayDriverButton;
     private readonly PillButton updateButton;
     private readonly System.Windows.Forms.Timer refreshTimer;
 
@@ -213,6 +214,7 @@ internal sealed class MainWindow : Form
             Visible = tray.CertificateAvailable
         };
         gamepadDriverButton = new PillButton("Controller-Treiber installieren...", ButtonKind.Secondary, tray.OpenGamepadDriverDownload);
+        displayDriverButton = new PillButton("Monitor-Treiber installieren...", ButtonKind.Secondary, () => _ = tray.InstallDisplayDriverAsync());
         var deviceFullscreenSwitch = new ToggleSwitch(
             "Im Vollbild starten",
             "Beim Verbinden füllt der Bildschirm des Geräts den ganzen Monitor. Zurück ins Fenster über das Logo im Bild.")
@@ -263,6 +265,7 @@ internal sealed class MainWindow : Form
                 Row(
                     certificateButton,
                     gamepadDriverButton,
+                    displayDriverButton,
                     new PillButton("Diagnoseordner öffnen", ButtonKind.Secondary, tray.OpenDiagnosticsFolder))),
             new Card("Fernzugriff", deviceFullscreenSwitch),
             new Card("Benachrichtigungen",
@@ -526,6 +529,7 @@ internal sealed class MainWindow : Form
         startWithWindowsSwitch.Checked = WindowsStartupService.IsEnabled();
         secureDesktopSwitch.Checked = WindowsSecureDesktop.IsServiceInstalled();
         gamepadDriverButton.Visible = tray.GamepadDriverMissing;
+        displayDriverButton.Visible = tray.DisplayDriverMissing;
 
         var (updateText, updateEnabled) = tray.UpdateState;
         updateButton.Text = updateText;

@@ -220,6 +220,7 @@ class RemoteWebActivity : Activity() {
             pressureCurve: String,
             barrelEraser: Boolean,
             quality: String,
+            themeJson: String? = null,
         ): Boolean {
             if (pageOrigin != origin || token.isEmpty()) return false
             runOnUiThread {
@@ -231,6 +232,7 @@ class RemoteWebActivity : Activity() {
                     .putExtra(TabletActivity.EXTRA_PRESSURE_CURVE, pressureCurve)
                     .putExtra(TabletActivity.EXTRA_BARREL_ERASERS, barrelEraser)
                     .putExtra(TabletActivity.EXTRA_QUALITY, quality)
+                    .putExtra(TabletActivity.EXTRA_THEME_JSON, themeJson)
                 startActivity(intent)
             }
             return true

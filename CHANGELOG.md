@@ -33,13 +33,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   (`127.0.0.1:15050 -> PC port`), the Android app's "Steuern" tab automatically shows a
   "USB-Kabel" card to connect directly over USB alongside Wi-Fi, and USB connections pair
   automatically via `POST /pair/usb` without requiring a 6-digit PIN.
-- Drawing tablet mode ("Zeichentablett" tab on Windows PCs, hidden by default under "Tabs" like
-  Slides, Gamepad, and OBS): turn a tablet with an S-Pen or stylus
+- Drawing tablet mode ("Zeichentablett (Beta)" tab on Windows PCs, hidden by default under "Tabs"
+  like Slides, Gamepad, and OBS): turn a tablet with an S-Pen or stylus
   into a Windows Ink graphics tablet with 1024 pressure levels, tilt, hover, barrel button, and
   eraser. Displays the live PC screen behind the drawing area by default with a toggle to switch it
   off for a pure low-latency drawing pad in the monitor's aspect ratio, batches coalesced 120-240 Hz
-  pen points per frame (`penPoints`), and adds quick Undo/Redo/Eraser controls, adjustable pressure
-  curves (soft/linear/firm), optional S-Pen side-button-as-eraser, and two-finger canvas zoom/scroll.
+  pen points per frame (`penPoints`), and adds quick Undo, app-aware Redo (`Ctrl+Shift+Z` for
+  creative apps like Krita/Photoshop/GIMP/Blender/Affinity/Inkscape/Figma, `Ctrl+Y` elsewhere), and
+  Eraser controls, adjustable pressure curves (soft/linear/firm), optional S-Pen
+  side-button-as-eraser, and two-finger canvas zoom/scroll.
 - Android app: disables Android 14+ WebView auto-handwriting so S-Pen strokes draw cleanly instead
   of opening stylus text input.
 

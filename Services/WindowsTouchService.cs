@@ -297,6 +297,11 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
         var penFlags = (state.Barrel ? PenFlagBarrel : 0)
             | (state.Eraser ? PenFlagInverted : 0)
             | (state.Eraser && state.Contact ? PenFlagEraser : 0);
+        var buttonChangeType = (flags & PointerFlagDown) != 0
+            ? PointerChangeFirstButtonDown
+            : (flags & PointerFlagUp) != 0
+                ? PointerChangeFirstButtonUp
+                : PointerChangeNone;
         var info = new PointerTypeInfo
         {
             Type = PointerTypePen,
@@ -309,10 +314,13 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                         PointerType = PointerTypePen,
                         PointerFlags = flags,
                         PixelLocation = new Point(x, y),
+                        ButtonChangeType = buttonChangeType,
                     },
                     PenFlags = penFlags,
                     PenMask = PenMaskPressure | PenMaskTiltX | PenMaskTiltY,
-                    Pressure = (uint)Math.Clamp((int)Math.Round(state.Pressure * 1024), 0, 1024),
+                    // Bei aktivem Kontakt mindestens Druck 1 senden, damit strikte Windows-Ink-Apps
+                    // (z. B. Krita) zarte Striche nicht als drucklos verwerfen.
+                    Pressure = state.Contact ? (uint)Math.Clamp((int)Math.Round(state.Pressure * 1024), 1, 1024) : 0u,
                     TiltX = (int)Math.Round(state.TiltX),
                     TiltY = (int)Math.Round(state.TiltY),
                 },
@@ -362,6 +370,9 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
     private const uint PointerFlagDown = 0x10000;
     private const uint PointerFlagUpdate = 0x20000;
     private const uint PointerFlagUp = 0x40000;
+    private const int PointerChangeNone = 0;
+    private const int PointerChangeFirstButtonDown = 1;
+    private const int PointerChangeFirstButtonUp = 2;
     private const uint HeldFlags = PointerFlagInRange | PointerFlagInContact;
     private const uint TouchMaskContactArea = 0x1;
     private const uint TouchMaskOrientation = 0x2;

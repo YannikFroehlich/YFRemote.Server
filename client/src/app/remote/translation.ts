@@ -46,7 +46,7 @@ export const TRANSLATIONS = {
   'shell.tabMixer': { de: 'Mixer', en: 'Mixer' },
   'shell.tabPresentation': { de: 'Folien', en: 'Slides' },
   'shell.tabScreen': { de: 'Bildschirm', en: 'Screen' },
-  'shell.tabTablet': { de: 'Zeichentablett', en: 'Drawing tablet' },
+  'shell.tabTablet': { de: 'Zeichentablett (Beta)', en: 'Drawing tablet (Beta)' },
   'shell.done': { de: 'Fertig', en: 'Done' },
   'shell.add': { de: 'Hinzufügen', en: 'Add' },
   'shell.snapToGrid': { de: 'Raster', en: 'Snap to grid' },

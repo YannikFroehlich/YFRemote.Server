@@ -355,6 +355,6 @@ describe('DrawingTabletComponent', () => {
     (element.querySelector('[aria-label="Rückgängig"]') as HTMLButtonElement).click();
     (element.querySelector('[aria-label="Wiederholen"]') as HTMLButtonElement).click();
     expect(sendAction).toHaveBeenNthCalledWith(1, { type: 'hotkey', keys: ['CTRL', 'Z'] });
-    expect(sendAction).toHaveBeenNthCalledWith(2, { type: 'hotkey', keys: ['CTRL', 'Y'] });
+    expect(sendAction).toHaveBeenNthCalledWith(2, { type: 'redo' });
   });
 });

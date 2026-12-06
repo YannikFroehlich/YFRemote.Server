@@ -70,6 +70,8 @@ public sealed class WindowsWindowService(WindowsInputSender inputSender) : IWind
         return name;
     }
 
+    public string? GetForegroundApp() => ForegroundApp();
+
     public bool TryApply(string id, WindowCommand command)
     {
         if (!ListWindows().Any(window => window.Id == id))

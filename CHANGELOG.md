@@ -47,12 +47,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Changed
 
-- Drawing tablet & screen video: decode the H.264 stream with WebCodecs (`VideoDecoder`,
-  `optimizeForLatency: true`) directly onto a desynchronized `<canvas>` when available (such as
-  over USB `127.0.0.1:15050` or HTTPS) with automatic fallback to tightened low-latency MediaSource,
-  flush S-Pen moves immediately without waiting for `requestAnimationFrame`, switch the drawing
-  tablet component to `OnPush` change detection, and trim server-side H.264 video buffering to 1
-  frame with `0` B-frames.
+- Drawing tablet & screen view: automatically run the Screen tab ("Bildschirm") at 120 Hz with
+  low-latency WebCodecs canvas decoding when connected over USB (`127.0.0.1:15050`), decode the
+  H.264 stream with WebCodecs (`VideoDecoder`, `optimizeForLatency: true`) directly onto a
+  desynchronized `<canvas>` when available (with automatic fallback to tightened low-latency
+  MediaSource), flush S-Pen moves immediately without waiting for `requestAnimationFrame`, switch
+  the drawing tablet component to `OnPush` change detection, and trim server-side H.264 video
+  buffering to 1 frame with `0` B-frames.
 
 ### Fixed
 

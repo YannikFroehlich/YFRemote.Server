@@ -19,7 +19,8 @@ import { keyLabel, liveTextActions, physicalKeyAction } from './keyboard-keys';
 import { REMOTE_ICON_PATHS } from './remote-icons';
 import { KeyboardAction, RemoteAction, ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
-import { SCREEN_QUALITIES, ScreenQuality } from './server-config';
+import { USB_BRIDGE_PORT } from './pairing.service';
+import { SCREEN_QUALITIES, ScreenQuality, SERVER_LOCATION } from './server-config';
 import { distance, Point } from './screen-gestures';
 import {
   playPcmStream,
@@ -27,7 +28,7 @@ import {
   ScreenAudioContext,
   usePlaybackAudioSession,
 } from './screen-audio';
-import { SCREEN_VIDEO_PLAYER } from './screen-video';
+import { SCREEN_CANVAS_VIDEO_PLAYER, SCREEN_VIDEO_PLAYER } from './screen-video';
 import { TranslationService } from './translation.service';
 import { MAX_SCROLL_DELTA, SCROLL_SCALE } from './touchpad/touchpad.component';
 
@@ -58,6 +59,8 @@ const SCREEN_PROFILES: Readonly<
 // ponytail: Maus = Desktop; ein Handy mit Maus bekaeme auch die volle Breite.
 const MAX_PHONE_VIDEO_WIDTH = 1920;
 const MAX_DESKTOP_VIDEO_WIDTH = 3840;
+// Ueber USB-Kabel (ADB-Tunnel auf 127.0.0.1:15050) reicht die Bandbreite fuer volle 120 Hz.
+const USB_VIDEO_FPS = 120;
 
 // Ab dieser Strecke wird aus einem Tipp ein Ziehen.
 const DRAG_THRESHOLD_PX = 8;
@@ -128,6 +131,11 @@ export class ScreenViewComponent implements OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly createAudioContext = inject(SCREEN_AUDIO_CONTEXT_FACTORY);
   private readonly videoPlayer = inject(SCREEN_VIDEO_PLAYER);
+  private readonly canvasPlayer = inject(SCREEN_CANVAS_VIDEO_PLAYER);
+  private readonly serverLocation = inject(SERVER_LOCATION);
+  private readonly usbMode =
+    this.serverLocation.hostname === '127.0.0.1' && this.serverLocation.port === USB_BRIDGE_PORT;
+  private canvasFallback = false;
   private readonly clipboardSync = inject(ClipboardSyncService);
   private readonly clipboard = inject(ClipboardService);
   private readonly fileTransfer = inject(FileTransferService);
@@ -183,6 +191,7 @@ export class ScreenViewComponent implements OnDestroy {
   protected readonly monitors = signal<readonly ScreenMonitor[]>([]);
   protected readonly frame = signal<string | null>(null);
   protected readonly videoShown = signal(false);
+  protected readonly canvasShown = signal(false);
   protected readonly blocked = signal(false);
   protected readonly stalled = signal(false);
   protected readonly soundOn = signal(false);
@@ -198,6 +207,7 @@ export class ScreenViewComponent implements OnDestroy {
   // Vollbild bekommt das innere div, nicht der Host: nur dort greifen die :fullscreen-Regeln.
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly optionalView = viewChild<ElementRef<HTMLElement>>('view');
+  private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
   private readonly image = viewChild<ElementRef<HTMLImageElement>>('image');
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
@@ -317,8 +327,10 @@ export class ScreenViewComponent implements OnDestroy {
   }
 
   private async start(): Promise<void> {
-    if (this.videoPlayer !== null && (await this.runVideo())) {
-      return;
+    if ((this.usbMode && this.canvasPlayer !== null) || this.videoPlayer !== null) {
+      if (await this.runVideo()) {
+        return;
+      }
     }
 
     for (let index = 0; index < PARALLEL_REQUESTS; index++) {
@@ -337,8 +349,10 @@ export class ScreenViewComponent implements OnDestroy {
         continue;
       }
 
+      const useCanvas = this.usbMode && this.canvasPlayer !== null && !this.canvasFallback;
+      const canvasElement = this.canvas()?.nativeElement;
       // Direkt nach dem Erzeugen ist die Ansicht noch nicht eingehaengt und 0 Pixel breit.
-      if (this.host.nativeElement.clientWidth === 0) {
+      if (this.host.nativeElement.clientWidth === 0 || (useCanvas && canvasElement === undefined)) {
         await delay(50);
         continue;
       }
@@ -350,12 +364,20 @@ export class ScreenViewComponent implements OnDestroy {
       // Die Bitraten gelten fuer bis zu 1080p; mehr Pixel brauchen beim Scrollen mehr Bitrate. Bei
       // 4K sind das 64 Mbit/s, die Obergrenze des Servers (ScreenEndpoints.MaxBitrateKbps).
       const kbps = Math.round(profile.videoKbps * Math.max(1, (width / MAX_PHONE_VIDEO_WIDTH) ** 2));
-      const stream = await this.remote.openScreenVideo(
-        width,
-        kbps,
-        abort.signal,
-        this.remote.screenMonitor(),
-      );
+      const stream = this.usbMode
+        ? await this.remote.openScreenVideo(
+            width,
+            kbps,
+            abort.signal,
+            this.remote.screenMonitor(),
+            USB_VIDEO_FPS,
+          )
+        : await this.remote.openScreenVideo(
+            width,
+            kbps,
+            abort.signal,
+            this.remote.screenMonitor(),
+          );
       if (this.stopped) {
         return true;
       }
@@ -363,6 +385,7 @@ export class ScreenViewComponent implements OnDestroy {
       this.blocked.set(stream === 'blocked');
       if (stream === 'blocked') {
         this.videoShown.set(false);
+        this.canvasShown.set(false);
         // Sperrbildschirm oder UAC-Abfrage: mit dem Dienst am PC gibt es dort Standbilder statt Video.
         const still = await this.remote.readScreen(
           width,
@@ -385,26 +408,54 @@ export class ScreenViewComponent implements OnDestroy {
 
       if (!abort.signal.aborted && (stream === 'unsupported' || (stream === null && !played))) {
         this.videoShown.set(false);
+        this.canvasShown.set(false);
         return false;
       }
 
       if (stream !== null && stream !== 'blocked' && stream !== 'unsupported') {
+        let roundPlayed = false;
         try {
-          await this.videoPlayer!.play(
-            stream.body,
-            this.video().nativeElement,
-            stream.codec,
-            abort.signal,
-            () => {
-              played = true;
-              this.videoShown.set(true);
-              // Das Standbild vom Sperrbildschirm darf nicht unter dem Video stehen bleiben.
-              this.show(null);
-              this.noteData();
-            },
-          );
+          if (useCanvas && canvasElement !== undefined) {
+            await this.canvasPlayer!.play(
+              stream.body,
+              canvasElement,
+              stream.codec,
+              abort.signal,
+              () => {
+                played = true;
+                roundPlayed = true;
+                this.canvasShown.set(true);
+                this.videoShown.set(false);
+                // Das Standbild vom Sperrbildschirm darf nicht unter dem Video stehen bleiben.
+                this.show(null);
+                this.noteData();
+              },
+            );
+          } else if (this.videoPlayer !== null) {
+            await this.videoPlayer.play(
+              stream.body,
+              this.video().nativeElement,
+              stream.codec,
+              abort.signal,
+              () => {
+                played = true;
+                roundPlayed = true;
+                this.videoShown.set(true);
+                this.canvasShown.set(false);
+                // Das Standbild vom Sperrbildschirm darf nicht unter dem Video stehen bleiben.
+                this.show(null);
+                this.noteData();
+              },
+            );
+          }
         } catch {
           // Strom abgerissen oder Format abgelehnt - unten entscheiden.
+        }
+
+        if (!roundPlayed && useCanvas && !abort.signal.aborted && this.videoPlayer !== null) {
+          this.canvasFallback = true;
+          this.canvasShown.set(false);
+          continue;
         }
 
         if (!played) {
@@ -437,7 +488,9 @@ export class ScreenViewComponent implements OnDestroy {
     const now = Date.now();
     // Vor dem ersten Bild und beim Sperrbildschirm steht schon ein eigener Hinweis da.
     const watching =
-      !this.document.hidden && !this.blocked() && (this.videoShown() || this.frame() !== null);
+      !this.document.hidden &&
+      !this.blocked() &&
+      (this.canvasShown() || this.videoShown() || this.frame() !== null);
     this.stalled.set(watching && now - this.lastDataAt >= STALL_HINT_MS);
     if (watching && now - Math.max(this.lastDataAt, this.lastReconnectAt) >= STALL_RECONNECT_MS) {
       this.lastReconnectAt = now;
@@ -1264,7 +1317,11 @@ export class ScreenViewComponent implements OnDestroy {
     clientY: number,
     clampToPicture = false,
   ): { x: number; y: number } | null {
-    const media = this.videoShown() ? this.video().nativeElement : this.image()?.nativeElement;
+    const media = this.canvasShown()
+      ? this.canvas()?.nativeElement
+      : this.videoShown()
+        ? this.video().nativeElement
+        : this.image()?.nativeElement;
     if (media === undefined) {
       return null;
     }
@@ -1276,9 +1333,11 @@ export class ScreenViewComponent implements OnDestroy {
 
     // Im Vollbild zeigt object-fit: contain das Bild mit Raendern; gemeint ist nur das Bild selbst.
     const [naturalWidth, naturalHeight] =
-      media instanceof HTMLVideoElement
-        ? [media.videoWidth, media.videoHeight]
-        : [media.naturalWidth, media.naturalHeight];
+      media instanceof HTMLCanvasElement
+        ? [media.width, media.height]
+        : media instanceof HTMLVideoElement
+          ? [media.videoWidth, media.videoHeight]
+          : [media.naturalWidth, media.naturalHeight];
     const scale =
       naturalWidth > 0 && naturalHeight > 0
         ? Math.min(box.width / naturalWidth, box.height / naturalHeight)

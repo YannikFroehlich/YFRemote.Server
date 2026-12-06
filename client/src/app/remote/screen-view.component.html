@@ -197,7 +197,7 @@
     #stage
     class="screen-view__stage"
     tabindex="0"
-    [hidden]="!videoShown() && frame() === null"
+    [hidden]="!canvasShown() && !videoShown() && frame() === null"
     [style.cursor]="screenCursor()"
     (keydown)="onStageKeydown($event)"
     (keyup)="onStageKeyup($event)"
@@ -211,6 +211,12 @@
     (contextmenu)="onContextMenu($event)"
   >
     <!-- Bleibt im DOM, damit der Videostrom es gleich beim Start bekommt; sichtbar ab dem ersten Bild. -->
+    <canvas
+      #canvas
+      class="screen-view__image"
+      [hidden]="!canvasShown()"
+      [attr.aria-label]="i18n.t('screen.alt')"
+    ></canvas>
     <video
       #video
       class="screen-view__image"
@@ -250,7 +256,7 @@
     <p class="stats-waiting">{{ i18n.t('screen.blocked') }}</p>
   } @else if (stalled()) {
     <p class="stats-waiting" role="status">{{ i18n.t('screen.stalled') }}</p>
-  } @else if (frame() === null && !videoShown()) {
+  } @else if (frame() === null && !videoShown() && !canvasShown()) {
     <p class="stats-waiting">{{ i18n.t('screen.waiting') }}</p>
   }
   @if (status(); as text) {

@@ -39,9 +39,11 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
-- Windows USB bridge (`WindowsUsbBridgeService`): set `adb.exe`'s working directory outside the
-  Velopack install directory so a spawned `adb fork-server` background daemon no longer locks
-  `%LOCALAPPDATA%\YFRemote(Dev)\current` and blocks updates or reinstalls.
+- Windows USB bridge (`WindowsUsbBridgeService`): start the ADB daemon via `adb start-server`
+  without redirected stdio pipes (avoiding Windows handle-inheritance hangs and timeouts killing
+  `adb fork-server`), set `adb.exe`'s working directory outside the Velopack install directory so
+  updates/reinstalls are never locked, and automatically restore `adb reverse` tunnels if the ADB
+  daemon is restarted externally.
 - Drawing tablet / Windows pen injection: offset synthetic pen coordinates by `SM_XVIRTUALSCREEN` /
   `SM_YVIRTUALSCREEN` so pen input lands on the selected monitor even when another monitor sits to
   the left or above the primary display.

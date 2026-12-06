@@ -46,4 +46,15 @@ public sealed class WindowsUsbBridgeServiceTests
             fileExists: _ => false);
         Assert.IsNull(missing);
     }
+
+    [TestMethod]
+    public void ResolveAdbWorkingDirectory_UsesAdbFolderOrTempFallback()
+    {
+        Assert.AreEqual(
+            @"C:\Android\platform-tools",
+            WindowsUsbBridgeService.ResolveAdbWorkingDirectory(@"C:\Android\platform-tools\adb.exe"));
+        Assert.AreEqual(
+            Path.GetTempPath(),
+            WindowsUsbBridgeService.ResolveAdbWorkingDirectory("adb.exe"));
+    }
 }

@@ -9,6 +9,37 @@ namespace YFRemote.Server.Tests.Services;
 public sealed class RemoteActionHandlerTests
 {
     [TestMethod]
+    public void Handle_Redo_UsesCtrlShiftZForCreativeAppsAndCtrlYOtherwise()
+    {
+        CollectionAssert.AreEqual(new[] { "CTRL", "SHIFT", "Z" }, RemoteActionHandler.RedoShortcutForApp("Krita"));
+        CollectionAssert.AreEqual(new[] { "CTRL", "SHIFT", "Z" }, RemoteActionHandler.RedoShortcutForApp("Adobe Photoshop 2025"));
+        CollectionAssert.AreEqual(new[] { "CTRL", "SHIFT", "Z" }, RemoteActionHandler.RedoShortcutForApp("Blender"));
+        CollectionAssert.AreEqual(new[] { "CTRL", "Y" }, RemoteActionHandler.RedoShortcutForApp("Paint"));
+        CollectionAssert.AreEqual(new[] { "CTRL", "Y" }, RemoteActionHandler.RedoShortcutForApp(null));
+
+        var input = new RecordingInputService();
+        var handler = new RemoteActionHandler(
+            input,
+            new RecordingMouseService(),
+            new RecordingPowerService(),
+            NullLogger<RemoteActionHandler>.Instance,
+            windows: new StubForegroundWindowService("Krita"));
+
+        var response = handler.Handle(new RemoteActionRequest { Type = "redo" });
+        Assert.IsTrue(response.Success);
+        CollectionAssert.AreEqual(new[] { "CTRL", "SHIFT", "Z" }, input.LastHotkey!.ToArray());
+    }
+
+    private sealed class StubForegroundWindowService(string? app) : IWindowService
+    {
+        public IReadOnlyList<OpenWindow> ListWindows() => [];
+
+        public bool TryApply(string id, WindowCommand command) => false;
+
+        public string? GetForegroundApp() => app;
+    }
+
+    [TestMethod]
     public void Handle_Touch_AppliesPointsAndLiftsThemWhenTheConnectionEnds()
     {
         var touch = new RecordingTouchService();
@@ -1491,6 +1522,8 @@ public sealed class RemoteActionHandlerTests
     {
         public string? PressedKey { get; private set; }
 
+        public IReadOnlyList<string>? LastHotkey { get; private set; }
+
         public void PressKey(string key)
         {
             PressedKey = key;
@@ -1498,6 +1531,7 @@ public sealed class RemoteActionHandlerTests
 
         public void PressHotkey(IReadOnlyList<string> keys)
         {
+            LastHotkey = keys;
         }
 
         public void TypeText(string text)

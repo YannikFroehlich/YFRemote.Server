@@ -3,6 +3,10 @@ export interface KeyboardAction {
   readonly keys: readonly string[];
 }
 
+export interface RedoAction {
+  readonly type: 'redo';
+}
+
 export interface MouseMoveAction {
   readonly type: 'mouseMove';
   readonly deltaX: number;
@@ -536,6 +540,7 @@ export interface PcNotificationMessage {
 
 export type RemoteAction =
   | KeyboardAction
+  | RedoAction
   | MouseMoveAction
   | MouseClickAction
   | ScreenClickAction

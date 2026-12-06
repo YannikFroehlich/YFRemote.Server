@@ -75,6 +75,7 @@ public sealed partial class RemoteActionHandler(
             {
                 "key" => HandleKey(keys),
                 "hotkey" => HandleHotkey(keys),
+                "redo" => HandleRedo(),
                 "text" => HandleText(request),
                 "mousemove" => HandleMouseMove(request),
                 "mouseclick" => HandleMouseClick(request),
@@ -207,6 +208,60 @@ public sealed partial class RemoteActionHandler(
         inputService.PressHotkey(keys);
         logger.LogDebug("Hotkey action succeeded: {Keys}", string.Join("+", keys));
 
+        return RemoteActionResponse.Ok();
+    }
+
+    // Kreativ- und Zeichenprogramme nutzen Strg+Umschalt+Z fuer Wiederholen statt Strg+Y
+    // (z. B. Krita, Photoshop, GIMP, Blender, Affinity, Inkscape, Figma, Clip Studio).
+    private static readonly string[] CtrlShiftZRedoApps =
+    [
+        "krita",
+        "photoshop",
+        "illustrator",
+        "indesign",
+        "after effects",
+        "afterfx",
+        "premiere",
+        "gimp",
+        "inkscape",
+        "blender",
+        "affinity",
+        "figma",
+        "clip studio",
+        "clipstudio",
+        "medibang",
+        "firealpaca",
+        "rebelle",
+        "aseprite",
+        "corel painter",
+        "davinci",
+        "pureref",
+        "zbrush",
+        "substance",
+        "excalidraw",
+    ];
+
+    internal static string[] RedoShortcutForApp(string? appName)
+    {
+        if (!string.IsNullOrWhiteSpace(appName))
+        {
+            foreach (var token in CtrlShiftZRedoApps)
+            {
+                if (appName.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    return ["CTRL", "SHIFT", "Z"];
+                }
+            }
+        }
+
+        return ["CTRL", "Y"];
+    }
+
+    private RemoteActionResponse HandleRedo()
+    {
+        var keys = RedoShortcutForApp(windows?.GetForegroundApp());
+        logger.LogDebug("Executing app-aware redo: {Keys}", string.Join("+", keys));
+        inputService.PressHotkey(keys);
         return RemoteActionResponse.Ok();
     }
 

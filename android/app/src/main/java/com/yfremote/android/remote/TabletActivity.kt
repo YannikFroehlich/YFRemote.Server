@@ -2,7 +2,9 @@ package com.yfremote.android.remote
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaCodec
 import android.media.MediaFormat
@@ -22,8 +24,11 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.yfremote.android.R
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.EOFException
@@ -58,9 +63,29 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
     private lateinit var statusView: TextView
-    private lateinit var eraserButton: TextView
-    private lateinit var monitorButton: TextView
+    private lateinit var eraserButton: ImageButton
+    private lateinit var handleButton: ImageButton
+    private lateinit var menuCard: LinearLayout
+    private lateinit var monitorRow: LinearLayout
+    private lateinit var monitorLabel: TextView
+    private lateinit var curveLabel: TextView
+    private lateinit var barrelRow: LinearLayout
+    private lateinit var barrelIcon: ImageView
+    private lateinit var barrelLabel: TextView
     private lateinit var http: OkHttpClient
+
+    private var themeBackground: Int = 0
+    private var themeSurface: Int = 0
+    private var themeLine: Int = 0
+    private var themeText: Int = 0
+    private var themeAccent: Int = 0
+    private var themeDanger: Int = 0
+    private var menuOpen: Boolean = false
+    private var handleDownRawX = 0f
+    private var handleDownRawY = 0f
+    private var handleStartX = 0f
+    private var handleStartY = 0f
+    private var handleMoved = false
 
     private lateinit var origin: String
     private lateinit var token: String
@@ -112,6 +137,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         pressureCurve = intent.getStringExtra(EXTRA_PRESSURE_CURVE) ?: "linear"
         barrelEraser = intent.getBooleanExtra(EXTRA_BARREL_ERASERS, false)
         quality = intent.getStringExtra(EXTRA_QUALITY) ?: "balanced"
+        loadThemeColors(intent.getStringExtra(EXTRA_THEME_JSON))
 
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -162,9 +188,51 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         stopVideoStream()
     }
 
+    private fun loadThemeColors(themeJson: String?) {
+        themeBackground = getColor(R.color.brand_background)
+        themeSurface = getColor(R.color.brand_surface)
+        themeLine = getColor(R.color.brand_surface_stroke)
+        themeText = getColor(R.color.brand_text)
+        themeAccent = getColor(R.color.brand_accent)
+        themeDanger = getColor(R.color.brand_error)
+        if (themeJson.isNullOrBlank()) return
+        runCatching {
+            val obj = JSONObject(themeJson)
+            parseCssColor(obj.optString("background"))?.let { themeBackground = it }
+            parseCssColor(obj.optString("surface"))?.let { themeSurface = it }
+            parseCssColor(obj.optString("line"))?.let { themeLine = it }
+            parseCssColor(obj.optString("text"))?.let { themeText = it }
+            parseCssColor(obj.optString("accent"))?.let { themeAccent = it }
+            parseCssColor(obj.optString("danger"))?.let { themeDanger = it }
+        }
+    }
+
+    private fun parseCssColor(raw: String?): Int? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        if (value.startsWith("#")) {
+            val hex = if (value.length == 4) {
+                "#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}"
+            } else {
+                value
+            }
+            return runCatching { Color.parseColor(hex) }.getOrNull()
+        }
+        val match = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)""").matchEntire(value)
+            ?: return null
+        val r = match.groupValues[1].toInt().coerceIn(0, 255)
+        val g = match.groupValues[2].toInt().coerceIn(0, 255)
+        val b = match.groupValues[3].toInt().coerceIn(0, 255)
+        val a = match.groupValues[4].takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { (it * 255f).roundToInt().coerceIn(0, 255) } ?: 255
+        return Color.argb(a, r, g, b)
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
     private fun buildLayout() {
         root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(themeBackground)
         }
 
         surfaceView = SurfaceView(this).apply {
@@ -172,7 +240,12 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 isAutoHandwritingEnabled = false
             }
-            setOnTouchListener { view, event -> handleInputEvent(view, event, isHover = false) }
+            setOnTouchListener { view, event ->
+                if (menuOpen && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    setMenuOpen(false)
+                }
+                handleInputEvent(view, event, isHover = false)
+            }
             setOnHoverListener { view, event -> handleInputEvent(view, event, isHover = true) }
         }
         root.addView(
@@ -187,9 +260,11 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
 
         statusView = TextView(this).apply {
             text = "120 Hz Verbindung..."
-            setTextColor(Color.argb(210, 255, 255, 255))
+            setTextColor(withAlpha(themeText, 215))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
+            background = cardDrawable(withAlpha(themeSurface, 220), themeLine, 12)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
         root.addView(
             statusView,
@@ -200,71 +275,266 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             ),
         )
 
-        val toolbar = LinearLayout(this).apply {
+        // Oben links: schnelle Zeichen-Symbole im YFRemote-.snap-switch-Stil (wie Web-Vollbild).
+        val quickBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val pad = dp(6)
-            setPadding(pad, pad, pad, pad)
-            background = pillDrawable(Color.argb(175, 20, 22, 28), Color.argb(90, 255, 255, 255))
         }
-        toolbar.addView(makeToolButton("↩") { sendHotkey("CTRL", "Z") })
-        toolbar.addView(makeToolButton("↪") { sendHotkey("CTRL", "Y") })
-        eraserButton = makeToolButton("Radierer") {
+        quickBar.addView(makeQuickIconButton(R.drawable.ic_tablet_undo, "Rueckgaengig") { sendHotkey("CTRL", "Z") })
+        quickBar.addView(makeQuickIconButton(R.drawable.ic_tablet_redo, "Wiederholen") { sendRedo() })
+        eraserButton = makeQuickIconButton(R.drawable.ic_tablet_eraser, "Radierer") {
             eraserMode = !eraserMode
             updateEraserButton()
         }
-        toolbar.addView(eraserButton)
-        monitorButton = makeToolButton("Monitor") { cycleMonitor() }.apply {
+        quickBar.addView(eraserButton)
+        root.addView(
+            quickBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START,
+            ).apply {
+                setMargins(dp(12), dp(12), dp(12), dp(12))
+            },
+        )
+
+        // Oben rechts: verschiebbarer runder YFRemote-Menue-Griff (wie screen-view__handle).
+        handleButton = ImageButton(this).apply {
+            contentDescription = "Menue"
+            setImageResource(R.mipmap.ic_launcher_foreground)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = circleDrawable(withAlpha(themeSurface, 225), themeLine)
+            elevation = dp(6).toFloat()
+            setOnTouchListener { view, event -> handleMenuHandleTouch(view, event) }
+        }
+        root.addView(
+            handleButton,
+            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
+                setMargins(dp(12), dp(12), dp(12), dp(12))
+            },
+        )
+
+        // Ausklappbares YFRemote-Menue (Monitor, Druckkurve, Seitentaste, Vollbild beenden).
+        menuCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = dp(8)
+            setPadding(pad, pad, pad, pad)
+            background = cardDrawable(withAlpha(themeSurface, 240), themeLine, 14)
+            elevation = dp(10).toFloat()
             visibility = View.GONE
         }
-        toolbar.addView(monitorButton)
-        toolbar.addView(makeToolButton("✕") { finish() })
 
-        val toolbarParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.START,
-        ).apply {
-            setMargins(dp(12), dp(12), dp(12), dp(12))
+        val (mRow, _, mLabel) = makeMenuRow(R.drawable.ic_tablet_monitor, "Monitor") {
+            cycleMonitor()
+            setMenuOpen(false)
         }
-        root.addView(toolbar, toolbarParams)
+        monitorRow = mRow.apply { visibility = View.GONE }
+        monitorLabel = mLabel
+        menuCard.addView(monitorRow)
+
+        val (cRow, _, cLabel) = makeMenuRow(R.drawable.ic_tablet_pen, pressureCurveLabel()) {
+            cyclePressureCurve()
+        }
+        curveLabel = cLabel
+        menuCard.addView(cRow)
+
+        val (bRow, bIcon, bLabel) = makeMenuRow(R.drawable.ic_tablet_eraser, "Seitentaste = Radierer") {
+            barrelEraser = !barrelEraser
+            updateBarrelRow()
+        }
+        barrelRow = bRow
+        barrelIcon = bIcon
+        barrelLabel = bLabel
+        updateBarrelRow()
+        menuCard.addView(barrelRow)
+
+        val (closeRow, _, _) = makeMenuRow(R.drawable.ic_nav_close, "Vollbild beenden", isLast = true) {
+            finish()
+        }
+        menuCard.addView(closeRow)
+
+        root.addView(
+            menuCard,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END,
+            ).apply {
+                setMargins(dp(12), dp(64), dp(12), dp(12))
+            },
+        )
 
         setContentView(root)
     }
 
-    private fun makeToolButton(label: String, onClick: () -> Unit): TextView =
-        TextView(this).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            gravity = Gravity.CENTER
-            val hPad = dp(12)
-            val vPad = dp(8)
-            setPadding(hPad, vPad, hPad, vPad)
-            minWidth = dp(40)
-            minHeight = dp(36)
-            background = pillDrawable(Color.argb(60, 255, 255, 255), Color.TRANSPARENT)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                marginEnd = dp(4)
+    private fun makeQuickIconButton(iconRes: Int, description: String, onClick: () -> Unit): ImageButton =
+        ImageButton(this).apply {
+            contentDescription = description
+            setImageResource(iconRes)
+            imageTintList = ColorStateList.valueOf(themeText)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = cardDrawable(withAlpha(themeSurface, 200), themeLine, 10)
+            elevation = dp(4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                marginEnd = dp(6)
             }
             setOnClickListener { onClick() }
         }
 
-    private fun updateEraserButton() {
-        eraserButton.background = if (eraserMode) {
-            pillDrawable(Color.argb(190, 220, 68, 68), Color.argb(200, 255, 160, 160))
+    private fun makeMenuRow(
+        iconRes: Int,
+        title: String,
+        isLast: Boolean = false,
+        onClick: () -> Unit,
+    ): Triple<LinearLayout, ImageView, TextView> {
+        val icon = ImageView(this).apply {
+            setImageResource(iconRes)
+            imageTintList = ColorStateList.valueOf(themeText)
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                marginEnd = dp(10)
+            }
+        }
+        val label = TextView(this).apply {
+            text = title
+            setTextColor(themeText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(14), dp(10))
+            minimumWidth = dp(190)
+            background = cardDrawable(withAlpha(themeLine, 70), Color.TRANSPARENT, 10)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                if (!isLast) bottomMargin = dp(6)
+            }
+            addView(icon)
+            addView(label)
+            setOnClickListener { onClick() }
+        }
+        return Triple(row, icon, label)
+    }
+
+    private fun handleMenuHandleTouch(view: View, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                handleDownRawX = event.rawX
+                handleDownRawY = event.rawY
+                handleStartX = view.x
+                handleStartY = view.y
+                handleMoved = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - handleDownRawX
+                val dy = event.rawY - handleDownRawY
+                if (!handleMoved && hypot(dx, dy) >= dp(8)) {
+                    handleMoved = true
+                    if (menuOpen) setMenuOpen(false)
+                }
+                if (handleMoved && root.width > view.width && root.height > view.height) {
+                    val margin = dp(8).toFloat()
+                    view.x = (handleStartX + dx).coerceIn(margin, (root.width - view.width - margin).coerceAtLeast(margin))
+                    view.y = (handleStartY + dy).coerceIn(margin, (root.height - view.height - margin).coerceAtLeast(margin))
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!handleMoved) {
+                    setMenuOpen(!menuOpen)
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> return true
+        }
+        return false
+    }
+
+    private fun setMenuOpen(open: Boolean) {
+        menuOpen = open
+        handleButton.background = if (open) {
+            circleDrawable(withAlpha(themeAccent, 65), themeAccent)
         } else {
-            pillDrawable(Color.argb(60, 255, 255, 255), Color.TRANSPARENT)
+            circleDrawable(withAlpha(themeSurface, 225), themeLine)
+        }
+        if (open) {
+            menuCard.visibility = View.VISIBLE
+            menuCard.post { positionMenuNearHandle() }
+        } else {
+            menuCard.visibility = View.GONE
         }
     }
 
-    private fun pillDrawable(fill: Int, stroke: Int): GradientDrawable =
+    private fun positionMenuNearHandle() {
+        if (!menuOpen || root.width <= 0 || root.height <= 0) return
+        val margin = dp(12).toFloat()
+        val gap = dp(8).toFloat()
+        val cardW = menuCard.width.toFloat().coerceAtLeast(dp(200).toFloat())
+        val cardH = menuCard.height.toFloat().coerceAtLeast(dp(120).toFloat())
+        val openLeft = handleButton.x + handleButton.width / 2f >= root.width / 2f
+        val openUp = handleButton.y + handleButton.height / 2f >= root.height / 2f
+        val targetX = if (openLeft) handleButton.x + handleButton.width - cardW else handleButton.x
+        val targetY = if (openUp) handleButton.y - cardH - gap else handleButton.y + handleButton.height + gap
+        menuCard.x = targetX.coerceIn(margin, (root.width - cardW - margin).coerceAtLeast(margin))
+        menuCard.y = targetY.coerceIn(margin, (root.height - cardH - margin).coerceAtLeast(margin))
+    }
+
+    private fun updateEraserButton() {
+        if (eraserMode) {
+            eraserButton.background = cardDrawable(withAlpha(themeAccent, 85), themeAccent, 10)
+            eraserButton.imageTintList = ColorStateList.valueOf(themeAccent)
+        } else {
+            eraserButton.background = cardDrawable(withAlpha(themeSurface, 200), themeLine, 10)
+            eraserButton.imageTintList = ColorStateList.valueOf(themeText)
+        }
+    }
+
+    private fun updateBarrelRow() {
+        if (barrelEraser) {
+            barrelRow.background = cardDrawable(withAlpha(themeAccent, 60), themeAccent, 10)
+            barrelIcon.imageTintList = ColorStateList.valueOf(themeAccent)
+            barrelLabel.setTextColor(themeAccent)
+        } else {
+            barrelRow.background = cardDrawable(withAlpha(themeLine, 70), Color.TRANSPARENT, 10)
+            barrelIcon.imageTintList = ColorStateList.valueOf(themeText)
+            barrelLabel.setTextColor(themeText)
+        }
+    }
+
+    private fun pressureCurveLabel(): String = when (pressureCurve) {
+        "soft" -> "Druck: Weich"
+        "firm" -> "Druck: Fest"
+        else -> "Druck: Linear"
+    }
+
+    private fun cyclePressureCurve() {
+        pressureCurve = when (pressureCurve) {
+            "soft" -> "linear"
+            "linear" -> "firm"
+            else -> "soft"
+        }
+        curveLabel.text = pressureCurveLabel()
+    }
+
+    private fun cardDrawable(fill: Int, stroke: Int, radiusDp: Int): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(18).toFloat()
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(fill)
+            if (stroke != Color.TRANSPARENT) {
+                setStroke(dp(1), stroke)
+            }
+        }
+
+    private fun circleDrawable(fill: Int, stroke: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
             setColor(fill)
             if (stroke != Color.TRANSPARENT) {
                 setStroke(dp(1), stroke)
@@ -356,7 +626,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
                     monitors = ids
                     if (ids.size > 1) {
                         runOnUiThread {
-                            monitorButton.visibility = View.VISIBLE
+                            monitorRow.visibility = View.VISIBLE
                             updateMonitorLabel()
                         }
                     }
@@ -377,7 +647,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
 
     private fun updateMonitorLabel() {
         val idx = monitors.indexOf(selectedMonitor)
-        monitorButton.text = if (idx >= 0) "Monitor ${idx + 1}" else "Monitor"
+        monitorLabel.text = if (idx >= 0) "Monitor ${idx + 1} / ${monitors.size}" else "Monitor wechseln"
     }
 
     private fun startVideoStream(surface: Surface) {
@@ -759,6 +1029,10 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         activeSocket.get()?.send(JSONObject().put("type", "hotkey").put("keys", arr).toString())
     }
 
+    private fun sendRedo() {
+        activeSocket.get()?.send(JSONObject().put("type", "redo").toString())
+    }
+
     private fun buildHttpClient(encodedCa: String?): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
@@ -796,6 +1070,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         const val EXTRA_PRESSURE_CURVE = "pressureCurve"
         const val EXTRA_BARREL_ERASERS = "barrelEraser"
         const val EXTRA_QUALITY = "quality"
+        const val EXTRA_THEME_JSON = "themeJson"
 
         private const val TARGET_FPS = 120
         private const val MAX_PEN_BATCH = 32

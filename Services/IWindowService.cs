@@ -7,6 +7,9 @@ public interface IWindowService
 
     // false, wenn das Fenster nicht (mehr) in der Liste steht.
     bool TryApply(string id, WindowCommand command);
+
+    // Name der aktuell fokussierten Anwendung (z. B. fuer kontextabhaengiges Redo).
+    string? GetForegroundApp() => null;
 }
 
 public enum WindowCommand

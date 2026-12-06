@@ -67,6 +67,7 @@ interface NativeTabletBridge {
     pressureCurve: string,
     barrelEraser: boolean,
     quality: string,
+    themeJson?: string,
   ): boolean;
 }
 
@@ -297,7 +298,7 @@ export class DrawingTabletComponent implements OnDestroy {
   }
 
   protected redo(): void {
-    this.remote.sendAction({ type: 'hotkey', keys: ['CTRL', 'Y'] });
+    this.remote.sendAction({ type: 'redo' });
   }
 
   protected onHandleDown(event: PointerEvent): void {
@@ -443,12 +444,24 @@ export class DrawingTabletComponent implements OnDestroy {
 
     this.liftPenAndTouches();
     this.menuOpen.set(false);
+    const styles = this.document.defaultView?.getComputedStyle(this.document.documentElement);
+    const themeJson = styles
+      ? JSON.stringify({
+          background: styles.getPropertyValue('--bg').trim(),
+          surface: styles.getPropertyValue('--surface').trim(),
+          line: styles.getPropertyValue('--line').trim(),
+          text: styles.getPropertyValue('--text').trim(),
+          accent: styles.getPropertyValue('--accent').trim(),
+          danger: styles.getPropertyValue('--danger').trim(),
+        })
+      : '';
     return bridge.open(
       token,
       this.remote.screenMonitor(),
       this.pressureCurve(),
       this.barrelEraser(),
       this.quality(),
+      themeJson,
     );
   }
 

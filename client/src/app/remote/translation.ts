@@ -46,9 +46,9 @@ export const TRANSLATIONS = {
   'shell.tabMixer': { de: 'Mixer', en: 'Mixer' },
   'shell.tabPresentation': { de: 'Folien', en: 'Slides' },
   'shell.tabScreen': { de: 'Bildschirm', en: 'Screen' },
-  'shell.tabDisplay': { de: 'Zweiter Monitor', en: 'Second Monitor' },
+  'shell.tabDisplay': { de: 'Zweiter Monitor (Beta)', en: 'Second Monitor (Beta)' },
   'shell.tabTablet': { de: 'Zeichentablett (Beta)', en: 'Drawing tablet (Beta)' },
-  'display.title': { de: 'Zweiter Monitor', en: 'Second Monitor' },
+  'display.title': { de: 'Zweiter Monitor (Beta)', en: 'Second Monitor (Beta)' },
   'display.subtitle': {
     de: 'Nutze dieses Gerät als erweiterten Windows-Monitor neben deinem PC-Bildschirm.',
     en: 'Use this device as an extended Windows display alongside your PC screen.',

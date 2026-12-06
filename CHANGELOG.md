@@ -21,27 +21,25 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- Second Monitor 120 Hz & low-latency pipeline:
-  - Automatically registers 120 Hz custom modes (`1920x1080`, `2560x1440`, `1280x720`, `2560x1600`, plus preserving existing custom resolutions at 120 Hz) in `HKLM\SOFTWARE\Parsec\vdd` and restarts the Parsec adapter without reboot, plus a one-click `POST /display/virtual/configure-120hz` action ("120 Hz auf PC aktivieren") for existing installs.
-  - Prioritizes >=120 Hz display modes in `WindowsVirtualDisplayService.SelectBestMode` when 120 Hz is requested instead of falling back to closer-aspect 60 Hz modes.
-  - Scales DXGI `AcquireNextFrame` wait timeout in `WindowsScreenCapture.Video` to the target frame interval (`8 ms` at 120 Hz instead of `50 ms`), eliminating 20 FPS cursor/frame stalls on virtual monitors.
-  - Adds native Android 120 Hz `MediaCodec -> SurfaceView` fullscreen playback for the Second Monitor tab (`YFRemoteDisplay` bridge + `TabletActivity` display mode with heartbeat and touch/drag/pinch input) and locks max display refresh rate in `RemoteWebActivity` over USB.
-  - Enables low-latency WebCodecs `<canvas>` playback for Second Monitor mode (with latest-frame coalescing so decoded frames never queue up) and shows live FPS + playback mode in the status bar.
+- Second Monitor mode ("Zweiter Monitor (Beta)" tab on Windows PCs, hidden by default under "Tabs"
+  like Drawing Tablet, Slides, Gamepad, and OBS): turn a phone, tablet, or second device into a
+  true extended Windows monitor powered by the WHQL-signed Parsec Virtual Display Driver
+  (`WindowsVirtualDisplayService`, `GET/POST/DELETE /display/virtual`, `/display/virtual/heartbeat`,
+  `POST /display/virtual/configure-120hz`). Runs at 60 Hz over Wi-Fi and up to 120 Hz over USB
+  cable (including native Android 120 Hz `MediaCodec -> SurfaceView` fullscreen playback via
+  `YFRemoteDisplay` / `TabletActivity` and low-latency WebCodecs `<canvas>` playback in the web
+  client with live FPS badge), supports configurable position (left/right/above/below primary
+  monitor) and resolution presets, automatically registers 120 Hz custom modes in
+  `HKLM\SOFTWARE\Parsec\vdd` without reboot, scales DXGI `AcquireNextFrame` wait timeout to the
+  target frame interval (`8 ms` at 120 Hz), bundles `parsec-vdd-setup.exe` in Windows releases for
+  automatic installation on first install, and offers one-click driver & 120 Hz setup actions.
 
 ## [2.76.0] - 2026-12-06
 
 ### Added
 
-- Second Monitor mode ("Zweiter Monitor" tab on Windows PCs): turn a phone, tablet, or second device
-  into a true extended Windows monitor powered by the WHQL-signed Parsec Virtual Display Driver
-  (`WindowsVirtualDisplayService`, `GET/POST/DELETE /display/virtual`, `/display/virtual/heartbeat`).
-  Automatically runs at 60 Hz over Wi-Fi and up to 120 Hz with WebCodecs over USB cable, supports
-  configurable position (left/right/above/below primary monitor) and resolution presets, seeds the
-  initial DXGI frame on newly attached static virtual displays for instant H.264 streaming, bundles
-  `parsec-vdd-setup.exe` in Windows releases for automatic installation on first install, and offers
-  a one-click "Monitor-Treiber installieren..." button in tray/settings if the driver is missing.
 - Native 120 Hz Drawing Tablet mode on Android (`TabletActivity`, `GET /screen/video/raw`): streams
   raw scrcpy-style 12-byte framed H.264 packets at up to 120 fps (`fps=30..120` also supported on
   `GET /screen/video`) straight into Android hardware `MediaCodec` (`KEY_LOW_LATENCY = 1`,

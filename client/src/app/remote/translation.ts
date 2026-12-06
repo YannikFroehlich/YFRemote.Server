@@ -690,6 +690,11 @@ export const TRANSLATIONS = {
     de: 'PC-Bildschirm im Hintergrund anzeigen oder als reines Grafiktablett nutzen',
     en: 'Show the PC screen in the background or use as a pure graphics tablet',
   },
+  'tablet.nativeMode': { de: '120 Hz Direkt', en: '120 Hz Direct' },
+  'tablet.nativeModeTitle': {
+    de: 'Nativen 120-Hz-Hardware-Modus ohne Browser-Puffer oeffnen',
+    en: 'Open native 120 Hz hardware mode without browser buffering',
+  },
   'tablet.barrelEraser': { de: 'Taste = Radierer', en: 'Button = Eraser' },
   'tablet.barrelEraserTitle': {
     de: 'Seitentaste des Stifts (z. B. S-Pen) als Radierer statt als Stifttaste senden',

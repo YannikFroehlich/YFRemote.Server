@@ -195,6 +195,20 @@
         }
       </select>
     }
+    @if (nativeTabletAvailable && showScreen()) {
+      <button
+        class="snap-switch"
+        type="button"
+        [attr.title]="i18n.t('tablet.nativeModeTitle')"
+        [attr.aria-label]="i18n.t('tablet.nativeMode')"
+        (click)="openNativeTablet()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path [attr.d]="iconPaths.fullscreen"></path>
+        </svg>
+        <span>{{ i18n.t('tablet.nativeMode') }}</span>
+      </button>
+    }
     <button
       class="snap-switch"
       type="button"

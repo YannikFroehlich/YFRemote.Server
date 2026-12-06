@@ -896,6 +896,10 @@ export class RemoteService implements OnDestroy {
     }
   }
 
+  pairingToken(): string | null {
+    return this.pairing.token();
+  }
+
   /** Der PC-Bildschirm als H.264-Strom (fragmentiertes MP4) samt Codec-Angabe; `'blocked'` auf
    *  dem sicheren Desktop, `'unsupported'`, wenn der Server antwortet, aber kein Video kann (kein
    *  Hardware-Encoder, gedrehter Monitor ohne Drehung im Treiber, aelterer Server, dessen
@@ -906,6 +910,7 @@ export class RemoteService implements OnDestroy {
     bitrateKbps: number,
     signal: AbortSignal,
     monitor: string | null = null,
+    fps?: number,
   ): Promise<
     | { body: ReadableStream<Uint8Array<ArrayBuffer>>; codec: string }
     | 'blocked'
@@ -917,9 +922,10 @@ export class RemoteService implements OnDestroy {
       return null;
     }
 
+    const fpsQuery = fps !== undefined ? `&fps=${Math.round(fps)}` : '';
     try {
       const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/screen/video?width=${Math.round(width)}&bitrate=${bitrateKbps}${monitorQuery(monitor)}`,
+        `${getServerHttpBaseUrl(this.serverLocation)}/screen/video?width=${Math.round(width)}&bitrate=${bitrateKbps}${fpsQuery}${monitorQuery(monitor)}`,
         { cache: 'no-store', headers: { Authorization: `Bearer ${token}` }, signal },
       );
       if (response.status === 503) {

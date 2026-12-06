@@ -69,6 +69,14 @@
             android:screenOrientation="sensorLandscape"
             android:exported="false" />
 
+        <!-- Nativer 120-Hz-Zeichentablett-Modus (MediaCodec -> SurfaceView + nativer S-Pen). -->
+        <activity
+            android:name=".remote.TabletActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:screenOrientation="sensorLandscape"
+            android:hardwareAccelerated="true"
+            android:exported="false" />
+
         <!-- QR-Scanner von zxing-android-embedded ist fest quer - hochkant haelt man das Handy
              beim Scannen eines Bildschirms aber meist. -->
         <activity

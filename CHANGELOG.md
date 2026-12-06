@@ -23,6 +23,11 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Native 120 Hz Drawing Tablet mode on Android (`TabletActivity`, `GET /screen/video/raw`): streams
+  raw scrcpy-style 12-byte framed H.264 packets at up to 120 fps (`fps=30..120` also supported on
+  `GET /screen/video`) straight into Android hardware `MediaCodec` (`KEY_LOW_LATENCY = 1`,
+  `KEY_PRIORITY = 0`) bound directly to a 120 Hz `SurfaceView`, and sends native 240 Hz `MotionEvent`
+  S-Pen batches over `TCP_NODELAY` WebSocket without WebView buffering.
 - Automatic USB cable connection (Windows & Android): when an Android device with USB debugging is
   plugged into a Windows PC, `WindowsUsbBridgeService` automatically sets up an ADB reverse tunnel
   (`127.0.0.1:15050 -> PC port`), the Android app's "Steuern" tab automatically shows a

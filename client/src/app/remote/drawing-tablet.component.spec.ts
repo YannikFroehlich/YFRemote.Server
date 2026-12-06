@@ -5,7 +5,7 @@ import { applyPressureCurve, downsampleBatch, mapClientPointToRect } from './dra
 import { DrawingTabletComponent } from './drawing-tablet.component';
 import { ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
-import { SCREEN_VIDEO_PLAYER } from './screen-video';
+import { SCREEN_CANVAS_VIDEO_PLAYER, SCREEN_VIDEO_PLAYER } from './screen-video';
 import { PressureCurve, ScreenQuality } from './server-config';
 
 describe('drawing-tablet helpers', () => {
@@ -122,6 +122,7 @@ describe('DrawingTabletComponent', () => {
           },
         },
         { provide: SCREEN_VIDEO_PLAYER, useValue: null },
+        { provide: SCREEN_CANVAS_VIDEO_PLAYER, useValue: null },
       ],
     });
 
@@ -246,6 +247,32 @@ describe('DrawingTabletComponent', () => {
         { x: 0.2, y: 0.2, pressure: 0.6, tiltX: -10, tiltY: 18, contact: true, barrel: false, eraser: false },
         { x: 0.3, y: 0.3, pressure: 0.8, tiltX: -8, tiltY: 16, contact: true, barrel: false, eraser: false },
       ],
+    });
+    sendAction.mockClear();
+
+    // Nach >= 7 ms geht der naechste Stiftpunkt ohne rAF-Wartezeit sofort raus.
+    now += 8;
+    stage.dispatchEvent(
+      pointerEvent('pointermove', {
+        pointerType: 'pen',
+        clientX: 128,
+        clientY: 72,
+        buttons: 1,
+        pressure: 0.9,
+      }),
+    );
+    expect(sendAction).toHaveBeenCalledWith({
+      type: 'pen',
+      pen: {
+        x: 0.4,
+        y: 0.4,
+        pressure: 0.9,
+        tiltX: 0,
+        tiltY: 0,
+        contact: true,
+        barrel: false,
+        eraser: false,
+      },
     });
     sendAction.mockClear();
 

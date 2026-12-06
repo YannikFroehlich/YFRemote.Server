@@ -45,6 +45,29 @@ public sealed class VirtualDisplayTests
     }
 
     [TestMethod]
+    public void SelectBestMode_Prefers120HzOverCloserAspect60HzWhen120HzRequested()
+    {
+        var modes = new (int Width, int Height, int RefreshRate)[]
+        {
+            (2244, 1080, 60),
+            (1920, 1080, 60),
+            (1920, 1080, 120),
+        };
+
+        Assert.AreEqual((1920, 1080, 120), WindowsVirtualDisplayService.SelectBestMode(modes, 2244, 1080, 120));
+        Assert.AreEqual((2244, 1080, 60), WindowsVirtualDisplayService.SelectBestMode(modes, 2244, 1080, 60));
+    }
+
+    [TestMethod]
+    public void BuildHighRefreshSlotPlan_PreservesCustomResolutionAt120Hz()
+    {
+        var plan = WindowsVirtualDisplayDriverInstaller.BuildHighRefreshSlotPlan([(2244, 1080, 60)]);
+        Assert.AreEqual(5, plan.Count);
+        Assert.IsTrue(plan.All(mode => mode.Hz >= 120));
+        Assert.AreEqual((2244, 1080, 120), plan[^1]);
+    }
+
+    [TestMethod]
     public void CalculatePosition_PlacesVirtualDisplayAdjacentToPrimary()
     {
         var primary = new ScreenMonitor(@"\\.\DISPLAY1", 0, 0, 2560, 1440, true);
@@ -106,6 +129,11 @@ public sealed class VirtualDisplayTests
             Assert.AreEqual(HttpStatusCode.NoContent, hb.StatusCode);
             Assert.AreEqual(1, fake.HeartbeatCount);
 
+            var cfg = await client.PostAsync("/display/virtual/configure-120hz", null);
+            Assert.AreEqual(HttpStatusCode.OK, cfg.StatusCode);
+            var cfgBody = await cfg.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+            Assert.IsTrue(cfgBody.GetProperty("highRefreshConfigured").GetBoolean());
+
             var del = await client.DeleteAsync("/display/virtual");
             Assert.AreEqual(HttpStatusCode.NoContent, del.StatusCode);
             Assert.IsFalse(fake.Active);
@@ -146,6 +174,7 @@ public sealed class VirtualDisplayTests
         private VirtualDisplayRequest? lastRequest;
 
         public bool IsDriverInstalled => DriverInstalled;
+        public bool HighRefreshConfigured { get; set; }
 
         public VirtualDisplayStatus GetStatus() => new(
             DriverInstalled,
@@ -155,7 +184,14 @@ public sealed class VirtualDisplayTests
             lastRequest?.Height ?? 0,
             lastRequest?.RefreshRate ?? 0,
             lastRequest?.Position ?? "right",
-            [new(1920, 1080, 120)]);
+            [new(1920, 1080, 120)],
+            HighRefreshConfigured);
+
+        public Task<VirtualDisplayStatus> ConfigureHighRefreshAsync(CancellationToken cancellationToken)
+        {
+            HighRefreshConfigured = true;
+            return Task.FromResult(GetStatus());
+        }
 
         public Task<VirtualDisplayStatus> StartAsync(VirtualDisplayRequest request, CancellationToken cancellationToken)
         {

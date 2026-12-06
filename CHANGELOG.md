@@ -21,6 +21,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Second Monitor 120 Hz & low-latency pipeline:
+  - Automatically registers 120 Hz custom modes (`1920x1080`, `2560x1440`, `1280x720`, `2560x1600`, plus preserving existing custom resolutions at 120 Hz) in `HKLM\SOFTWARE\Parsec\vdd` and restarts the Parsec adapter without reboot, plus a one-click `POST /display/virtual/configure-120hz` action ("120 Hz auf PC aktivieren") for existing installs.
+  - Prioritizes >=120 Hz display modes in `WindowsVirtualDisplayService.SelectBestMode` when 120 Hz is requested instead of falling back to closer-aspect 60 Hz modes.
+  - Scales DXGI `AcquireNextFrame` wait timeout in `WindowsScreenCapture.Video` to the target frame interval (`8 ms` at 120 Hz instead of `50 ms`), eliminating 20 FPS cursor/frame stalls on virtual monitors.
+  - Adds native Android 120 Hz `MediaCodec -> SurfaceView` fullscreen playback for the Second Monitor tab (`YFRemoteDisplay` bridge + `TabletActivity` display mode with heartbeat and touch/drag/pinch input) and locks max display refresh rate in `RemoteWebActivity` over USB.
+  - Enables low-latency WebCodecs `<canvas>` playback for Second Monitor mode (with latest-frame coalescing so decoded frames never queue up) and shows live FPS + playback mode in the status bar.
+
 ## [2.76.0] - 2026-12-06
 
 ### Added

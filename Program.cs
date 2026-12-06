@@ -93,6 +93,9 @@ internal static class Program
             case [WindowsSecureDesktop.UninstallArgument]:
                 Environment.ExitCode = WindowsSecureDesktop.Uninstall();
                 return;
+            case [WindowsVirtualDisplayDriverInstaller.ConfigureHighRefreshArgument]:
+                Environment.ExitCode = WindowsVirtualDisplayDriverInstaller.ConfigureHighRefreshModesDirect();
+                return;
         }
 
         using var singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out var isFirstInstance);

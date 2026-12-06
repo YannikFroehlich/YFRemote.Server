@@ -100,6 +100,39 @@ internal static class VirtualDisplayEndpoints
                 : StatusCodes.Status404NotFound;
         });
 
+        app.MapPost("/display/virtual/configure-120hz", async context =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IVirtualDisplayService>() is not { } service)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            try
+            {
+                var status = await service.ConfigureHighRefreshAsync(context.RequestAborted);
+                await context.Response.WriteAsJsonAsync(ToResponse(status), context.RequestAborted);
+            }
+            catch (VirtualDisplayUnavailableException exception)
+            {
+                app.Logger.LogWarning(exception, "120-Hz-Konfiguration fuer virtuellen Monitor fehlgeschlagen.");
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(
+                    new
+                    {
+                        error = "configure_failed",
+                        message = exception.Message,
+                    },
+                    context.RequestAborted);
+            }
+        });
+
         app.MapDelete("/display/virtual", async context =>
         {
             if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
@@ -128,6 +161,7 @@ internal static class VirtualDisplayEndpoints
         height = status.Height,
         refreshRate = status.RefreshRate,
         position = status.Position,
+        highRefreshConfigured = status.HighRefreshConfigured,
         supportedModes = status.SupportedModes.Select(mode => new
         {
             width = mode.Width,

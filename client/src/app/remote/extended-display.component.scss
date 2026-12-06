@@ -45,6 +45,32 @@
   gap: 4px;
 }
 
+.extended-display__hz-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border: var(--border-width) solid rgba(var(--accent-rgb), 0.45);
+  border-radius: calc(12px * var(--radius-scale));
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.extended-display__hz-banner p {
+  margin: 0;
+  flex: 1 1 240px;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.extended-display__native {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.84rem;
+}
+
 .extended-display__setup {
   display: grid;
   gap: 18px;

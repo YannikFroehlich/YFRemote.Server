@@ -335,23 +335,54 @@ async function playFmp4OnCanvas(
 
           decoder?.close();
           sawKeyframe = false;
+          let pendingFrame: VideoFrame | null = null;
+          let drawScheduled = false;
+          const paintLatest = () => {
+            drawScheduled = false;
+            const latest = pendingFrame;
+            pendingFrame = null;
+            if (latest === null) {
+              return;
+            }
+            try {
+              if (signal.aborted) {
+                return;
+              }
+              if (canvas.width !== latest.displayWidth || canvas.height !== latest.displayHeight) {
+                canvas.width = latest.displayWidth;
+                canvas.height = latest.displayHeight;
+              }
+              ctx.drawImage(latest, 0, 0);
+              onFrame();
+            } finally {
+              latest.close();
+            }
+          };
+
           decoder = new VideoDecoder({
             output: (frame) => {
-              try {
-                if (signal.aborted) {
-                  return;
-                }
-                if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
-                  canvas.width = frame.displayWidth;
-                  canvas.height = frame.displayHeight;
-                }
-                ctx.drawImage(frame, 0, 0);
-                onFrame();
-              } finally {
+              if (signal.aborted) {
                 frame.close();
+                return;
+              }
+              // Falls mehrere Bilder schneller dekodiert werden als das Display zeichnet, nur das
+              // allerneueste darstellen und aeltere sofort freigeben - kein wachsender Pufferstau.
+              if (pendingFrame !== null) {
+                pendingFrame.close();
+              }
+              pendingFrame = frame;
+              if (!drawScheduled) {
+                drawScheduled = true;
+                if (typeof requestAnimationFrame === 'function') {
+                  requestAnimationFrame(paintLatest);
+                } else {
+                  paintLatest();
+                }
               }
             },
             error: (err) => {
+              pendingFrame?.close();
+              pendingFrame = null;
               fatalError = err;
               cancel();
             },

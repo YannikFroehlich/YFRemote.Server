@@ -81,6 +81,54 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
 
     public bool IsDriverInstalled => IsParsecVddPresent();
 
+    public bool IsHighRefreshConfigured =>
+        WindowsVirtualDisplayDriverInstaller.HasHighRefreshModes()
+        || activeSupportedModes.Any(mode => mode.MaxRefreshRate >= 120);
+
+    public async Task<VirtualDisplayStatus> ConfigureHighRefreshAsync(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        VirtualDisplayRequest? resumeRequest = null;
+        lock (stateGate)
+        {
+            if (activeDisplayIndex is not null && activeMonitorId is not null)
+            {
+                resumeRequest = new VirtualDisplayRequest(
+                    activeWidth > 0 ? activeWidth : 1920,
+                    activeHeight > 0 ? activeHeight : 1080,
+                    MaxRefreshRate,
+                    activePosition,
+                    activeDeviceId ?? string.Empty);
+            }
+        }
+
+        if (resumeRequest is not null)
+        {
+            Stop();
+        }
+
+        var configured = await WindowsVirtualDisplayDriverInstaller.ConfigureHighRefreshModesAsync(cancellationToken);
+        if (!configured)
+        {
+            throw new VirtualDisplayUnavailableException("120-Hz-Modi konnten nicht im Parsec-Treiber eingerichtet werden.");
+        }
+
+        // Kurz warten, bis der neu gestartete Parsec-Adapter wieder ueber SetupDi erreichbar ist.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(6);
+        while (!IsParsecVddPresent() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(150, cancellationToken);
+        }
+
+        if (resumeRequest is not null)
+        {
+            return await StartAsync(resumeRequest, cancellationToken);
+        }
+
+        return GetStatus();
+    }
+
     public VirtualDisplayStatus GetStatus()
     {
         lock (stateGate)
@@ -346,7 +394,8 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
         var targetAspect = (double)targetWidth / Math.Max(1, targetHeight);
         var targetPixels = (long)targetWidth * targetHeight;
 
-        // Gruppiert nach Aufloesung: erst die passendste Aufloesung, dann die hoechste Bildrate <= Ziel.
+        // Gruppiert nach Aufloesung: bei 120-Hz-Wunsch zuerst Modi mit >= Ziel-Hz bevorzugen,
+        // danach 60-Hz-Modi, und innerhalb der Stufe die passendste Aufloesung waehlen.
         var bestResolution = availableModes
             .GroupBy(m => (m.Width, m.Height))
             .OrderBy(group =>
@@ -354,8 +403,12 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
                 var aspect = (double)group.Key.Width / Math.Max(1, group.Key.Height);
                 var aspectDiff = Math.Abs(aspect - targetAspect);
                 var pixelDiff = Math.Abs((double)((long)group.Key.Width * group.Key.Height - targetPixels)) / Math.Max(1, targetPixels);
-                var hasTargetHz = group.Any(m => m.RefreshRate >= Math.Min(targetRefreshRate, 60));
-                return (hasTargetHz ? 0 : 1, aspectDiff * 3.0 + pixelDiff);
+                var hzTier = group.Any(m => m.RefreshRate >= targetRefreshRate)
+                    ? 0
+                    : group.Any(m => m.RefreshRate >= 60)
+                        ? 1
+                        : 2;
+                return (hzTier, aspectDiff * 3.0 + pixelDiff);
             })
             .First();
 
@@ -402,7 +455,9 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
             activeHeight,
             activeRefreshRate,
             activePosition,
-            activeSupportedModes);
+            activeSupportedModes,
+            WindowsVirtualDisplayDriverInstaller.HasHighRefreshModes()
+                || activeSupportedModes.Any(mode => mode.MaxRefreshRate >= 120));
 
     private void CheckLeaseExpiry()
     {
@@ -613,6 +668,59 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
         return handle;
     }
 
+    internal static string? FindParsecVddInstanceId()
+    {
+        var interfaceGuid = ParsecVddInterfaceGuid;
+        var devInfo = SetupDiGetClassDevsW(ref interfaceGuid, null, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
+        if (devInfo == IntPtr.Zero || devInfo == new IntPtr(-1))
+        {
+            return null;
+        }
+
+        try
+        {
+            var interfaceData = new SpDeviceInterfaceData { cbSize = Marshal.SizeOf<SpDeviceInterfaceData>() };
+            if (!SetupDiEnumDeviceInterfaces(devInfo, IntPtr.Zero, ref interfaceGuid, 0, ref interfaceData))
+            {
+                return null;
+            }
+
+            var devInfoData = new SpDevInfoData { cbSize = Marshal.SizeOf<SpDevInfoData>() };
+            SetupDiGetDeviceInterfaceDetailW(devInfo, ref interfaceData, IntPtr.Zero, 0, out var requiredSize, ref devInfoData);
+            if (requiredSize <= 4)
+            {
+                return null;
+            }
+
+            var detailBuffer = Marshal.AllocHGlobal(requiredSize);
+            try
+            {
+                Marshal.WriteInt32(detailBuffer, IntPtr.Size == 8 ? 8 : 6);
+                if (!SetupDiGetDeviceInterfaceDetailW(devInfo, ref interfaceData, detailBuffer, requiredSize, out _, ref devInfoData))
+                {
+                    return null;
+                }
+
+                var chars = new char[256];
+                if (SetupDiGetDeviceInstanceIdW(devInfo, ref devInfoData, chars, chars.Length, out _))
+                {
+                    var nullIndex = Array.IndexOf(chars, '\0');
+                    return nullIndex >= 0 ? new string(chars, 0, nullIndex) : new string(chars);
+                }
+
+                return null;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(detailBuffer);
+            }
+        }
+        finally
+        {
+            SetupDiDestroyDeviceInfoList(devInfo);
+        }
+    }
+
     private static string? FindParsecVddDevicePath()
     {
         var interfaceGuid = ParsecVddInterfaceGuid;
@@ -712,6 +820,15 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
         public IntPtr Reserved;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SpDevInfoData
+    {
+        public int cbSize;
+        public Guid ClassGuid;
+        public uint DevInst;
+        public IntPtr Reserved;
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DisplayDevice
     {
@@ -787,6 +904,23 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
         int deviceInterfaceDetailDataSize,
         out int requiredSize,
         IntPtr deviceInfoData);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetupDiGetDeviceInterfaceDetailW(
+        IntPtr deviceInfoSet,
+        ref SpDeviceInterfaceData deviceInterfaceData,
+        IntPtr deviceInterfaceDetailData,
+        int deviceInterfaceDetailDataSize,
+        out int requiredSize,
+        ref SpDevInfoData deviceInfoData);
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetupDiGetDeviceInstanceIdW(
+        IntPtr deviceInfoSet,
+        ref SpDevInfoData deviceInfoData,
+        [Out] char[] deviceInstanceId,
+        int deviceInstanceIdSize,
+        out int requiredSize);
 
     [DllImport("setupapi.dll", SetLastError = true)]
     private static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);

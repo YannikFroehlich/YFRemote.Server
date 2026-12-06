@@ -28,6 +28,17 @@ interface StoredDisplaySettings {
   readonly usbHz?: 60 | 120;
 }
 
+interface NativeDisplayBridge {
+  isAvailable?(): boolean;
+  open?(
+    token: string,
+    monitor: string | null,
+    quality: string,
+    fps: number,
+    themeJson?: string,
+  ): boolean;
+}
+
 const POSITIONS: readonly VirtualDisplayPosition[] = ['left', 'right', 'above', 'below'];
 const RESOLUTIONS: readonly ResolutionPreset[] = ['auto', '1280x720', '1920x1080', '2560x1440'];
 
@@ -53,6 +64,7 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
   protected readonly positions = POSITIONS;
   protected readonly resolutions = RESOLUTIONS;
   protected readonly driverInstalled = this.remote.virtualDisplayDriverInstalled;
+  protected readonly nativeDisplayAvailable = Boolean(this.nativeBridge()?.isAvailable?.());
 
   protected readonly position = signal<VirtualDisplayPosition>('right');
   protected readonly resolution = signal<ResolutionPreset>('auto');
@@ -62,8 +74,12 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
   );
 
   protected readonly starting = signal(false);
+  protected readonly configuring120Hz = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly activeStatus = signal<VirtualDisplayStatus | null>(null);
+  protected readonly liveStats = signal<{ fps: number; mode: 'webcodecs' | 'mse' | 'jpeg' } | null>(
+    null,
+  );
 
   protected readonly activeMonitorId = computed(() => this.activeStatus()?.monitorId ?? null);
   protected readonly activeRefreshRate = computed(() => {
@@ -73,17 +89,31 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
     }
     return Math.min(status.refreshRate || this.targetRefreshRate(), this.targetRefreshRate());
   });
+  protected readonly needsHighRefreshSetup = computed(() => {
+    const status = this.activeStatus();
+    if (!this.usbMode || this.usbRefreshRate() < 120 || status === null) {
+      return false;
+    }
+    return status.refreshRate < 120 || status.highRefreshConfigured === false;
+  });
   protected readonly activeBadge = computed(() => {
     const status = this.activeStatus();
     if (status === null) {
       return '';
     }
-    return this.i18n.t('display.activeBadge', {
+    const base = this.i18n.t('display.activeBadge', {
       width: status.width,
       height: status.height,
       hz: this.activeRefreshRate(),
       transport: this.i18n.t(this.usbMode ? 'display.transportUsb' : 'display.transportWifi'),
     });
+    const stats = this.liveStats();
+    if (stats === null || stats.fps <= 0) {
+      return base;
+    }
+    const modeLabel =
+      stats.mode === 'webcodecs' ? 'WebCodecs' : stats.mode === 'mse' ? 'MSE' : 'JPEG';
+    return `${base} · ${stats.fps} FPS (${modeLabel})`;
   });
 
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -110,6 +140,61 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
       this.ownsDisplay = false;
       this.stopHeartbeat();
       void this.remote.stopVirtualDisplay(true);
+    }
+  }
+
+  protected onStreamStats(stats: { fps: number; mode: 'webcodecs' | 'mse' | 'jpeg' }): void {
+    this.liveStats.set(stats);
+  }
+
+  protected openNativeDisplay(): boolean {
+    const bridge = this.nativeBridge();
+    const token = this.remote.pairingToken?.() ?? null;
+    const monitor = this.activeMonitorId();
+    if (!bridge?.open || !token || !monitor) {
+      return false;
+    }
+
+    const styles = this.document.defaultView?.getComputedStyle(this.document.documentElement);
+    const themeJson = styles
+      ? JSON.stringify({
+          background: styles.getPropertyValue('--bg').trim(),
+          surface: styles.getPropertyValue('--surface').trim(),
+          line: styles.getPropertyValue('--line').trim(),
+          text: styles.getPropertyValue('--text').trim(),
+          accent: styles.getPropertyValue('--accent').trim(),
+          danger: styles.getPropertyValue('--danger').trim(),
+        })
+      : '';
+    return bridge.open(
+      token,
+      monitor,
+      this.remote.screenQuality(),
+      this.activeRefreshRate(),
+      themeJson,
+    );
+  }
+
+  protected async configureHighRefresh(): Promise<void> {
+    if (this.configuring120Hz()) {
+      return;
+    }
+
+    this.configuring120Hz.set(true);
+    this.error.set(null);
+    const updated = await this.remote.configureVirtualDisplay120Hz();
+    this.configuring120Hz.set(false);
+    if (updated === null) {
+      this.error.set(this.i18n.t('display.enable120HzFailed'));
+      return;
+    }
+
+    if (updated.active && updated.monitorId) {
+      this.activeStatus.set(updated);
+      this.ownsDisplay = true;
+      this.startHeartbeat();
+    } else {
+      await this.start();
     }
   }
 
@@ -184,7 +269,12 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
     this.stopHeartbeat();
     this.ownsDisplay = false;
     this.activeStatus.set(null);
+    this.liveStats.set(null);
     await this.remote.stopVirtualDisplay();
+  }
+
+  private nativeBridge(): NativeDisplayBridge | undefined {
+    return (globalThis as { YFRemoteDisplay?: NativeDisplayBridge }).YFRemoteDisplay;
   }
 
   private resolveDimensions(): { width: number; height: number } {

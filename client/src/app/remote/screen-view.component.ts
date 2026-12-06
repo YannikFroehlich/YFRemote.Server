@@ -8,6 +8,7 @@ import {
   inject,
   input,
   OnDestroy,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -176,6 +177,11 @@ export class ScreenViewComponent implements OnDestroy {
   readonly lockedMonitor = input<string | null>(null);
   /** Optionale Ziel-Bildrate (z. B. 60 Hz im WLAN, 120 Hz ueber USB). */
   readonly forcedFps = input<number | null>(null);
+  /** Wenn true (z. B. Android-App im Zweitmonitor-Tab), loest Vollbild `fullscreenRequested` statt Browser-Vollbild aus. */
+  readonly nativeFullscreen = input(false);
+  readonly fullscreenRequested = output<void>();
+  /** Laufende Messwerte (Bilder/s und Wiedergabepfad) fuer Diagnose-Plaketten. */
+  readonly streamStats = output<{ fps: number; mode: 'webcodecs' | 'mse' | 'jpeg' }>();
 
   private readonly lockedStreamEffect = effect(() => {
     const monitor = this.lockedMonitor();
@@ -284,6 +290,9 @@ export class ScreenViewComponent implements OnDestroy {
   private shown = 0;
   private lastDataAt = Date.now();
   private lastReconnectAt = 0;
+  private framesInSecond = 0;
+  private fpsWindowStart = Date.now();
+  private activeStreamMode: 'webcodecs' | 'mse' | 'jpeg' = 'jpeg';
   private readonly stallTimer = setInterval(() => this.checkStall(), STALL_CHECK_MS);
 
   constructor() {
@@ -368,7 +377,7 @@ export class ScreenViewComponent implements OnDestroy {
 
       const targetFps = this.forcedFps() ?? (this.usbMode ? USB_VIDEO_FPS : undefined);
       const useCanvas =
-        (this.usbMode || (targetFps ?? 0) > 60) &&
+        (this.usbMode || (targetFps ?? 0) > 60 || this.lockedMonitor() !== null) &&
         this.canvasPlayer !== null &&
         !this.canvasFallback;
       const canvasElement = this.canvas()?.nativeElement;
@@ -450,7 +459,7 @@ export class ScreenViewComponent implements OnDestroy {
                 this.videoShown.set(false);
                 // Das Standbild vom Sperrbildschirm darf nicht unter dem Video stehen bleiben.
                 this.show(null);
-                this.noteData();
+                this.noteFrame('webcodecs');
               },
             );
           } else if (this.videoPlayer !== null) {
@@ -466,7 +475,7 @@ export class ScreenViewComponent implements OnDestroy {
                 this.canvasShown.set(false);
                 // Das Standbild vom Sperrbildschirm darf nicht unter dem Video stehen bleiben.
                 this.show(null);
-                this.noteData();
+                this.noteFrame('mse');
               },
             );
           }
@@ -504,6 +513,20 @@ export class ScreenViewComponent implements OnDestroy {
   private noteData(): void {
     this.lastDataAt = Date.now();
     this.stalled.set(false);
+  }
+
+  private noteFrame(mode: 'webcodecs' | 'mse' | 'jpeg'): void {
+    this.noteData();
+    this.activeStreamMode = mode;
+    this.framesInSecond++;
+    const now = Date.now();
+    const elapsed = now - this.fpsWindowStart;
+    if (elapsed >= 1000) {
+      const fps = Math.round((this.framesInSecond * 1000) / elapsed);
+      this.framesInSecond = 0;
+      this.fpsWindowStart = now;
+      this.streamStats.emit({ fps, mode: this.activeStreamMode });
+    }
   }
 
   private checkStall(): void {
@@ -545,7 +568,7 @@ export class ScreenViewComponent implements OnDestroy {
 
       this.blocked.set(result === 'blocked');
       if (result instanceof Blob) {
-        this.noteData();
+        this.noteFrame('jpeg');
         // Ueberholt ein spaeter gestarteter Abruf diesen, waere sein Bild schon wieder alt.
         if (sequence > this.shown) {
           this.shown = sequence;
@@ -1514,6 +1537,12 @@ export class ScreenViewComponent implements OnDestroy {
   }
 
   protected async toggleFullscreen(): Promise<void> {
+    if (!this.fullscreen() && this.nativeFullscreen()) {
+      this.menuOpen.set(false);
+      this.fullscreenRequested.emit();
+      return;
+    }
+
     if (!this.fullscreenSupported) {
       this.fullscreen.update((on) => !on);
       this.menuOpen.set(false);

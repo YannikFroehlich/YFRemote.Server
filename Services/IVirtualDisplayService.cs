@@ -17,7 +17,8 @@ public sealed record VirtualDisplayStatus(
     int Height,
     int RefreshRate,
     string Position,
-    IReadOnlyList<VirtualDisplayMode> SupportedModes);
+    IReadOnlyList<VirtualDisplayMode> SupportedModes,
+    bool HighRefreshConfigured = false);
 
 public sealed class VirtualDisplayUnavailableException(string message) : InvalidOperationException(message);
 
@@ -25,9 +26,14 @@ public interface IVirtualDisplayService : IDisposable
 {
     bool IsDriverInstalled { get; }
 
+    bool IsHighRefreshConfigured => false;
+
     VirtualDisplayStatus GetStatus();
 
     Task<VirtualDisplayStatus> StartAsync(VirtualDisplayRequest request, CancellationToken cancellationToken);
+
+    Task<VirtualDisplayStatus> ConfigureHighRefreshAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(GetStatus());
 
     bool Heartbeat(string deviceId);
 

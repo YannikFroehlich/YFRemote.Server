@@ -7,12 +7,14 @@ import { SERVER_LOCATION } from './server-config';
 import { StartVirtualDisplayOptions, VirtualDisplayStatus } from './remote.models';
 
 describe('ExtendedDisplayComponent', () => {
-  const createRemoteMock = (driverInstalled = true) => {
+  const createRemoteMock = (driverInstalled = true, actualHz?: number) => {
     const startCalls: StartVirtualDisplayOptions[] = [];
     let stopCalls = 0;
+    let configure120HzCalls = 0;
     const driverSignal = signal(driverInstalled);
     const service = {
       virtualDisplayDriverInstalled: driverSignal.asReadonly(),
+      pairingToken: signal<string | null>('test-token').asReadonly(),
       screenAvailable: signal(true).asReadonly(),
       audioAvailable: signal(false).asReadonly(),
       touchAvailable: signal(false).asReadonly(),
@@ -50,10 +52,25 @@ describe('ExtendedDisplayComponent', () => {
             monitorId: '\\\\.\\DISPLAY3',
             width: options.width,
             height: options.height,
-            refreshRate: options.refreshRate,
+            refreshRate: actualHz ?? options.refreshRate,
             position: options.position,
+            highRefreshConfigured: (actualHz ?? options.refreshRate) >= 120,
             supportedModes: [],
           },
+        };
+      },
+      configureVirtualDisplay120Hz: async (): Promise<VirtualDisplayStatus | null> => {
+        configure120HzCalls++;
+        return {
+          driverInstalled: true,
+          active: true,
+          monitorId: '\\\\.\\DISPLAY3',
+          width: 1920,
+          height: 1080,
+          refreshRate: 120,
+          position: 'right',
+          highRefreshConfigured: true,
+          supportedModes: [],
         };
       },
       heartbeatVirtualDisplay: async () => true,
@@ -67,7 +84,12 @@ describe('ExtendedDisplayComponent', () => {
       sendAction: () => undefined,
     };
 
-    return { service, startCalls, getStopCalls: () => stopCalls };
+    return {
+      service,
+      startCalls,
+      getStopCalls: () => stopCalls,
+      getConfigure120HzCalls: () => configure120HzCalls,
+    };
   };
 
   it('defaults to 60 Hz over Wi-Fi and starts a virtual display on click', async () => {
@@ -151,5 +173,40 @@ describe('ExtendedDisplayComponent', () => {
 
     expect(fixture.nativeElement.querySelector('.extended-display__notice')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.extended-display__cta')).toBeNull();
+  });
+
+  it('offers one-click 120 Hz PC setup when USB monitor only exposes 60 Hz', async () => {
+    const mock = createRemoteMock(true, 60);
+    TestBed.configureTestingModule({
+      imports: [ExtendedDisplayComponent],
+      providers: [
+        { provide: RemoteService, useValue: mock.service },
+        { provide: REMOTE_STORAGE, useValue: null },
+        {
+          provide: SERVER_LOCATION,
+          useValue: { protocol: 'http:', hostname: '127.0.0.1', port: USB_BRIDGE_PORT },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ExtendedDisplayComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    (fixture.nativeElement.querySelector('.extended-display__cta') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const bannerBtn = fixture.nativeElement.querySelector(
+      '.extended-display__hz-banner button',
+    ) as HTMLButtonElement;
+    expect(bannerBtn).not.toBeNull();
+    bannerBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(mock.getConfigure120HzCalls()).toBe(1);
+    expect(fixture.nativeElement.querySelector('.extended-display__hz-banner')).toBeNull();
+    fixture.destroy();
   });
 });

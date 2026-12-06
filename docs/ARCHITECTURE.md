@@ -22,14 +22,18 @@ feature.
   folder exists or `Obs:Port` is set), without which the Client hides the "OBS" tab, and
   `virtualDisplay`/`virtualDisplayDriverInstalled` (`IVirtualDisplayService`), from which the Client
   shows the "Zweiter Monitor" tab and checks whether the Parsec Virtual Display Driver is ready.
-- `GET /display/virtual`, `POST /display/virtual`, `POST /display/virtual/heartbeat`, `DELETE /display/virtual`
+- `GET /display/virtual`, `POST /display/virtual`, `POST /display/virtual/heartbeat`,
+  `POST /display/virtual/configure-120hz`, `DELETE /display/virtual`
   (`VirtualDisplayEndpoints`, same `Bearer`/optional-`Origin` gate as `/screen`, not for "Nur Medien",
   `501` on Linux) → controls the WHQL-signed Parsec Virtual Display Adapter (`WindowsVirtualDisplayService`,
   `parsec-vdd.h` `DeviceIoControl` with 60 ms keep-alive thread and 30 s client lease timeout) to attach,
   configure (resolution, 60/120 Hz, left/right/above/below primary monitor), and remove a virtual
   extended display. Windows releases bundle `drivers/parsec-vdd-setup.exe` (SHA-256 verified) and run
-  it silently on first install (`WindowsVirtualDisplayDriverInstaller`); tray/settings also offer a
-  one-click installer when missing.
+  it silently on first install (`WindowsVirtualDisplayDriverInstaller`), registering 120 Hz custom
+  modes in `HKLM\SOFTWARE\Parsec\vdd\0..4` and restarting the adapter without reboot (`--configure-vdd-120hz`);
+  tray/settings also offer a one-click installer when missing. On Android, `RemoteWebActivity` exposes
+  `YFRemoteDisplay` to launch native 120 Hz `MediaCodec -> SurfaceView` fullscreen playback (`TabletActivity`
+  display mode over `/screen/video/raw`).
 - `/ws` → upgraded to a WebSocket and handed to `YFRemoteWebSocketHandler`, but only after both
   an `Origin` check and a `?token=` pairing-token check (`PairingService.IsValidToken`) pass.
 - `POST /pair` → exchanges a PIN for a device token (`PairingService.TryPair`).

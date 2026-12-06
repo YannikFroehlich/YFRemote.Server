@@ -88,6 +88,7 @@ export interface VirtualDisplayStatus {
   readonly height: number;
   readonly refreshRate: number;
   readonly position: VirtualDisplayPosition;
+  readonly highRefreshConfigured?: boolean;
   readonly supportedModes: readonly VirtualDisplayMode[];
 }
 

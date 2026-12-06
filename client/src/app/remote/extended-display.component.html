@@ -50,13 +50,50 @@
             </button>
           </div>
         }
+        @if (nativeDisplayAvailable) {
+          <button
+            class="primary-button extended-display__native"
+            type="button"
+            (click)="openNativeDisplay()"
+          >
+            {{ i18n.t('display.nativeFullscreen', { hz: activeRefreshRate() }) }}
+          </button>
+        }
         <button class="secondary-button extended-display__stop" type="button" (click)="stop()">
           {{ i18n.t('display.stop') }}
         </button>
       </div>
     </div>
 
-    <app-screen-view [lockedMonitor]="monitorId" [forcedFps]="activeRefreshRate()" />
+    @if (needsHighRefreshSetup()) {
+      <div class="extended-display__hz-banner" role="status">
+        <p>{{ i18n.t('display.enable120HzHint') }}</p>
+        <button
+          class="primary-button"
+          type="button"
+          [disabled]="configuring120Hz()"
+          (click)="configureHighRefresh()"
+        >
+          {{
+            i18n.t(
+              configuring120Hz() ? 'display.enabling120Hz' : 'display.enable120HzAction'
+            )
+          }}
+        </button>
+      </div>
+    }
+
+    @if (error(); as message) {
+      <p class="extended-display__error" role="alert">{{ message }}</p>
+    }
+
+    <app-screen-view
+      [lockedMonitor]="monitorId"
+      [forcedFps]="activeRefreshRate()"
+      [nativeFullscreen]="nativeDisplayAvailable"
+      (fullscreenRequested)="openNativeDisplay()"
+      (streamStats)="onStreamStats($event)"
+    />
   } @else {
     <section class="extended-display__setup">
       <div class="extended-display__intro">

@@ -92,6 +92,17 @@ export const TRANSLATIONS = {
   },
   'display.transportUsb': { de: 'USB', en: 'USB' },
   'display.transportWifi': { de: 'WLAN', en: 'Wi-Fi' },
+  'display.nativeFullscreen': { de: 'Natives Vollbild ({{hz}} Hz)', en: 'Native fullscreen ({{hz}} Hz)' },
+  'display.enable120HzHint': {
+    de: 'Der Parsec-Monitor-Treiber am PC bietet aktuell nur 60 Hz an. Mit einem Klick werden 120-Hz-Modi eingerichtet (einmalige Admin-Bestätigung am PC).',
+    en: 'The Parsec display driver on your PC currently only exposes 60 Hz. Click once to configure 120 Hz modes (one-time admin confirmation on your PC).',
+  },
+  'display.enable120HzAction': { de: '120 Hz auf PC aktivieren', en: 'Enable 120 Hz on PC' },
+  'display.enabling120Hz': { de: '120 Hz wird eingerichtet …', en: 'Enabling 120 Hz …' },
+  'display.enable120HzFailed': {
+    de: '120-Hz-Modi konnten am PC nicht eingerichtet werden.',
+    en: 'Could not configure 120 Hz modes on your PC.',
+  },
   'shell.done': { de: 'Fertig', en: 'Done' },
   'shell.add': { de: 'Hinzufügen', en: 'Add' },
   'shell.snapToGrid': { de: 'Raster', en: 'Snap to grid' },

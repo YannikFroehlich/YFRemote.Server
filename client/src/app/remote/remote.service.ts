@@ -1038,6 +1038,30 @@ export class RemoteService implements OnDestroy {
     }
   }
 
+  /** Richtet 120-Hz-Modi im Parsec-Treiber am PC ein (einmalige UAC-Bestaetigung) und startet den Adapter neu. */
+  async configureVirtualDisplay120Hz(): Promise<VirtualDisplayStatus | null> {
+    const token = this.pairing.token();
+    if (token === null) {
+      return null;
+    }
+
+    try {
+      const response = await this.fetchFn(
+        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual/configure-120hz`,
+        { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok) {
+        return null;
+      }
+
+      const status = (await response.json()) as VirtualDisplayStatus;
+      this.virtualDisplayDriverInstalledSignal.set(status.driverInstalled === true);
+      return status;
+    } catch {
+      return null;
+    }
+  }
+
   /** Entfernt den virtuellen Monitor am PC wieder (`DELETE /display/virtual`). */
   async stopVirtualDisplay(keepalive = false): Promise<void> {
     const token = this.pairing.token();

@@ -419,6 +419,7 @@ describe('App', () => {
       'Remote',
     );
     expect(JSON.parse(storage.getItem(VIEW_TABS_STORAGE_KEY) ?? '{}').hidden).toEqual([
+      'tablet',
       'gamepad',
       'obs',
       'keyboard',

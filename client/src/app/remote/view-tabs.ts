@@ -65,11 +65,11 @@ export interface ViewTabSettings {
   readonly hidden: readonly ProfileView[];
 }
 
-// Selten gebraucht: Folien, Controller und OBS kommen erst nach dem Einschalten unter "Tabs" in die
-// Leiste. Wer schon eigene Tab-Einstellungen gespeichert hat, behaelt sie.
+// Selten gebraucht: Zeichentablett, Folien, Controller und OBS kommen erst nach dem Einschalten
+// unter "Tabs" in die Leiste. Wer schon eigene Tab-Einstellungen gespeichert hat, behaelt sie.
 export const DEFAULT_VIEW_TAB_SETTINGS: ViewTabSettings = {
   order: PROFILE_VIEWS,
-  hidden: ['presentation', 'gamepad', 'obs'],
+  hidden: ['tablet', 'presentation', 'gamepad', 'obs'],
 };
 
 export function normalizeViewTabSettings(candidate: unknown): ViewTabSettings {

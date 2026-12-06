@@ -10,7 +10,7 @@ describe('view tab settings', () => {
     expect(parseStoredViewTabSettings(null)).toBe(DEFAULT_VIEW_TAB_SETTINGS);
     expect(parseStoredViewTabSettings('{kaputt')).toBe(DEFAULT_VIEW_TAB_SETTINGS);
     expect(parseStoredViewTabSettings('"text"')).toBe(DEFAULT_VIEW_TAB_SETTINGS);
-    expect(DEFAULT_VIEW_TAB_SETTINGS.hidden).toEqual(['presentation', 'gamepad', 'obs']);
+    expect(DEFAULT_VIEW_TAB_SETTINGS.hidden).toEqual(['tablet', 'presentation', 'gamepad', 'obs']);
   });
 
   it('keeps the stored order, drops unknown and duplicate tabs and appends missing ones', () => {

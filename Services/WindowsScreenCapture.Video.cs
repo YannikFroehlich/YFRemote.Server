@@ -320,6 +320,9 @@ public sealed partial class WindowsScreenCapture
         var capture = CaptureFor(screen);
         var previousDpiContext = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
         var frameTicks = TimeSpan.TicksPerSecond / fps;
+        // Wartezeit je Bild an die Ziel-Bildrate anpassen (8 ms bei 120 Hz, 16 ms bei 60 Hz):
+        // ein festes 50-ms-Timeout bremste virtuelle Monitore ohne Hardware-Cursor-Event auf 20 FPS aus.
+        var acquireWaitMs = (uint)Math.Clamp(1000 / fps, 8, 50);
         // Thread.Sleep rundet auf 15,6 ms; danach wartet die Aufnahme noch auf das naechste Bild des
         // Monitors, und aus 60/120 Bildern/s werden halb so viele. timeBeginPeriod hilft nicht:
         // Windows 11 ignoriert es fuer Prozesse ohne sichtbares Fenster, und der Tray hat keins.
@@ -361,7 +364,7 @@ public sealed partial class WindowsScreenCapture
                                 }
 
                                 capture.LastUse = DateTime.UtcNow;
-                                source.WaitForChange(50);
+                                source.WaitForChange(acquireWaitMs, screen);
                                 var cursor = ReadCursor(screen);
                                 if (source.Frame == lastFrame && cursor == lastCursor && clock.Elapsed - lastInput < KeepAlive)
                                 {

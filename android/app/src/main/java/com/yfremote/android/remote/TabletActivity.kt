@@ -49,6 +49,7 @@ import kotlin.math.sin
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -90,6 +91,8 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var origin: String
     private lateinit var token: String
     private var caBase64: String? = null
+    private var mode: String = MODE_TABLET
+    private var requestedFpsExtra: Int = 0
     private var pressureCurve: String = "linear"
     private var barrelEraser: Boolean = false
     private var quality: String = "balanced"
@@ -112,10 +115,18 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private var currentSurface: Surface? = null
     private var videoThread: Thread? = null
     private var wsReconnectThread: Thread? = null
+    private var displayHeartbeatThread: Thread? = null
 
     private var eraserMode = false
     private var penInRange = false
     private var lastPenSentMs = 0L
+
+    // Ein-Finger-Klick und Ziehen im nativen Zweitmonitor-Modus.
+    private var displayTouchPointerId = MotionEvent.INVALID_POINTER_ID
+    private var displayTouchDownX = 0f
+    private var displayTouchDownY = 0f
+    private var displayDragging = false
+    private var displayLastMoveMs = 0L
 
     // 2-Finger-Zoom und Scrollen ohne Stift.
     private var gestureMode: String? = null
@@ -128,14 +139,25 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private var scrollTargetSent = false
     private var lastScrollMs = 0L
 
+    private val isDisplayMode: Boolean
+        get() = mode == MODE_DISPLAY
+
     private val isUsbConnection: Boolean
         get() = origin == RemoteDevices.USB_URL
 
     private val targetFps: Int
-        get() = if (isUsbConnection) USB_FPS else WIFI_FPS
+        get() = if (requestedFpsExtra > 0) {
+            requestedFpsExtra.coerceIn(30, 120)
+        } else if (isUsbConnection) {
+            USB_FPS
+        } else {
+            WIFI_FPS
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_TABLET
+        requestedFpsExtra = intent.getIntExtra(EXTRA_FPS, 0)
         origin = intent.getStringExtra(EXTRA_ORIGIN) ?: return finish()
         token = intent.getStringExtra(EXTRA_TOKEN) ?: return finish()
         caBase64 = intent.getStringExtra(EXTRA_CA)
@@ -147,14 +169,18 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
 
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (isUsbConnection) {
+        if (isUsbConnection || targetFps > 60) {
             lockMaxRefreshRate()
         }
 
         http = buildHttpClient(caBase64)
         buildLayout()
         setSystemBarsHidden()
-        loadMonitorsAsync()
+        if (!isDisplayMode) {
+            loadMonitorsAsync()
+        } else {
+            startDisplayHeartbeat()
+        }
         connectWebSocket()
     }
 
@@ -168,7 +194,13 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     override fun onDestroy() {
         running.set(false)
         sendPenOutOfRange()
+        if (displayDragging) {
+            displayDragging = false
+            activeSocket.get()?.send(JSONObject().put("type", "mouseUp").put("button", "left").toString())
+        }
         stopVideoStream()
+        displayHeartbeatThread?.interrupt()
+        displayHeartbeatThread = null
         activeSocket.getAndSet(null)?.close(1000, "closed")
         wsReconnectThread?.interrupt()
         super.onDestroy()
@@ -283,10 +315,11 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             ),
         )
 
-        // Oben links: schnelle Zeichen-Symbole im YFRemote-.snap-switch-Stil (wie Web-Vollbild).
+        // Oben links: schnelle Zeichen-Symbole im YFRemote-.snap-switch-Stil (nur im Zeichentablett-Modus).
         val quickBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            visibility = if (isDisplayMode) View.GONE else View.VISIBLE
         }
         quickBar.addView(makeQuickIconButton(R.drawable.ic_tablet_undo, "Rueckgaengig") { sendHotkey("CTRL", "Z") })
         quickBar.addView(makeQuickIconButton(R.drawable.ic_tablet_redo, "Wiederholen") { sendRedo() })
@@ -345,6 +378,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             cyclePressureCurve()
         }
         curveLabel = cLabel
+        if (isDisplayMode) cRow.visibility = View.GONE
         menuCard.addView(cRow)
 
         val (bRow, bIcon, bLabel) = makeMenuRow(R.drawable.ic_tablet_eraser, "Seitentaste = Radierer") {
@@ -355,6 +389,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         barrelIcon = bIcon
         barrelLabel = bLabel
         updateBarrelRow()
+        if (isDisplayMode) barrelRow.visibility = View.GONE
         menuCard.addView(barrelRow)
 
         val (closeRow, _, _) = makeMenuRow(R.drawable.ic_nav_close, "Vollbild beenden", isLast = true) {
@@ -844,10 +879,112 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         if (toolType == MotionEvent.TOOL_TYPE_FINGER && !isHover) {
             // Handballenerkennung: solange der Stift ueber dem Display schwebt oder zeichnet, Finger ignorieren.
             if (penInRange) return true
+            if (isDisplayMode) {
+                return handleDisplayFinger(view, event)
+            }
             return handleFingerGesture(view, event)
         }
 
         return false
+    }
+
+    // Haelt den virtuellen Zweitmonitor am PC aktiv, solange die native Vollbild-Activity offen ist.
+    private fun startDisplayHeartbeat() {
+        displayHeartbeatThread = Thread({
+            while (running.get()) {
+                runCatching {
+                    val request = Request.Builder()
+                        .url("$origin/display/virtual/heartbeat")
+                        .header("Authorization", "Bearer $token")
+                        .header("Origin", origin)
+                        .post(ByteArray(0).toRequestBody(null))
+                        .build()
+                    http.newCall(request).execute().close()
+                }
+                try {
+                    Thread.sleep(DISPLAY_HEARTBEAT_MS)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "YFRemote-DisplayHeartbeat").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun handleDisplayFinger(view: View, event: MotionEvent): Boolean {
+        if (event.pointerCount >= 2) {
+            if (displayDragging) {
+                displayDragging = false
+                activeSocket.get()?.send(JSONObject().put("type", "mouseUp").put("button", "left").toString())
+            }
+            displayTouchPointerId = MotionEvent.INVALID_POINTER_ID
+            return handleFingerGesture(view, event)
+        }
+
+        val w = view.width.toFloat().coerceAtLeast(1f)
+        val h = view.height.toFloat().coerceAtLeast(1f)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                displayTouchPointerId = event.getPointerId(0)
+                displayTouchDownX = event.x
+                displayTouchDownY = event.y
+                displayDragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val idx = event.findPointerIndex(displayTouchPointerId)
+                if (idx < 0) return true
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                if (!displayDragging && hypot(x - displayTouchDownX, y - displayTouchDownY) >= dp(8)) {
+                    displayDragging = true
+                    sendScreenMove(displayTouchDownX / w, displayTouchDownY / h)
+                    activeSocket.get()?.send(JSONObject().put("type", "mouseDown").put("button", "left").toString())
+                }
+                if (displayDragging) {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - displayLastMoveMs >= 8L) {
+                        displayLastMoveMs = now
+                        sendScreenMove(x / w, y / h)
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                val idx = event.findPointerIndex(displayTouchPointerId)
+                if (idx >= 0) {
+                    val x = event.getX(idx)
+                    val y = event.getY(idx)
+                    if (displayDragging) {
+                        sendScreenMove(x / w, y / h)
+                        activeSocket.get()?.send(JSONObject().put("type", "mouseUp").put("button", "left").toString())
+                    } else {
+                        sendScreenMove(x / w, y / h)
+                        activeSocket.get()?.send(JSONObject().put("type", "mouseDown").put("button", "left").toString())
+                        activeSocket.get()?.send(JSONObject().put("type", "mouseUp").put("button", "left").toString())
+                    }
+                }
+                displayDragging = false
+                displayTouchPointerId = MotionEvent.INVALID_POINTER_ID
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (displayDragging) {
+                    activeSocket.get()?.send(JSONObject().put("type", "mouseUp").put("button", "left").toString())
+                }
+                displayDragging = false
+                displayTouchPointerId = MotionEvent.INVALID_POINTER_ID
+            }
+        }
+        return true
+    }
+
+    private fun sendScreenMove(normX: Float, normY: Float) {
+        val move = JSONObject()
+            .put("type", "screenMove")
+            .put("x", normX.coerceIn(0f, 1f).toDouble())
+            .put("y", normY.coerceIn(0f, 1f).toDouble())
+        selectedMonitor?.let { move.put("monitor", it) }
+        activeSocket.get()?.send(move.toString())
     }
 
     private fun handleStylusEvent(view: View, event: MotionEvent, toolType: Int, isHover: Boolean): Boolean {
@@ -1072,6 +1209,11 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     }
 
     companion object {
+        const val MODE_TABLET = "tablet"
+        const val MODE_DISPLAY = "display"
+
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_FPS = "fps"
         const val EXTRA_ORIGIN = "origin"
         const val EXTRA_TOKEN = "token"
         const val EXTRA_CA = "ca"
@@ -1083,6 +1225,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
 
         private const val USB_FPS = 120
         private const val WIFI_FPS = 60
+        private const val DISPLAY_HEARTBEAT_MS = 10_000L
         private const val MAX_PEN_BATCH = 32
         private const val MIN_PEN_INTERVAL_MS = 4L
         private const val MAX_PACKET_BYTES = 16 * 1024 * 1024

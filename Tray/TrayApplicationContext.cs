@@ -26,6 +26,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly PhoneToasts phoneToasts;
     private readonly ScreenViewNotifier screenViewNotifier;
     private readonly IGamepadService gamepadService;
+    private readonly IVirtualDisplayService? virtualDisplayService;
     private readonly Icon trayIcon;
     private readonly NotifyIcon notifyIcon;
     private readonly ToolStripMenuItem updateItem;
@@ -34,6 +35,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem pairedDevicesItem;
     private readonly ToolStripMenuItem ringItem;
     private readonly ToolStripMenuItem gamepadDriverItem;
+    private readonly ToolStripMenuItem displayDriverItem;
     private readonly ToolStripMenuItem shutdownTimerItem;
     private readonly ToolStripMenuItem httpsItem;
     private readonly ToolStripMenuItem startWithWindowsItem;
@@ -61,6 +63,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal int HttpsPort => httpsOptions.Port;
     internal bool CertificateAvailable => certificateUrl is not null;
     internal bool GamepadDriverMissing => !gamepadService.IsAvailable;
+    internal bool DisplayDriverMissing => virtualDisplayService is not null && !virtualDisplayService.IsDriverInstalled;
     internal string StatusText => statusItem.Text ?? string.Empty;
     internal (string Text, bool Enabled) UpdateState => (updateItem.Text ?? string.Empty, updateItem.Enabled);
 
@@ -75,6 +78,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         clipboardReadNotifier = app.Services.GetRequiredService<ClipboardReadNotifier>();
         screenViewNotifier = app.Services.GetRequiredService<ScreenViewNotifier>();
         gamepadService = app.Services.GetRequiredService<IGamepadService>();
+        virtualDisplayService = app.Services.GetService<IVirtualDisplayService>();
         shutdownTimer = app.Services.GetRequiredService<ShutdownTimer>();
         httpsOptions = app.Services.GetRequiredService<HttpsOptions>();
         var scheme = httpsOptions.Enabled ? "https" : "http";
@@ -151,6 +155,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         gamepadDriverItem = new ToolStripMenuItem("Controller-Treiber installieren...");
         gamepadDriverItem.Click += (_, _) => OpenGamepadDriverDownload();
 
+        displayDriverItem = new ToolStripMenuItem("Monitor-Treiber installieren...");
+        displayDriverItem.Click += async (_, _) => await InstallDisplayDriverAsync();
+
         var diagnosticsItem = new ToolStripMenuItem("Diagnoseordner öffnen");
         diagnosticsItem.Click += (_, _) => OpenDiagnosticsFolder();
 
@@ -208,6 +215,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             httpsItem,
             certificateItem,
             gamepadDriverItem,
+            displayDriverItem,
             diagnosticsItem,
             new ToolStripSeparator(),
             pinItem,
@@ -228,6 +236,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             RefreshPairingMenu();
             // Nach der Treiberinstallation verschwindet der Eintrag ohne Neustart.
             gamepadDriverItem.Visible = !gamepadService.IsAvailable;
+            displayDriverItem.Visible = DisplayDriverMissing;
             // Ein abgelaufener Termin meldet sich nicht, das Menue holt ihn hier nach.
             RefreshShutdownTimerItem();
             // Das Fenster kann den Autostart geaendert haben.
@@ -235,6 +244,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         };
         RefreshPairingMenu();
         gamepadDriverItem.Visible = !gamepadService.IsAvailable;
+        displayDriverItem.Visible = DisplayDriverMissing;
         RefreshShutdownTimerItem();
 
         trayIcon = LoadTrayIcon();
@@ -696,6 +706,61 @@ internal sealed class TrayApplicationContext : ApplicationContext
             MessageDialog.Show(
                 $"Der QR-Code für das Zertifikat konnte nicht angezeigt werden.\n\n{exception.Message}",
                 "YFRemote",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    internal async Task InstallDisplayDriverAsync()
+    {
+        if (!DisplayDriverMissing)
+        {
+            return;
+        }
+
+        var answer = MessageDialog.Show(
+            "Für den Zweiten-Monitor-Modus braucht Windows den WHQL-signierten \"Parsec Virtual Display Driver\". "
+                + "Er legt bei Bedarf einen virtuellen Monitor an (60 Hz im WLAN, bis zu 120 Hz per USB) "
+                + "und entfernt ihn beim Trennen automatisch wieder.\n\n"
+                + "Treiber jetzt installieren? (Einmalige Administrator-Bestätigung nötig.)",
+            "YFRemote - Monitor-Treiber",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Information);
+
+        if (answer != DialogResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            var installed = await WindowsVirtualDisplayDriverInstaller.InstallAsync();
+            displayDriverItem.Visible = DisplayDriverMissing;
+            mainWindow?.RefreshState();
+
+            if (installed)
+            {
+                MessageDialog.Show(
+                    "Der virtuelle Monitor-Treiber wurde installiert. Der Tab \"Zweiter Monitor\" ist sofort einsatzbereit.",
+                    "YFRemote - Monitor-Treiber",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            else
+            {
+                MessageDialog.Show(
+                    "Die Treiberinstallation wurde abgebrochen oder ist noch nicht abgeschlossen.",
+                    "YFRemote - Monitor-Treiber",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Failed to install Parsec Virtual Display Driver.");
+            MessageDialog.Show(
+                $"Der Monitor-Treiber konnte nicht installiert werden:\n\n{exception.Message}",
+                "YFRemote - Monitor-Treiber",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }

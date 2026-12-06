@@ -91,10 +91,23 @@ jobs:
           --output publish
           -p:Version=${{ steps.version.outputs.version_name }}
 
+      - name: Parsec Virtual Display Driver einbinden
+        shell: pwsh
+        run: |
+          $driversDir = Join-Path publish "drivers"
+          New-Item -ItemType Directory -Path $driversDir -Force | Out-Null
+          $outFile = Join-Path $driversDir "parsec-vdd-setup.exe"
+          Invoke-WebRequest -Uri "https://builds.parsec.app/vdd/parsec-vdd-0.45.0.0.exe" -OutFile $outFile
+          $expected = "E23332448FDAF5AA017CB308DB5EF6855FAC526A7DED05D80C039404126D5362"
+          $actual = (Get-FileHash $outFile -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Parsec-VDD-Pruefsumme stimmt nicht: erwartet $expected, erhalten $actual"
+          }
+
       - name: Laufzeit-Dateien im Publish pruefen
         shell: pwsh
         run: |
-          $missing = @('YFRemote.Server.exe', 'WebView2Loader.dll') |
+          $missing = @('YFRemote.Server.exe', 'WebView2Loader.dll', 'drivers/parsec-vdd-setup.exe') |
             Where-Object { -not (Test-Path (Join-Path publish $_)) }
           if ($missing) {
             Write-Error "Im Publish-Ordner fehlt: $($missing -join ', ')"

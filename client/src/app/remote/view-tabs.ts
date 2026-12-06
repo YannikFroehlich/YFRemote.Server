@@ -6,6 +6,7 @@ export const VIEW_TABS_STORAGE_KEY = 'yfremote.viewTabs';
 export const INPUT_VIEWS: ReadonlySet<ProfileView> = new Set([
   'touchpad',
   'screen',
+  'display',
   'tablet',
   'keyboard',
   'presentation',
@@ -28,6 +29,10 @@ export const VIEW_TAB_DETAILS: Readonly<
   screen: {
     label: 'shell.tabScreen',
     icon: 'M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm1 2v9h16V6H4Z',
+  },
+  display: {
+    label: 'shell.tabDisplay',
+    icon: 'M2 5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4v2h2v2H5v-2h2v-2H3a1 1 0 0 1-1-1V5Zm2 1v7h9V6H4Zm13 2h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Zm1 2v7h2v-7h-2Z',
   },
   tablet: {
     label: 'shell.tabTablet',
@@ -65,11 +70,12 @@ export interface ViewTabSettings {
   readonly hidden: readonly ProfileView[];
 }
 
-// Selten gebraucht: Zeichentablett, Folien, Controller und OBS kommen erst nach dem Einschalten
-// unter "Tabs" in die Leiste. Wer schon eigene Tab-Einstellungen gespeichert hat, behaelt sie.
+// Selten gebraucht: Zweiter Monitor, Zeichentablett, Folien, Controller und OBS kommen erst nach
+// dem Einschalten unter "Tabs" in die Leiste. Wer schon eigene Tab-Einstellungen gespeichert hat,
+// behaelt sie.
 export const DEFAULT_VIEW_TAB_SETTINGS: ViewTabSettings = {
   order: PROFILE_VIEWS,
-  hidden: ['tablet', 'presentation', 'gamepad', 'obs'],
+  hidden: ['display', 'tablet', 'presentation', 'gamepad', 'obs'],
 };
 
 export function normalizeViewTabSettings(candidate: unknown): ViewTabSettings {

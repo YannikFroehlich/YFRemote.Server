@@ -41,6 +41,7 @@ internal static class Program
     private static void RunWindows(string[] args)
     {
         VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => WindowsVirtualDisplayDriverInstaller.TryInstallBundledSilently())
             .OnBeforeUninstallFastCallback(_ =>
             {
                 try
@@ -91,6 +92,9 @@ internal static class Program
                 return;
             case [WindowsSecureDesktop.UninstallArgument]:
                 Environment.ExitCode = WindowsSecureDesktop.Uninstall();
+                return;
+            case [WindowsVirtualDisplayDriverInstaller.ConfigureHighRefreshArgument]:
+                Environment.ExitCode = WindowsVirtualDisplayDriverInstaller.ConfigureHighRefreshModesDirect();
                 return;
         }
 
@@ -463,6 +467,7 @@ internal static class Program
         builder.Services.AddSingleton<IWindowService, WindowsWindowService>();
         builder.Services.AddSingleton<IBrightnessService, WindowsBrightnessService>();
         builder.Services.AddSingleton<IScreenCapture, WindowsScreenCapture>();
+        builder.Services.AddSingleton<IVirtualDisplayService, WindowsVirtualDisplayService>();
         builder.Services.AddSingleton<IAudioCapture, WindowsAudioCapture>();
         builder.Services.AddSingleton<IClipboardService, WindowsClipboardService>();
         builder.Services.AddSingleton<IGamepadService, WindowsGamepadService>();
@@ -597,6 +602,7 @@ internal static class Program
         });
 
         var gamepadService = app.Services.GetService<IGamepadService>();
+        var virtualDisplayService = app.Services.GetService<IVirtualDisplayService>();
         var voicemeeterService = app.Services.GetService<IVoicemeeterService>();
         var obsService = app.Services.GetService<IObsService>();
         var screenSupported = app.Services.GetService<IScreenCapture>() is not null;
@@ -618,7 +624,9 @@ internal static class Program
                 audioSupported,
                 touchSupported,
                 httpsOptions.Enabled ? httpsOptions.Port : null,
-                obsService?.IsInstalled ?? false);
+                obsService?.IsInstalled ?? false,
+                virtualDisplayService is not null,
+                virtualDisplayService?.IsDriverInstalled ?? false);
         });
 
         if (httpsOptions.Enabled)
@@ -644,6 +652,7 @@ internal static class Program
         app.MapLaunchEndpoints();
         app.MapWindowEndpoints();
         app.MapScreenEndpoints();
+        app.MapVirtualDisplayEndpoints();
 
         var indexPath = Path.Combine(app.Environment.WebRootPath, "index.html");
         if (File.Exists(indexPath))

@@ -77,6 +77,7 @@ internal static class ScreenEndpoints
             }
 
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
+            context.RequestServices.GetService<IVirtualDisplayService>()?.TouchMonitor(monitor);
             context.RequestServices.GetRequiredService<ScreenViewNotifier>().NotifyFrame(
                 deviceId,
                 () => pairing.GetDeviceName(deviceId));
@@ -103,6 +104,7 @@ internal static class ScreenEndpoints
 
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
+            var virtualDisplay = context.RequestServices.GetService<IVirtualDisplayService>();
             var aborted = context.RequestAborted;
             try
             {
@@ -117,6 +119,7 @@ internal static class ScreenEndpoints
                     },
                     async fragment =>
                     {
+                        virtualDisplay?.TouchMonitor(monitor);
                         notifier.NotifyFrame(
                             deviceId,
                             () => pairing.GetDeviceName(deviceId));
@@ -164,6 +167,7 @@ internal static class ScreenEndpoints
 
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
+            var virtualDisplay = context.RequestServices.GetService<IVirtualDisplayService>();
             var aborted = context.RequestAborted;
             try
             {
@@ -180,6 +184,7 @@ internal static class ScreenEndpoints
                     },
                     async packet =>
                     {
+                        virtualDisplay?.TouchMonitor(monitor);
                         notifier.NotifyFrame(
                             deviceId,
                             () => pairing.GetDeviceName(deviceId));

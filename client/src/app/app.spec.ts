@@ -403,7 +403,7 @@ describe('App', () => {
     const tabOrder = compiled.querySelector<HTMLElement>('.tab-order')!;
     queryButtonByText(tabOrder, 'Tastatur').click();
     queryButtonByText(tabOrder, 'Folien').click();
-    for (let step = 0; step < 4; step++) {
+    for (let step = 0; step < 5; step++) {
       queryButton(compiled, 'Folien nach oben').click();
       fixture.detectChanges();
     }
@@ -419,6 +419,7 @@ describe('App', () => {
       'Remote',
     );
     expect(JSON.parse(storage.getItem(VIEW_TABS_STORAGE_KEY) ?? '{}').hidden).toEqual([
+      'display',
       'tablet',
       'gamepad',
       'obs',

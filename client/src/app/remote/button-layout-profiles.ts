@@ -32,6 +32,7 @@ export const PROFILE_VIEWS = [
   'remote',
   'touchpad',
   'screen',
+  'display',
   'tablet',
   'keyboard',
   'presentation',

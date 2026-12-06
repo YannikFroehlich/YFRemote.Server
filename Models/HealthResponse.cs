@@ -26,4 +26,6 @@ public sealed record HealthResponse(
     bool Audio = false,
     bool Touch = false,
     int? HttpsPort = null,
-    bool Obs = false);
+    bool Obs = false,
+    bool VirtualDisplay = false,
+    bool VirtualDisplayDriverInstalled = false);

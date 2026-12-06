@@ -107,6 +107,9 @@ class RemoteWebActivity : Activity() {
         PhoneRinger.addStopListener(ringStopped)
         remoteOrigin = origin
         RemoteDevices(this).setLast(origin)
+        if (origin == RemoteDevices.USB_URL) {
+            lockMaxRefreshRate()
+        }
 
         // Chromium friert eine unsichtbare Seite nach etwa einer Minute ein: Danach kamen keine
         // Medien-Meldungen mehr an, und die Benachrichtigung blieb auf dem alten Stand. Solange sie
@@ -154,6 +157,7 @@ class RemoteWebActivity : Activity() {
             addJavascriptInterface(MediaBridge(origin), "YFRemoteMedia")
             addJavascriptInterface(RingBridge(origin), "YFRemoteRing")
             addJavascriptInterface(TabletBridge(origin), "YFRemoteTablet")
+            addJavascriptInterface(DisplayBridge(origin), "YFRemoteDisplay")
             // Ohne onShowFileChooser tut ein <input type="file"> im WebView nichts ("Datei senden"),
             // ohne onShowCustomView lehnt das WebView requestFullscreen() ab ("Fullscreen is not
             // supported") - der Controller bliebe dann hochkant mit Browser-Rand.
@@ -232,6 +236,37 @@ class RemoteWebActivity : Activity() {
                     .putExtra(TabletActivity.EXTRA_PRESSURE_CURVE, pressureCurve)
                     .putExtra(TabletActivity.EXTRA_BARREL_ERASERS, barrelEraser)
                     .putExtra(TabletActivity.EXTRA_QUALITY, quality)
+                    .putExtra(TabletActivity.EXTRA_THEME_JSON, themeJson)
+                startActivity(intent)
+            }
+            return true
+        }
+    }
+
+    // Startet den nativen 120-Hz-Zweitmonitor-Modus (MediaCodec -> SurfaceView ueber /screen/video/raw)
+    // direkt aus dem Web-Client (client/src/app/remote/extended-display.component.ts).
+    private inner class DisplayBridge(private val origin: String) {
+        @JavascriptInterface
+        fun isAvailable(): Boolean = pageOrigin == origin
+
+        @JavascriptInterface
+        fun open(
+            token: String,
+            monitor: String?,
+            quality: String,
+            fps: Int,
+            themeJson: String? = null,
+        ): Boolean {
+            if (pageOrigin != origin || token.isEmpty()) return false
+            runOnUiThread {
+                val intent = Intent(this@RemoteWebActivity, TabletActivity::class.java)
+                    .putExtra(TabletActivity.EXTRA_MODE, TabletActivity.MODE_DISPLAY)
+                    .putExtra(TabletActivity.EXTRA_ORIGIN, origin)
+                    .putExtra(TabletActivity.EXTRA_TOKEN, token)
+                    .putExtra(TabletActivity.EXTRA_CA, caBase64)
+                    .putExtra(TabletActivity.EXTRA_MONITOR, monitor)
+                    .putExtra(TabletActivity.EXTRA_QUALITY, quality)
+                    .putExtra(TabletActivity.EXTRA_FPS, fps.coerceIn(30, 120))
                     .putExtra(TabletActivity.EXTRA_THEME_JSON, themeJson)
                 startActivity(intent)
             }
@@ -524,6 +559,22 @@ class RemoteWebActivity : Activity() {
             val layout = runCatching { org.json.JSONArray("[$result]").optString(0) }.getOrNull()
                 ?.takeIf { result != "null" }
             RemoteDevices(this).setButtons(origin, layout)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun lockMaxRefreshRate() {
+        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+        val modes = currentDisplay?.supportedModes ?: return
+        val active = currentDisplay.mode ?: return
+        val best = modes
+            .filter { it.physicalWidth == active.physicalWidth && it.physicalHeight == active.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+            ?: modes.maxByOrNull { it.refreshRate }
+            ?: return
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = best.modeId
+            preferredRefreshRate = best.refreshRate
         }
     }
 

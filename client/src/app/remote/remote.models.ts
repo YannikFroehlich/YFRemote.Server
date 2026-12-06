@@ -72,6 +72,33 @@ export interface ScreenMonitor {
   readonly primary: boolean;
 }
 
+export type VirtualDisplayPosition = 'right' | 'left' | 'above' | 'below';
+
+export interface VirtualDisplayMode {
+  readonly width: number;
+  readonly height: number;
+  readonly maxRefreshRate: number;
+}
+
+export interface VirtualDisplayStatus {
+  readonly driverInstalled: boolean;
+  readonly active: boolean;
+  readonly monitorId: string | null;
+  readonly width: number;
+  readonly height: number;
+  readonly refreshRate: number;
+  readonly position: VirtualDisplayPosition;
+  readonly highRefreshConfigured?: boolean;
+  readonly supportedModes: readonly VirtualDisplayMode[];
+}
+
+export interface StartVirtualDisplayOptions {
+  readonly width: number;
+  readonly height: number;
+  readonly refreshRate: number;
+  readonly position: VirtualDisplayPosition;
+}
+
 export interface MouseButtonAction {
   readonly type: 'mouseDown' | 'mouseUp';
   readonly button: 'left' | 'right' | 'middle';

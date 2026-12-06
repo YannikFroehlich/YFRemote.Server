@@ -18,6 +18,7 @@ import {
   MAX_PEN_BATCH,
 } from './drawing-tablet';
 import { REMOTE_ICON_PATHS } from './remote-icons';
+import { USB_BRIDGE_PORT } from './pairing.service';
 import { PenPoint, ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
 import { distance, Point } from './screen-gestures';
@@ -27,6 +28,7 @@ import {
   PressureCurve,
   SCREEN_QUALITIES,
   ScreenQuality,
+  SERVER_LOCATION,
 } from './server-config';
 import { MAX_SCROLL_DELTA, SCROLL_SCALE } from './touchpad/touchpad.component';
 import { TranslationService } from './translation.service';
@@ -71,7 +73,8 @@ interface NativeTabletBridge {
   ): boolean;
 }
 
-const TABLET_VIDEO_FPS = 120;
+const USB_VIDEO_FPS = 120;
+const WIFI_VIDEO_FPS = 60;
 
 interface PenIndicator {
   readonly x: number;
@@ -98,6 +101,9 @@ export class DrawingTabletComponent implements OnDestroy {
   private readonly document = inject(DOCUMENT);
   private readonly videoPlayer = inject(SCREEN_VIDEO_PLAYER);
   private readonly canvasPlayer = inject(SCREEN_CANVAS_VIDEO_PLAYER);
+  private readonly serverLocation = inject(SERVER_LOCATION);
+  private readonly usbMode =
+    this.serverLocation.hostname === '127.0.0.1' && this.serverLocation.port === USB_BRIDGE_PORT;
   protected readonly iconPaths = REMOTE_ICON_PATHS;
 
   protected readonly screenAvailable = this.remote.screenAvailable;
@@ -987,7 +993,7 @@ export class DrawingTabletComponent implements OnDestroy {
         kbps,
         abort.signal,
         this.remote.screenMonitor(),
-        TABLET_VIDEO_FPS,
+        this.usbMode ? USB_VIDEO_FPS : WIFI_VIDEO_FPS,
       );
       if (!this.isStreamActive(generation)) {
         return true;

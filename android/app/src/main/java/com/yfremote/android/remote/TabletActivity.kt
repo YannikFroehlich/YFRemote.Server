@@ -128,6 +128,12 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private var scrollTargetSent = false
     private var lastScrollMs = 0L
 
+    private val isUsbConnection: Boolean
+        get() = origin == RemoteDevices.USB_URL
+
+    private val targetFps: Int
+        get() = if (isUsbConnection) USB_FPS else WIFI_FPS
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         origin = intent.getStringExtra(EXTRA_ORIGIN) ?: return finish()
@@ -141,7 +147,9 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
 
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        lockMaxRefreshRate()
+        if (isUsbConnection) {
+            lockMaxRefreshRate()
+        }
 
         http = buildHttpClient(caBase64)
         buildLayout()
@@ -171,7 +179,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
                 holder.surface.setFrameRate(
-                    TARGET_FPS.toFloat(),
+                    targetFps.toFloat(),
                     Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
                 )
             }
@@ -259,7 +267,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateSurfaceAspect() }
 
         statusView = TextView(this).apply {
-            text = "120 Hz Verbindung..."
+            text = "$targetFps Hz Verbindung..."
             setTextColor(withAlpha(themeText, 215))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
@@ -681,7 +689,8 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             else -> 1920 to 16000
         }
         val monitorQuery = selectedMonitor?.let { "&monitor=${URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
-        val url = "$origin/screen/video/raw?width=$targetWidth&bitrate=$bitrateKbps&fps=$TARGET_FPS$monitorQuery"
+        val requestedFps = targetFps
+        val url = "$origin/screen/video/raw?width=$targetWidth&bitrate=$bitrateKbps&fps=$requestedFps$monitorQuery"
         val request = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")
@@ -697,7 +706,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             }
             val width = response.header("X-Width")?.toIntOrNull()?.coerceAtLeast(16) ?: 1920
             val height = response.header("X-Height")?.toIntOrNull()?.coerceAtLeast(16) ?: 1080
-            val fps = response.header("X-Fps")?.toIntOrNull()?.coerceIn(30, 120) ?: TARGET_FPS
+            val fps = response.header("X-Fps")?.toIntOrNull()?.coerceIn(30, 120) ?: requestedFps
             videoWidth = width
             videoHeight = height
             runOnUiThread {
@@ -1072,7 +1081,8 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         const val EXTRA_QUALITY = "quality"
         const val EXTRA_THEME_JSON = "themeJson"
 
-        private const val TARGET_FPS = 120
+        private const val USB_FPS = 120
+        private const val WIFI_FPS = 60
         private const val MAX_PEN_BATCH = 32
         private const val MIN_PEN_INTERVAL_MS = 4L
         private const val MAX_PACKET_BYTES = 16 * 1024 * 1024

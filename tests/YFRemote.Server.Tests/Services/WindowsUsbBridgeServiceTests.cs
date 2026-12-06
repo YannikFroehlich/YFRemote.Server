@@ -57,4 +57,13 @@ public sealed class WindowsUsbBridgeServiceTests
             Path.GetTempPath(),
             WindowsUsbBridgeService.ResolveAdbWorkingDirectory("adb.exe"));
     }
+
+    [TestMethod]
+    public void HasReverseRule_MatchesActiveTunnelOnly()
+    {
+        var output = "UsbFfs tcp:15050 tcp:5050\n";
+        Assert.IsTrue(WindowsUsbBridgeService.HasReverseRule(output, 15050, 5050));
+        Assert.IsFalse(WindowsUsbBridgeService.HasReverseRule(output, 15050, 5051));
+        Assert.IsFalse(WindowsUsbBridgeService.HasReverseRule(string.Empty, 15050, 5050));
+    }
 }

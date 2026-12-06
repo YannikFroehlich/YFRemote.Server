@@ -14,11 +14,13 @@ public sealed class WindowsUsbBridgeService(
     private static readonly TimeSpan InitialDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan MissingAdbRetryInterval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan AdbCommandTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan AdbCommandTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan AdbStartServerTimeout = TimeSpan.FromSeconds(15);
 
     private readonly HashSet<string> forwardedSerials = new(StringComparer.Ordinal);
     private int connectedUsbCount;
     private string? adbPath;
+    private bool adbServerReady;
 
     public bool HasConnectedUsbDevice => Volatile.Read(ref connectedUsbCount) > 0;
 
@@ -53,9 +55,27 @@ public sealed class WindowsUsbBridgeService(
 
     private async Task SyncDevicesAsync(string adb, CancellationToken cancellationToken)
     {
+        if (!adbServerReady)
+        {
+            if (!await EnsureAdbServerRunningAsync(adb, cancellationToken))
+            {
+                if (!File.Exists(adb))
+                {
+                    adbPath = null;
+                }
+
+                return;
+            }
+
+            adbServerReady = true;
+        }
+
         var devicesResult = await RunAdbAsync(adb, ["devices"], cancellationToken);
         if (devicesResult is null || devicesResult.Value.ExitCode != 0)
         {
+            adbServerReady = false;
+            forwardedSerials.Clear();
+            Volatile.Write(ref connectedUsbCount, 0);
             if (!File.Exists(adb))
             {
                 adbPath = null;
@@ -71,7 +91,15 @@ public sealed class WindowsUsbBridgeService(
         {
             if (forwardedSerials.Contains(serial))
             {
-                continue;
+                // Pruefen, ob der Tunnel noch aktiv ist (z. B. nach externem `adb kill-server`).
+                var listResult = await RunAdbAsync(adb, ["-s", serial, "reverse", "--list"], cancellationToken);
+                if (listResult is { ExitCode: 0 }
+                    && HasReverseRule(listResult.Value.StdOut, UsbDevicePort, serverOptions.Port))
+                {
+                    continue;
+                }
+
+                forwardedSerials.Remove(serial);
             }
 
             var reverseResult = await RunAdbAsync(
@@ -178,10 +206,73 @@ public sealed class WindowsUsbBridgeService(
         return exists(fallbackAdb) ? fallbackAdb : null;
     }
 
+    internal static bool HasReverseRule(string reverseListOutput, int devicePort, int serverPort)
+    {
+        var expectedRemote = $"tcp:{devicePort}";
+        var expectedLocal = $"tcp:{serverPort}";
+        foreach (var rawLine in reverseListOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = rawLine.Trim().Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 3
+                && string.Equals(parts[1], expectedRemote, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(parts[2], expectedLocal, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal static string ResolveAdbWorkingDirectory(string adbPath)
     {
         var dir = Path.GetDirectoryName(adbPath);
         return string.IsNullOrWhiteSpace(dir) ? Path.GetTempPath() : dir;
+    }
+
+    // Startet den ADB-Daemon gezielt ohne Pipe-Umleitung: unter Windows erbt `adb fork-server`
+    // sonst umgeleitete Stdout/Stderr-Handles, wodurch `ReadToEndAsync` haengen wuerde.
+    private static async Task<bool> EnsureAdbServerRunningAsync(string adb, CancellationToken cancellationToken)
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = adb,
+                WorkingDirectory = ResolveAdbWorkingDirectory(adb),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            },
+        };
+        process.StartInfo.ArgumentList.Add("start-server");
+
+        try
+        {
+            if (!process.Start())
+            {
+                return false;
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(AdbStartServerTimeout);
+            await process.WaitForExitAsync(timeout.Token);
+            return process.ExitCode == 0;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            TryKill(process);
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            TryKill(process);
+            throw;
+        }
+        catch
+        {
+            TryKill(process);
+            return false;
+        }
     }
 
     private static async Task<(int ExitCode, string StdOut)?> RunAdbAsync(
@@ -247,7 +338,8 @@ public sealed class WindowsUsbBridgeService(
         {
             if (!process.HasExited)
             {
-                process.Kill(entireProcessTree: true);
+                // Nicht entireProcessTree toeten, damit ein mitgestarteter `adb fork-server` bestehen bleibt.
+                process.Kill();
             }
         }
         catch

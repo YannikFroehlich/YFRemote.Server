@@ -178,6 +178,12 @@ public sealed class WindowsUsbBridgeService(
         return exists(fallbackAdb) ? fallbackAdb : null;
     }
 
+    internal static string ResolveAdbWorkingDirectory(string adbPath)
+    {
+        var dir = Path.GetDirectoryName(adbPath);
+        return string.IsNullOrWhiteSpace(dir) ? Path.GetTempPath() : dir;
+    }
+
     private static async Task<(int ExitCode, string StdOut)?> RunAdbAsync(
         string adb,
         IReadOnlyList<string> arguments,
@@ -188,6 +194,9 @@ public sealed class WindowsUsbBridgeService(
             StartInfo = new ProcessStartInfo
             {
                 FileName = adb,
+                // Arbeitsverzeichnis ausserhalb des Velopack-Ordners setzen: der Hintergrund-Daemon
+                // `adb fork-server` erbt sonst `...\YFRemoteDev\current` und blockiert Updates/Deinstallation.
+                WorkingDirectory = ResolveAdbWorkingDirectory(adb),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

@@ -23,4 +23,26 @@ public interface IScreenCapture
     // abbricht. onStart bekommt die Codec-Angabe fuer MediaSource, bevor das erste Stueck kommt.
     // NotSupportedException ohne Hardware-Encoder - dann bleibt der Client bei JPEG.
     Task StreamVideoAsync(int maxWidth, int bitrateKbps, string? monitor, Action<string> onStart, Func<byte[], Task> onFragment, CancellationToken cancellationToken);
+
+    Task StreamVideoAsync(
+        int maxWidth,
+        int bitrateKbps,
+        string? monitor,
+        Action<string> onStart,
+        Func<byte[], Task> onFragment,
+        CancellationToken cancellationToken,
+        int fps) =>
+        StreamVideoAsync(maxWidth, bitrateKbps, monitor, onStart, onFragment, cancellationToken);
+
+    // Derselbe H.264-Hardware-Strom im schlanken 12-Byte-Paketformat (wie scrcpy) fuer native
+    // Clients mit direktem Hardware-Decoder (MediaCodec -> SurfaceView) ohne fMP4-Verpackung.
+    Task StreamRawVideoAsync(
+        int maxWidth,
+        int bitrateKbps,
+        string? monitor,
+        Action<int, int, int> onStart,
+        Func<byte[], Task> onPacket,
+        CancellationToken cancellationToken,
+        int fps = 60) =>
+        throw new NotSupportedException("Raw H.264 stream is not supported.");
 }

@@ -449,6 +449,10 @@
         @defer (on immediate) {
           <app-screen-view [startFullscreen]="screenStartFullscreen()" />
         }
+      } @else if (activeView() === 'tablet' && tabletSupported()) {
+        @defer (on immediate) {
+          <app-drawing-tablet />
+        }
       } @else if (activeView() === 'keyboard') {
         <app-keyboard-pad />
       } @else if (activeView() === 'presentation') {

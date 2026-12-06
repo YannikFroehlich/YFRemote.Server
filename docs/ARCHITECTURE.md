@@ -230,9 +230,19 @@ feature.
   (`CreateSyntheticPointerDevice`/`InjectSyntheticPointerInput`, Windows 10 1809+): `INRANGE` plus
   `DOWN`/`UPDATE`/`UP` from the contact change, pressure 0-1024, tilt, `PEN_FLAG_BARREL`, and
   `PEN_FLAG_INVERTED`/`PEN_FLAG_ERASER` for the eraser; out of range is an `UPDATE` without
-  `INRANGE`. A held tip gets the same 100 ms keep-alive as the fingers, and the
-  `RemoteActionSession` takes the pen away when the connection ends. Unverified on a real PC and
-  with a real pen (pressure in Windows Ink apps, hover cursor, eraser).
+  `INRANGE`. A held tip gets the same 100 ms keep-alive as the fingers (under PerMonitorV2 DPI
+  awareness), and the `RemoteActionSession` takes the pen away when the connection ends. The `pen`
+  action also accepts `penPoints` (up to 32 `PenState` entries per WebSocket message, applied in
+  order via `ApplyPenBatch`) so the dedicated **Zeichentablett** tab (`DrawingTabletComponent`,
+  shown when `/health` reports `touch: true`) can forward coalesced 120-240 Hz S-Pen samples in one
+  frame without hitting the rate limit. The tab shows the live PC screen behind the drawing surface
+  by default and lets the user toggle it off (`yfremote.tabletShowScreen`) for a zero-latency
+  aspect-locked dark drawing pad, alongside Undo/Redo/Eraser shortcuts, pressure curves
+  (`yfremote.tabletPressureCurve`), optional S-Pen side-button-as-eraser
+  (`yfremote.tabletBarrelEraser`), and palm rejection with two-finger zoom/scroll
+  (`yfremote.tabletFingerTouch`). In `RemoteWebActivity` on Android 14+, `isAutoHandwritingEnabled`
+  is disabled on the WebView so stylus strokes do not trigger system handwriting input. Unverified on
+  a real PC and with a real pen (pressure in Windows Ink apps, hover cursor, eraser).
   One pointer with a mouse, like Parsec: while a mouse is over the picture (not "Touch"), the Client
   sends `{type:'screenCursor', enabled:true}` (`RemoteService.watchScreenCursor`, sent only on a
   change, again after a reconnect, `false` on `pointerleave`, on switching to "Touch" and on leaving

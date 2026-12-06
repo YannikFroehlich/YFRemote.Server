@@ -10,6 +10,9 @@ export const PAIRING_FETCH = new InjectionToken<typeof fetch>('PAIRING_FETCH', {
   factory: () => globalThis.fetch.bind(globalThis),
 });
 
+/** Fester Lokalport des automatischen ADB-USB-Tunnels (WindowsUsbBridgeService.UsbDevicePort). */
+export const USB_BRIDGE_PORT = '15050';
+
 interface PairResponseBody {
   readonly success: boolean;
   readonly token?: string | null;
@@ -39,6 +42,8 @@ export class PairingService {
   readonly token = this.tokenSignal.asReadonly();
   readonly isPaired = computed(() => this.tokenSignal() !== null);
   readonly lastError = this.errorSignal.asReadonly();
+  readonly isUsbOrigin =
+    this.serverLocation.hostname === '127.0.0.1' && this.serverLocation.port === USB_BRIDGE_PORT;
 
   private readonly serverPlatformSignal = signal<ServerPlatform | null>(null);
   readonly serverPlatform = this.serverPlatformSignal.asReadonly();
@@ -95,6 +100,32 @@ export class PairingService {
     }
 
     return true;
+  }
+
+  /** PIN-freie automatische Kopplung ueber den ADB-USB-Tunnel (127.0.0.1:15050). Schlaegt sie
+   *  fehl (aelterer Server oder kein aktiver USB-Tunnel), bleibt still das normale PIN-Formular. */
+  async pairOverUsb(deviceName: string): Promise<boolean> {
+    try {
+      const response = await this.fetchFn(`${this.getHttpBaseUrl()}/pair/usb`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceName }),
+      });
+      if (!response.ok) {
+        return false;
+      }
+
+      const body = (await response.json()) as PairResponseBody;
+      if (!body.success || !body.token) {
+        return false;
+      }
+
+      this.tokenSignal.set(body.token);
+      this.storage?.setItem(PAIRING_TOKEN_STORAGE_KEY, body.token);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Prueft ein vorhandenes Token beim Start, bevor ueberhaupt ein WebSocket

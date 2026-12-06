@@ -74,6 +74,8 @@ class RemoteWebActivity : Activity() {
     // Gepinnte CA eines HTTPS-PCs, null bei HTTP.
     @Volatile
     private var ca: X509Certificate? = null
+    @Volatile
+    private var caBase64: String? = null
     private val rotationMatrix = FloatArray(9)
     private val orientationListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
@@ -99,7 +101,8 @@ class RemoteWebActivity : Activity() {
         title = intent.getStringExtra(EXTRA_NAME)
         val url = intent.getStringExtra(EXTRA_URL) ?: return finish()
         val origin = originOf(url)
-        ca = intent.getStringExtra(EXTRA_CA)?.let { runCatching { PinnedCa.parse(Base64.decode(it, Base64.DEFAULT)) }.getOrNull() }
+        caBase64 = intent.getStringExtra(EXTRA_CA)
+        ca = caBase64?.let { runCatching { PinnedCa.parse(Base64.decode(it, Base64.DEFAULT)) }.getOrNull() }
         media = RemoteMediaNotification(this, title?.toString(), ::sendMedia)
         PhoneRinger.addStopListener(ringStopped)
         remoteOrigin = origin
@@ -113,6 +116,10 @@ class RemoteWebActivity : Activity() {
                 super.onWindowVisibilityChanged(if (media.isShowing) View.VISIBLE else visibility)
         }.apply {
             setBackgroundColor(getColor(R.color.brand_background))
+            // Ab Android 14 startet das System bei S-Pen-Strichen sonst die Handschrifterkennung im WebView.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                isAutoHandwritingEnabled = false
+            }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             // index.html und brand-mark.png haben keinen Hash im Namen - aus dem Cache kaeme nach
@@ -146,6 +153,7 @@ class RemoteWebActivity : Activity() {
             addJavascriptInterface(SpeechBridge(), "YFRemoteSpeech")
             addJavascriptInterface(MediaBridge(origin), "YFRemoteMedia")
             addJavascriptInterface(RingBridge(origin), "YFRemoteRing")
+            addJavascriptInterface(TabletBridge(origin), "YFRemoteTablet")
             // Ohne onShowFileChooser tut ein <input type="file"> im WebView nichts ("Datei senden"),
             // ohne onShowCustomView lehnt das WebView requestFullscreen() ab ("Fullscreen is not
             // supported") - der Controller bliebe dann hochkant mit Browser-Rand.
@@ -197,6 +205,38 @@ class RemoteWebActivity : Activity() {
         }
         setContentView(webView)
         webView.loadUrl(url)
+    }
+
+    // Startet den nativen 120-Hz-Zeichentablett-Modus (MediaCodec -> SurfaceView + nativer S-Pen)
+    // direkt aus dem Web-Client (client/src/app/remote/drawing-tablet.component.ts).
+    private inner class TabletBridge(private val origin: String) {
+        @JavascriptInterface
+        fun isAvailable(): Boolean = pageOrigin == origin
+
+        @JavascriptInterface
+        fun open(
+            token: String,
+            monitor: String?,
+            pressureCurve: String,
+            barrelEraser: Boolean,
+            quality: String,
+            themeJson: String? = null,
+        ): Boolean {
+            if (pageOrigin != origin || token.isEmpty()) return false
+            runOnUiThread {
+                val intent = Intent(this@RemoteWebActivity, TabletActivity::class.java)
+                    .putExtra(TabletActivity.EXTRA_ORIGIN, origin)
+                    .putExtra(TabletActivity.EXTRA_TOKEN, token)
+                    .putExtra(TabletActivity.EXTRA_CA, caBase64)
+                    .putExtra(TabletActivity.EXTRA_MONITOR, monitor)
+                    .putExtra(TabletActivity.EXTRA_PRESSURE_CURVE, pressureCurve)
+                    .putExtra(TabletActivity.EXTRA_BARREL_ERASERS, barrelEraser)
+                    .putExtra(TabletActivity.EXTRA_QUALITY, quality)
+                    .putExtra(TabletActivity.EXTRA_THEME_JSON, themeJson)
+                startActivity(intent)
+            }
+            return true
+        }
     }
 
     // "Laden" bei einem Datei-Angebot: Der Web-Client holt die Datei per fetch und speichert sie als

@@ -21,6 +21,56 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Native 120 Hz Drawing Tablet mode on Android (`TabletActivity`, `GET /screen/video/raw`): streams
+  raw scrcpy-style 12-byte framed H.264 packets at up to 120 fps (`fps=30..120` also supported on
+  `GET /screen/video`) straight into Android hardware `MediaCodec` (`KEY_LOW_LATENCY = 1`,
+  `KEY_PRIORITY = 0`) bound directly to a 120 Hz `SurfaceView`, and sends native 240 Hz `MotionEvent`
+  S-Pen batches over `TCP_NODELAY` WebSocket without WebView buffering.
+- Automatic USB cable connection (Windows & Android): when an Android device with USB debugging is
+  plugged into a Windows PC, `WindowsUsbBridgeService` automatically sets up an ADB reverse tunnel
+  (`127.0.0.1:15050 -> PC port`), the Android app's "Steuern" tab automatically shows a
+  "USB-Kabel" card to connect directly over USB alongside Wi-Fi, and USB connections pair
+  automatically via `POST /pair/usb` without requiring a 6-digit PIN.
+- Drawing tablet mode ("Zeichentablett (Beta)" tab on Windows PCs, hidden by default under "Tabs"
+  like Slides, Gamepad, and OBS): turn a tablet with an S-Pen or stylus
+  into a Windows Ink graphics tablet with 1024 pressure levels, tilt, hover, barrel button, and
+  eraser. Displays the live PC screen behind the drawing area by default with a toggle to switch it
+  off for a pure low-latency drawing pad in the monitor's aspect ratio, batches coalesced 120-240 Hz
+  pen points per frame (`penPoints`), and adds quick Undo, app-aware Redo (`Ctrl+Shift+Z` for
+  creative apps like Krita/Photoshop/GIMP/Blender/Affinity/Inkscape/Figma, `Ctrl+Y` elsewhere), and
+  Eraser controls, adjustable pressure curves (soft/linear/firm), optional S-Pen
+  side-button-as-eraser, and two-finger canvas zoom/scroll.
+- Android app: disables Android 14+ WebView auto-handwriting so S-Pen strokes draw cleanly instead
+  of opening stylus text input.
+
+### Changed
+
+- Drawing tablet & screen view: automatically run the Screen tab ("Bildschirm") at 120 Hz with
+  low-latency WebCodecs canvas decoding when connected over USB (`127.0.0.1:15050`), decode the
+  H.264 stream with WebCodecs (`VideoDecoder`, `optimizeForLatency: true`) directly onto a
+  desynchronized `<canvas>` when available (with automatic fallback to tightened low-latency
+  MediaSource), flush S-Pen moves immediately without waiting for `requestAnimationFrame`, switch
+  the drawing tablet component to `OnPush` change detection, and trim server-side H.264 video
+  buffering to 1 frame with `0` B-frames.
+
+### Fixed
+
+- Windows USB bridge (`WindowsUsbBridgeService`): start the ADB daemon via `adb start-server`
+  without redirected stdio pipes (avoiding Windows handle-inheritance hangs and timeouts killing
+  `adb fork-server`), set `adb.exe`'s working directory outside the Velopack install directory so
+  updates/reinstalls are never locked, and automatically restore `adb reverse` tunnels if the ADB
+  daemon is restarted externally.
+- Drawing tablet / Windows pen injection: offset synthetic pen coordinates by `SM_XVIRTUALSCREEN` /
+  `SM_YVIRTUALSCREEN` so pen input lands on the selected monitor even when another monitor sits to
+  the left or above the primary display.
+- Drawing tablet: throttle pen batches and two-finger scroll messages to 16 ms (~60 messages/s while
+  keeping all coalesced 120-240 Hz pen points) so 120 Hz tablets no longer hit the server's
+  120 messages/s rate limit and drop cursor moves.
+
+## [2.75.0] - 2026-12-05
+
 ### Changed
 
 - Android app: background sync (clipboard, phone notifications, battery level, and "Gerät klingeln

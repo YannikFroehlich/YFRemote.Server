@@ -7,8 +7,14 @@ import { FileTransferService } from './file-transfer.service';
 import { ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
 import { SCREEN_AUDIO_CONTEXT_FACTORY } from './screen-audio';
-import { SCREEN_VIDEO_PLAYER, ScreenVideoPlayer } from './screen-video';
+import {
+  SCREEN_CANVAS_VIDEO_PLAYER,
+  SCREEN_VIDEO_PLAYER,
+  ScreenCanvasVideoPlayer,
+  ScreenVideoPlayer,
+} from './screen-video';
 import { ScreenViewComponent } from './screen-view.component';
+import { SERVER_LOCATION } from './server-config';
 
 describe('ScreenViewComponent', () => {
   afterEach(() => {
@@ -21,10 +27,12 @@ describe('ScreenViewComponent', () => {
     result: Blob | 'blocked' | null,
     audioResponse: Response | null = null,
     video: {
-      player: ScreenVideoPlayer;
+      player: ScreenVideoPlayer | null;
+      canvasPlayer?: ScreenCanvasVideoPlayer | null;
       stream: { body: ReadableStream<Uint8Array<ArrayBuffer>>; codec: string } | 'blocked' | null;
     } | null = null,
     monitors: readonly ScreenMonitor[] | null = null,
+    location: { protocol: string; hostname: string; port: string } | null = null,
   ) {
     const screenMonitor = signal<string | null>(null);
     const readScreen = vi.fn(
@@ -32,8 +40,13 @@ describe('ScreenViewComponent', () => {
         result,
     );
     const openScreenVideo = vi.fn(
-      async (_width: number, _bitrate: number, _signal: AbortSignal, _monitor?: string | null) =>
-        video?.stream ?? null,
+      async (
+        _width: number,
+        _bitrate: number,
+        _signal: AbortSignal,
+        _monitor?: string | null,
+        _fps?: number,
+      ) => video?.stream ?? null,
     );
     const sendAction = vi.fn();
     const openScreenAudio = vi.fn(async () => audioResponse);
@@ -103,6 +116,8 @@ describe('ScreenViewComponent', () => {
         },
         { provide: SCREEN_AUDIO_CONTEXT_FACTORY, useValue: () => context },
         { provide: SCREEN_VIDEO_PLAYER, useValue: video?.player ?? null },
+        { provide: SCREEN_CANVAS_VIDEO_PLAYER, useValue: video?.canvasPlayer ?? null },
+        ...(location !== null ? [{ provide: SERVER_LOCATION, useValue: location }] : []),
       ],
     });
     const fixture = TestBed.createComponent(ScreenViewComponent);
@@ -130,6 +145,41 @@ describe('ScreenViewComponent', () => {
       element: fixture.nativeElement as HTMLElement,
     };
   }
+
+  it('uses 120 Hz WebCodecs canvas decoding automatically over USB cable', async () => {
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({});
+    const play = vi.fn(
+      async (
+        _body: ReadableStream<Uint8Array<ArrayBuffer>>,
+        _canvas: HTMLCanvasElement,
+        _codec: string,
+        signal: AbortSignal,
+        onFrame: () => void,
+      ) => {
+        onFrame();
+        await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+      },
+    );
+
+    const { openScreenVideo, element } = await setup(
+      null,
+      null,
+      { player: null, canvasPlayer: { play }, stream: { body, codec: 'avc1.4d0028' } },
+      null,
+      { protocol: 'http:', hostname: '127.0.0.1', port: '15050' },
+    );
+
+    expect(openScreenVideo).toHaveBeenCalledWith(
+      600,
+      8000,
+      expect.any(AbortSignal),
+      null,
+      120,
+    );
+    expect(play).toHaveBeenCalledTimes(1);
+    const canvas = element.querySelector('canvas.screen-view__image') as HTMLCanvasElement;
+    expect(canvas.hidden).toBe(false);
+  });
 
   it('shows the fetched frame and releases it when closed', async () => {
     const { fixture, element } = await setup(new Blob(['jpeg'], { type: 'image/jpeg' }));

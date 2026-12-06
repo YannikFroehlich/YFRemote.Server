@@ -11,4 +11,13 @@ public interface ITouchService
 
     // Ein Stift mit Druck, Neigung und Schweben (Windows Ink); null: der Stift ist ausser Reichweite.
     void ApplyPen(PenState? pen, string? monitor);
+
+    // Mehrere aufeinanderfolgende Stiftpunkte eines Frames am Stueck (weichere Kurven bei 120-240 Hz).
+    void ApplyPenBatch(IReadOnlyList<PenState> states, string? monitor)
+    {
+        foreach (var state in states)
+        {
+            ApplyPen(state, monitor);
+        }
+    }
 }

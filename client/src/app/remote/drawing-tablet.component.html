@@ -1,0 +1,307 @@
+<div
+  #view
+  class="screen-view drawing-tablet"
+  [class.screen-view--fullscreen]="fullscreen() && !fullscreenSupported"
+  [style.--handle-x]="handle().x"
+  [style.--handle-y]="handle().y"
+>
+  @if (fullscreen()) {
+    <button
+      class="screen-view__handle"
+      type="button"
+      [attr.aria-label]="i18n.t('screen.menu')"
+      [attr.aria-expanded]="menuOpen()"
+      (pointerdown)="onHandleDown($event)"
+      (pointermove)="onHandleMove($event)"
+      (pointerup)="onHandleEnd()"
+      (pointercancel)="onHandleEnd()"
+      (click)="toggleMenu()"
+    >
+      <img src="/brand-mark.png" alt="" draggable="false" />
+    </button>
+
+    <!-- Schnelle Zeichen-Tasten im Vollbild, ohne das Menue oeffnen zu muessen. -->
+    <div
+      class="drawing-tablet__quick"
+      role="toolbar"
+      [attr.aria-label]="i18n.t('tablet.quickActions')"
+    >
+      <button
+        class="snap-switch"
+        type="button"
+        [attr.title]="i18n.t('tablet.undo')"
+        [attr.aria-label]="i18n.t('tablet.undo')"
+        (click)="undo()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8Z"></path>
+        </svg>
+      </button>
+      <button
+        class="snap-switch"
+        type="button"
+        [attr.title]="i18n.t('tablet.redo')"
+        [attr.aria-label]="i18n.t('tablet.redo')"
+        (click)="redo()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6Z"></path>
+        </svg>
+      </button>
+      <button
+        class="snap-switch"
+        type="button"
+        role="switch"
+        [attr.title]="i18n.t('tablet.eraserTitle')"
+        [attr.aria-label]="i18n.t('tablet.eraser')"
+        [attr.aria-checked]="eraserMode()"
+        (click)="toggleEraserMode()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m15.14 3-9.9 9.9a2 2 0 0 0 0 2.83l2.12 2.12a2 2 0 0 0 1.42.59H19v-2h-5.17l6.97-6.97a2 2 0 0 0 0-2.83L17.97 3a2 2 0 0 0-2.83 0ZM6.65 14.31l5.66-5.66 4.24 4.24-4.24 4.24H8.77l-2.12-2.12a.5.5 0 0 1 0-.7Z"></path>
+        </svg>
+      </button>
+    </div>
+  }
+
+  <div
+    class="screen-view__toolbar"
+    [class.screen-view__toolbar--closed]="!menuOpen()"
+    [class.screen-view__toolbar--left]="handle().x < 0.5"
+    [class.screen-view__toolbar--up]="handle().y >= 0.5"
+  >
+    <button
+      class="snap-switch"
+      type="button"
+      [attr.title]="i18n.t('tablet.undo')"
+      [attr.aria-label]="i18n.t('tablet.undo')"
+      (click)="undo()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8Z"></path>
+      </svg>
+      <span>{{ i18n.t('tablet.undo') }}</span>
+    </button>
+    <button
+      class="snap-switch"
+      type="button"
+      [attr.title]="i18n.t('tablet.redo')"
+      [attr.aria-label]="i18n.t('tablet.redo')"
+      (click)="redo()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6Z"></path>
+      </svg>
+      <span>{{ i18n.t('tablet.redo') }}</span>
+    </button>
+    <button
+      class="snap-switch"
+      type="button"
+      role="switch"
+      [attr.title]="i18n.t('tablet.eraserTitle')"
+      [attr.aria-label]="i18n.t('tablet.eraser')"
+      [attr.aria-checked]="eraserMode()"
+      (click)="toggleEraserMode()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="m15.14 3-9.9 9.9a2 2 0 0 0 0 2.83l2.12 2.12a2 2 0 0 0 1.42.59H19v-2h-5.17l6.97-6.97a2 2 0 0 0 0-2.83L17.97 3a2 2 0 0 0-2.83 0ZM6.65 14.31l5.66-5.66 4.24 4.24-4.24 4.24H8.77l-2.12-2.12a.5.5 0 0 1 0-.7Z"></path>
+      </svg>
+      <span>{{ i18n.t('tablet.eraser') }}</span>
+    </button>
+    @if (screenAvailable()) {
+      <button
+        class="snap-switch"
+        type="button"
+        role="switch"
+        [attr.title]="i18n.t('tablet.showScreenTitle')"
+        [attr.aria-label]="i18n.t('tablet.showScreen')"
+        [attr.aria-checked]="showScreen()"
+        (click)="toggleShowScreen()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path [attr.d]="iconPaths.monitor"></path>
+        </svg>
+        <span>{{ i18n.t('tablet.showScreen') }}</span>
+      </button>
+    }
+    <button
+      class="snap-switch"
+      type="button"
+      role="switch"
+      [attr.title]="i18n.t('tablet.barrelEraserTitle')"
+      [attr.aria-label]="i18n.t('tablet.barrelEraser')"
+      [attr.aria-checked]="barrelEraser()"
+      (click)="toggleBarrelEraser()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path [attr.d]="iconPaths.edit"></path>
+      </svg>
+      <span>{{ i18n.t('tablet.barrelEraser') }}</span>
+    </button>
+    <button
+      class="snap-switch"
+      type="button"
+      role="switch"
+      [attr.title]="i18n.t('tablet.fingerTouchTitle')"
+      [attr.aria-label]="i18n.t('tablet.fingerTouch')"
+      [attr.aria-checked]="fingerTouch()"
+      (click)="toggleFingerTouch()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74Zm9.84 4.63-4.54-2.26a1.4 1.4 0 0 0-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38Z"></path>
+      </svg>
+      <span>{{ i18n.t('tablet.fingerTouch') }}</span>
+    </button>
+    <select
+      class="screen-view__quality"
+      [attr.aria-label]="i18n.t('tablet.pressureCurve')"
+      (change)="selectPressureCurve($event)"
+    >
+      @for (curve of pressureCurves; track curve) {
+        <option [value]="curve" [selected]="curve === pressureCurve()">
+          {{ i18n.t('tablet.pressureCurve.' + curve) }}
+        </option>
+      }
+    </select>
+    @if (showScreen()) {
+      <select
+        class="screen-view__quality"
+        [attr.aria-label]="i18n.t('screen.quality')"
+        (change)="selectQuality($event)"
+      >
+        @for (option of qualities; track option) {
+          <option [value]="option" [selected]="option === quality()">
+            {{ i18n.t('screen.quality.' + option) }}
+          </option>
+        }
+      </select>
+    }
+    @if (monitors().length > 1) {
+      <select
+        class="screen-view__quality"
+        [attr.aria-label]="i18n.t('screen.monitor')"
+        (change)="selectMonitor($event)"
+      >
+        @for (option of monitors(); track option.id) {
+          <option [value]="option.id" [selected]="isSelectedMonitor(option)">
+            {{
+              i18n.t(option.primary ? 'screen.monitor.primary' : 'screen.monitor.other', {
+                number: $index + 1,
+                width: option.width,
+                height: option.height,
+              })
+            }}
+          </option>
+        }
+      </select>
+    }
+    @if (nativeTabletAvailable && showScreen()) {
+      <button
+        class="snap-switch"
+        type="button"
+        [attr.title]="i18n.t('tablet.nativeModeTitle')"
+        [attr.aria-label]="i18n.t('tablet.nativeMode')"
+        (click)="openNativeTablet()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path [attr.d]="iconPaths.fullscreen"></path>
+        </svg>
+        <span>{{ i18n.t('tablet.nativeMode') }}</span>
+      </button>
+    }
+    <button
+      class="snap-switch"
+      type="button"
+      role="switch"
+      [attr.aria-label]="i18n.t('screen.fullscreen')"
+      [attr.aria-checked]="fullscreen()"
+      (click)="toggleFullscreen()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path [attr.d]="iconPaths.fullscreen"></path>
+      </svg>
+      <span>{{ i18n.t('screen.fullscreen') }}</span>
+    </button>
+  </div>
+
+  <div
+    #stage
+    class="screen-view__stage drawing-tablet__stage"
+    [class.drawing-tablet__stage--pad]="!showScreen()"
+    [style.--pad-aspect]="monitorAspectValue()"
+    [style.aspect-ratio]="!showScreen() && !fullscreen() ? monitorAspectRatio() : null"
+    [attr.aria-label]="i18n.t('tablet.stageAriaLabel')"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerEnd($event)"
+    (pointercancel)="onPointerEnd($event)"
+    (pointerleave)="onPointerLeave($event)"
+    (contextmenu)="onContextMenu($event)"
+  >
+    @if (showScreen()) {
+      <canvas
+        #canvas
+        class="screen-view__image"
+        [hidden]="!canvasShown()"
+        [attr.aria-label]="i18n.t('screen.alt')"
+      ></canvas>
+      <video
+        #video
+        class="screen-view__image"
+        autoplay
+        playsinline
+        disablepictureinpicture
+        [muted]="true"
+        [hidden]="!videoShown()"
+        [attr.aria-label]="i18n.t('screen.alt')"
+      ></video>
+      @if (frame(); as src) {
+        <img
+          #image
+          class="screen-view__image"
+          [src]="src"
+          [attr.alt]="i18n.t('screen.alt')"
+          draggable="false"
+        />
+      }
+    } @else {
+      <div class="drawing-tablet__pad" [style.aspect-ratio]="monitorAspectRatio()">
+        <span class="drawing-tablet__pad-hint">{{ i18n.t('tablet.padHint') }}</span>
+        @if (penIndicator(); as pen) {
+          <span
+            class="drawing-tablet__cursor"
+            [class.drawing-tablet__cursor--contact]="pen.contact"
+            [class.drawing-tablet__cursor--eraser]="pen.eraser"
+            [style.left.%]="pen.x * 100"
+            [style.top.%]="pen.y * 100"
+            [style.--pen-pressure]="pen.pressure"
+            aria-hidden="true"
+          ></span>
+        }
+      </div>
+    }
+
+    @if (penIndicator(); as pen) {
+      <div class="drawing-tablet__pressure" aria-hidden="true">
+        <span class="drawing-tablet__pressure-bar">
+          <span
+            class="drawing-tablet__pressure-fill"
+            [class.drawing-tablet__pressure-fill--eraser]="pen.eraser"
+            [style.transform]="'scaleX(' + (pen.contact ? pen.pressure : 0) + ')'"
+          ></span>
+        </span>
+        <span>{{ pressurePercent() }} %</span>
+      </div>
+    }
+  </div>
+
+  @if (showScreen()) {
+    @if (blocked()) {
+      <p class="stats-waiting">{{ i18n.t('screen.blocked') }}</p>
+    } @else if (stalled()) {
+      <p class="stats-waiting" role="status">{{ i18n.t('screen.stalled') }}</p>
+    } @else if (frame() === null && !videoShown() && !canvasShown()) {
+      <p class="stats-waiting">{{ i18n.t('screen.waiting') }}</p>
+    }
+  }
+</div>

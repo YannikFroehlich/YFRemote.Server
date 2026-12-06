@@ -87,6 +87,19 @@ export class PairingGateComponent {
       const cleanUrl = `${this.serverLocation.pathname ?? '/'}${this.serverLocation.search ?? ''}`;
       this.history.replaceState(null, '', cleanUrl);
     }
+
+    if (this.pairing.isUsbOrigin) {
+      void this.tryUsbPairing();
+    }
+  }
+
+  private async tryUsbPairing(): Promise<void> {
+    this.submitting.set(true);
+    try {
+      await this.pairing.pairOverUsb(this.initialDeviceName);
+    } finally {
+      this.submitting.set(false);
+    }
   }
 
   protected toggleRemember(): void {

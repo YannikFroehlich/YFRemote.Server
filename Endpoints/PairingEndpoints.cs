@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
@@ -33,6 +34,51 @@ internal static class PairingEndpoints
             var clientIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             await context.Response.WriteAsJsonAsync(
                 pairingService.TryPair(request, clientIp),
+                context.RequestAborted);
+        });
+
+        // PIN-freie Kopplung ueber den automatischen ADB-USB-Tunnel: nur moeglich, wenn gerade ein
+        // autorisiertes USB-Geraet verbunden ist, der Aufruf lokal ankommt und ueber den USB-Port
+        // 15050 (mit passendem Same-Origin-Header) erfolgt.
+        app.MapPost("/pair/usb", async context =>
+        {
+            if (!RequestGuards.IsAllowedOrigin(context.Request))
+            {
+                await RequestGuards.WriteOriginRejectedAsync(context.Response);
+                return;
+            }
+
+            var usbBridge = context.RequestServices.GetService<IUsbBridgeState>();
+            var remoteIp = context.Connection.RemoteIpAddress;
+            if (usbBridge?.HasConnectedUsbDevice != true
+                || remoteIp is null
+                || !IPAddress.IsLoopback(remoteIp)
+                || context.Request.Host.Port != IUsbBridgeState.UsbDevicePort)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(
+                    PairResponse.Fail("USB-Kopplung ist nur über eine aktive Kabelverbindung möglich."),
+                    context.RequestAborted);
+                return;
+            }
+
+            PairRequest? request = null;
+            if (context.Request.ContentLength is null or > 0)
+            {
+                try
+                {
+                    request = await context.Request.ReadFromJsonAsync<PairRequest>(context.RequestAborted);
+                }
+                catch (JsonException)
+                {
+                    await context.Response.WriteAsJsonAsync(PairResponse.Fail("Invalid JSON."), context.RequestAborted);
+                    return;
+                }
+            }
+
+            var pairingService = context.RequestServices.GetRequiredService<PairingService>();
+            await context.Response.WriteAsJsonAsync(
+                pairingService.PairViaUsb(request?.DeviceName, remoteIp.ToString()),
                 context.RequestAborted);
         });
 

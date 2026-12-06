@@ -3,6 +3,10 @@ export interface KeyboardAction {
   readonly keys: readonly string[];
 }
 
+export interface RedoAction {
+  readonly type: 'redo';
+}
+
 export interface MouseMoveAction {
   readonly type: 'mouseMove';
   readonly deltaX: number;
@@ -39,19 +43,24 @@ export interface TouchAction {
   readonly monitor?: string;
 }
 
-/** Der Stift als echter Windows-Stift (Schalter "Touch"); `null` nimmt ihn aus der Reichweite. */
+/** Ein Stifteingabepunkt (0-1 auf dem Monitor, Druck 0-1, Neigung -90 bis 90 Grad). */
+export interface PenPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly pressure: number;
+  readonly tiltX: number;
+  readonly tiltY: number;
+  readonly contact: boolean;
+  readonly barrel: boolean;
+  readonly eraser: boolean;
+}
+
+/** Der Stift als echter Windows-Stift (Schalter "Touch" und Zeichentablett); `pen: null` nimmt ihn
+ *  aus der Reichweite, `penPoints` buendelt mehrere Zwischenpunkte eines schnellen Strichs. */
 export interface PenAction {
   readonly type: 'pen';
-  readonly pen: {
-    readonly x: number;
-    readonly y: number;
-    readonly pressure: number;
-    readonly tiltX: number;
-    readonly tiltY: number;
-    readonly contact: boolean;
-    readonly barrel: boolean;
-    readonly eraser: boolean;
-  } | null;
+  readonly pen?: PenPoint | null;
+  readonly penPoints?: readonly PenPoint[];
   readonly monitor?: string;
 }
 
@@ -531,6 +540,7 @@ export interface PcNotificationMessage {
 
 export type RemoteAction =
   | KeyboardAction
+  | RedoAction
   | MouseMoveAction
   | MouseClickAction
   | ScreenClickAction

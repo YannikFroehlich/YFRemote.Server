@@ -86,18 +86,7 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                 }
 
                 var screen = WindowsMonitors.Find(monitor);
-                var x = screen.Left + Math.Min((int)(state.X * screen.Width), screen.Width - 1);
-                var y = screen.Top + Math.Min((int)(state.Y * screen.Height), screen.Height - 1);
-                var wasInContact = pen?.State.Contact == true;
-                var flags = (state.Contact, wasInContact) switch
-                {
-                    (true, true) => PointerFlagInContact | PointerFlagUpdate,
-                    (true, false) => PointerFlagInContact | PointerFlagDown,
-                    (false, true) => PointerFlagUp,
-                    (false, false) => PointerFlagUpdate,
-                };
-                InjectPen(x, y, state, PointerFlagInRange | flags);
-                pen = (x, y, state);
+                ApplyPenLocked(state, screen);
             }
             finally
             {
@@ -105,6 +94,66 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
             }
         }
     }
+
+    public void ApplyPenBatch(IReadOnlyList<PenState> states, string? monitor)
+    {
+        if (states.Count == 0)
+        {
+            return;
+        }
+
+        lock (gate)
+        {
+            var previousDpiContext = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
+            try
+            {
+                var screen = WindowsMonitors.Find(monitor);
+                foreach (var state in states)
+                {
+                    ApplyPenLocked(state, screen);
+                }
+            }
+            finally
+            {
+                SetThreadDpiAwarenessContext(previousDpiContext);
+            }
+        }
+    }
+
+    private void ApplyPenLocked(PenState state, ScreenMonitor screen)
+    {
+        var (x, y) = ToSyntheticPenPixel(
+            screen,
+            state.X,
+            state.Y,
+            GetSystemMetrics(SmXVirtualScreen),
+            GetSystemMetrics(SmYVirtualScreen));
+        var wasInContact = pen?.State.Contact == true;
+        var flags = (state.Contact, wasInContact) switch
+        {
+            (true, true) => PointerFlagInContact | PointerFlagUpdate,
+            (true, false) => PointerFlagInContact | PointerFlagDown,
+            (false, true) => PointerFlagUp,
+            (false, false) => PointerFlagUpdate,
+        };
+        InjectPen(x, y, state, PointerFlagInRange | flags);
+        pen = (x, y, state);
+    }
+
+    // InjectSyntheticPointerInput erwartet ptPixelLocation relativ zur linken oberen Ecke des
+    // virtuellen Desktops (SM_XVIRTUALSCREEN / SM_YVIRTUALSCREEN), nicht relativ zum Hauptmonitor.
+    // Steht ein Monitor links vom Hauptmonitor (z. B. Left = -1920), landen Koordinaten ohne diesen
+    // Versatz einen Bildschirm zu weit links.
+    internal static (int X, int Y) ToSyntheticPenPixel(
+        ScreenMonitor screen,
+        double normalizedX,
+        double normalizedY,
+        int virtualLeft,
+        int virtualTop) =>
+        (
+            screen.Left + Math.Min((int)(normalizedX * screen.Width), screen.Width - 1) - virtualLeft,
+            screen.Top + Math.Min((int)(normalizedY * screen.Height), screen.Height - 1) - virtualTop
+        );
 
     public void Dispose()
     {
@@ -165,14 +214,22 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                     return;
                 }
 
-                if (contacts.Count > 0)
+                var previousDpiContext = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
+                try
                 {
-                    Inject([.. contacts.Select(contact => Contact(contact.Key, contact.Value, HeldFlags | PointerFlagUpdate))]);
-                }
+                    if (contacts.Count > 0)
+                    {
+                        Inject([.. contacts.Select(contact => Contact(contact.Key, contact.Value, HeldFlags | PointerFlagUpdate))]);
+                    }
 
-                if (pen is { State.Contact: true } held)
+                    if (pen is { State.Contact: true } held)
+                    {
+                        InjectPen(held.X, held.Y, held.State, HeldFlags | PointerFlagUpdate);
+                    }
+                }
+                finally
                 {
-                    InjectPen(held.X, held.Y, held.State, HeldFlags | PointerFlagUpdate);
+                    SetThreadDpiAwarenessContext(previousDpiContext);
                 }
             }
         }
@@ -240,6 +297,11 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
         var penFlags = (state.Barrel ? PenFlagBarrel : 0)
             | (state.Eraser ? PenFlagInverted : 0)
             | (state.Eraser && state.Contact ? PenFlagEraser : 0);
+        var buttonChangeType = (flags & PointerFlagDown) != 0
+            ? PointerChangeFirstButtonDown
+            : (flags & PointerFlagUp) != 0
+                ? PointerChangeFirstButtonUp
+                : PointerChangeNone;
         var info = new PointerTypeInfo
         {
             Type = PointerTypePen,
@@ -252,10 +314,13 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                         PointerType = PointerTypePen,
                         PointerFlags = flags,
                         PixelLocation = new Point(x, y),
+                        ButtonChangeType = buttonChangeType,
                     },
                     PenFlags = penFlags,
                     PenMask = PenMaskPressure | PenMaskTiltX | PenMaskTiltY,
-                    Pressure = (uint)Math.Round(state.Pressure * 1024),
+                    // Bei aktivem Kontakt mindestens Druck 1 senden, damit strikte Windows-Ink-Apps
+                    // (z. B. Krita) zarte Striche nicht als drucklos verwerfen.
+                    Pressure = state.Contact ? (uint)Math.Clamp((int)Math.Round(state.Pressure * 1024), 1, 1024) : 0u,
                     TiltX = (int)Math.Round(state.TiltX),
                     TiltY = (int)Math.Round(state.TiltY),
                 },
@@ -305,11 +370,16 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
     private const uint PointerFlagDown = 0x10000;
     private const uint PointerFlagUpdate = 0x20000;
     private const uint PointerFlagUp = 0x40000;
+    private const int PointerChangeNone = 0;
+    private const int PointerChangeFirstButtonDown = 1;
+    private const int PointerChangeFirstButtonUp = 2;
     private const uint HeldFlags = PointerFlagInRange | PointerFlagInContact;
     private const uint TouchMaskContactArea = 0x1;
     private const uint TouchMaskOrientation = 0x2;
     private const uint TouchMaskPressure = 0x4;
     private const uint TouchFeedbackDefault = 0x1;
+    private const int SmXVirtualScreen = 76;
+    private const int SmYVirtualScreen = 77;
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Point(int X, int Y);
@@ -397,4 +467,7 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 }

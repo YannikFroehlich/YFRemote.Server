@@ -63,6 +63,9 @@ public sealed record RemoteActionRequest
     // pen: der Stift ueber oder auf dem Bild; null nimmt ihn aus der Reichweite.
     public PenState? Pen { get; init; }
 
+    // pen (gebuendelt): Zwischenpunkte eines schnellen Strichs (getCoalescedEvents) in einer Nachricht.
+    public IReadOnlyList<PenState>? PenPoints { get; init; }
+
     // shutdownTimer: was bei Ablauf passiert ("shutdown", "sleep", "displayOff"), ohne Angabe "shutdown".
     public string? Power { get; init; }
 

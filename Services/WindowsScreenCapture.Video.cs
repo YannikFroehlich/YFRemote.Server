@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -18,17 +19,18 @@ namespace YFRemote.Server.Services;
 // weil es nur die Aenderungen zum vorigen Bild schickt.
 public sealed partial class WindowsScreenCapture
 {
-    // Feste Zeitachse von 60 Bildern/s, siehe Fmp4Writer.
-    private const int VideoTimescale = 60000;
+    private const int MinFps = 30;
+    private const int MaxFps = 120;
     private const int VideoFrameDuration = 1000;
-    private const long FrameTicks = TimeSpan.TicksPerSecond / 60;
-    // Ein Schluesselbild alle 2 s Videozeit: der Browser kann alten Puffer nur bis zu einem
-    // Schluesselbild verwerfen.
-    private const uint GopFrames = 120;
     private const uint UnconstrainedVbr = 2;
-    // Auch ohne Aenderung ein Bild pro Sekunde, damit der Browser die Verbindung nicht fuer tot haelt.
+    // scrcpy-kompatible Paket-Flags im 8-Byte-PTS-Header (Bit 62 = Config SPS/PPS, Bit 61 = Keyframe).
+    internal const ulong RawPacketFlagConfig = 1UL << 62;
+    internal const ulong RawPacketFlagKeyframe = 1UL << 61;
+    private const ulong RawPacketPtsMask = RawPacketFlagKeyframe - 1;
+    // Auch ohne Aenderung ein Bild pro Sekunde, damit der Client die Verbindung nicht fuer tot haelt.
     private static readonly TimeSpan KeepAlive = TimeSpan.FromSeconds(1);
     private static readonly Guid LowLatencyMode = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
+    private static readonly Guid DefaultBPictureCount = new("8d390aac-dc5c-4200-b57f-814d04babab2");
     private static readonly Guid GopSize = new("95f31b26-95a4-41aa-9303-246a7fc6eef1");
     private static readonly Guid MeanBitRate = new("f7222374-2144-4815-b550-a37f8e12ee52");
     private static readonly Guid RateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
@@ -41,17 +43,28 @@ public sealed partial class WindowsScreenCapture
         return true;
     });
 
+    public Task StreamVideoAsync(
+        int maxWidth,
+        int bitrateKbps,
+        string? monitor,
+        Action<string> onStart,
+        Func<byte[], Task> onFragment,
+        CancellationToken cancellationToken) =>
+        StreamVideoAsync(maxWidth, bitrateKbps, monitor, onStart, onFragment, cancellationToken, 60);
+
     public async Task StreamVideoAsync(
         int maxWidth,
         int bitrateKbps,
         string? monitor,
         Action<string> onStart,
         Func<byte[], Task> onFragment,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int fps)
     {
-        // Rueckstau: kommt das WLAN nicht nach, wartet die Aufnahme - die Bildrate sinkt, statt
-        // dass sich Bilder stauen. Das Warten beim Senden senkt zugleich die Bitrate.
-        var fragments = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(3) { SingleReader = true, SingleWriter = true });
+        var targetFps = Math.Clamp(fps, MinFps, MaxFps);
+        // Rueckstau: kommt die Verbindung nicht nach, wartet die Aufnahme - hoechstens 1 Bild im
+        // Puffer, damit beim Zeichnen keine zusaetzliche Verzoegerung entsteht.
+        var fragments = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1) { SingleReader = true, SingleWriter = true });
         var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var bitrate = new VideoBitrateControl(bitrateKbps);
@@ -60,7 +73,7 @@ public sealed partial class WindowsScreenCapture
             {
                 try
                 {
-                    ProduceVideo(maxWidth, bitrate, monitor, started, fragments.Writer, stop.Token);
+                    ProduceVideo(maxWidth, targetFps, bitrate, monitor, started, fragments.Writer, stop.Token);
                     fragments.Writer.TryComplete();
                 }
                 catch (Exception exception)
@@ -91,29 +104,233 @@ public sealed partial class WindowsScreenCapture
         }
     }
 
+    public async Task StreamRawVideoAsync(
+        int maxWidth,
+        int bitrateKbps,
+        string? monitor,
+        Action<int, int, int> onStart,
+        Func<byte[], Task> onPacket,
+        CancellationToken cancellationToken,
+        int fps = 60)
+    {
+        var targetFps = Math.Clamp(fps, MinFps, MaxFps);
+        var packets = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1) { SingleReader = true, SingleWriter = true });
+        var started = new TaskCompletionSource<(int Width, int Height, int Fps)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var bitrate = new VideoBitrateControl(bitrateKbps);
+        var producer = Task.Factory.StartNew(
+            () =>
+            {
+                try
+                {
+                    ProduceRawVideo(maxWidth, targetFps, bitrate, monitor, started, packets.Writer, stop.Token);
+                    packets.Writer.TryComplete();
+                }
+                catch (Exception exception)
+                {
+                    started.TrySetException(exception);
+                    packets.Writer.TryComplete(exception);
+                }
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        try
+        {
+            var info = await started.Task.WaitAsync(cancellationToken);
+            onStart(info.Width, info.Height, info.Fps);
+            var clock = Stopwatch.StartNew();
+            await foreach (var packet in packets.Reader.ReadAllAsync(cancellationToken))
+            {
+                var before = clock.Elapsed;
+                await onPacket(packet);
+                bitrate.Report(packet.Length, clock.Elapsed - before, clock.Elapsed);
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+            await producer;
+        }
+    }
+
+    internal static byte[] BuildRawPacket(ulong ptsUs, bool isConfig, bool isKeyframe, ReadOnlySpan<byte> payload)
+    {
+        var packet = new byte[12 + payload.Length];
+        var header = (ptsUs & RawPacketPtsMask)
+            | (isConfig ? RawPacketFlagConfig : 0UL)
+            | (isKeyframe ? RawPacketFlagKeyframe : 0UL);
+        BinaryPrimitives.WriteUInt64BigEndian(packet.AsSpan(0, 8), header);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8, 4), (uint)payload.Length);
+        payload.CopyTo(packet.AsSpan(12));
+        return packet;
+    }
+
+    internal static (byte[]? Config, byte[] Frame, bool IsKeyframe) SplitRawAnnexB(ReadOnlySpan<byte> annexB)
+    {
+        ReadOnlySpan<byte> startCode = [0, 0, 0, 1];
+        byte[]? sps = null;
+        byte[]? pps = null;
+        var frame = new MemoryStream(annexB.Length);
+        var keyframe = false;
+
+        foreach (var (start, length) in Fmp4Writer.SplitNalUnits(annexB))
+        {
+            var nal = annexB.Slice(start, length);
+            switch (nal[0] & 0x1F)
+            {
+                case 7:
+                    sps = nal.ToArray();
+                    continue;
+                case 8:
+                    pps = nal.ToArray();
+                    continue;
+                case 9:
+                    continue;
+                case 5:
+                    keyframe = true;
+                    break;
+            }
+
+            frame.Write(startCode);
+            frame.Write(nal);
+        }
+
+        byte[]? config = null;
+        if (sps is not null && pps is not null)
+        {
+            var configStream = new MemoryStream(8 + sps.Length + pps.Length);
+            configStream.Write(startCode);
+            configStream.Write(sps);
+            configStream.Write(startCode);
+            configStream.Write(pps);
+            config = configStream.ToArray();
+        }
+
+        return (config, frame.ToArray(), keyframe);
+    }
+
     private void ProduceVideo(
         int maxWidth,
+        int fps,
         VideoBitrateControl bitrate,
         string? monitor,
         TaskCompletionSource<string> started,
         ChannelWriter<byte[]> fragments,
         CancellationToken cancellationToken)
     {
+        Fmp4Writer? writer = null;
+        RunEncoderLoop(
+            maxWidth,
+            fps,
+            bitrate,
+            monitor,
+            () => started.Task.IsCompleted,
+            (width, height) => writer = new Fmp4Writer(width, height, fps * 1000, VideoFrameDuration),
+            (annexB, _) =>
+            {
+                if (writer!.WriteFrame(annexB) is { } fragment)
+                {
+                    started.TrySetResult(writer.Codec!);
+                    fragments.WriteAsync(fragment, cancellationToken).AsTask().GetAwaiter().GetResult();
+                }
+            },
+            cancellationToken);
+    }
+
+    private void ProduceRawVideo(
+        int maxWidth,
+        int fps,
+        VideoBitrateControl bitrate,
+        string? monitor,
+        TaskCompletionSource<(int Width, int Height, int Fps)> started,
+        ChannelWriter<byte[]> packets,
+        CancellationToken cancellationToken)
+    {
+        var width = 0;
+        var height = 0;
+        byte[]? lastConfig = null;
+        var sentFirstFrame = false;
+
+        RunEncoderLoop(
+            maxWidth,
+            fps,
+            bitrate,
+            monitor,
+            () => started.Task.IsCompleted,
+            (w, h) =>
+            {
+                width = w;
+                height = h;
+            },
+            (annexB, ptsUs) =>
+            {
+                var (config, frame, isKeyframe) = SplitRawAnnexB(annexB);
+                if (config is not null)
+                {
+                    lastConfig = config;
+                }
+
+                if (!sentFirstFrame)
+                {
+                    if (!isKeyframe || lastConfig is null || frame.Length == 0)
+                    {
+                        return;
+                    }
+
+                    started.TrySetResult((width, height, fps));
+                    packets.WriteAsync(BuildRawPacket(0, isConfig: true, isKeyframe: false, lastConfig), cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
+                    sentFirstFrame = true;
+                }
+                else if (config is not null)
+                {
+                    packets.WriteAsync(BuildRawPacket(0, isConfig: true, isKeyframe: false, config), cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
+                }
+
+                if (frame.Length > 0)
+                {
+                    packets.WriteAsync(BuildRawPacket(ptsUs, isConfig: false, isKeyframe, frame), cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
+                }
+            },
+            cancellationToken);
+    }
+
+    private void RunEncoderLoop(
+        int maxWidth,
+        int fps,
+        VideoBitrateControl bitrate,
+        string? monitor,
+        Func<bool> hasStarted,
+        Action<int, int> onPipelineReady,
+        Action<byte[], ulong> onEncodedFrame,
+        CancellationToken cancellationToken)
+    {
         _ = MediaFoundationStarted.Value;
         var screen = WindowsMonitors.Find(monitor);
         var capture = CaptureFor(screen);
         var previousDpiContext = SetThreadDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
+        var frameTicks = TimeSpan.TicksPerSecond / fps;
         // Thread.Sleep rundet auf 15,6 ms; danach wartet die Aufnahme noch auf das naechste Bild des
-        // Monitors, und aus 60 Bildern/s werden gut 30. timeBeginPeriod hilft nicht: Windows 11
-        // ignoriert es fuer Prozesse ohne sichtbares Fenster, und der Tray hat keins.
+        // Monitors, und aus 60/120 Bildern/s werden halb so viele. timeBeginPeriod hilft nicht:
+        // Windows 11 ignoriert es fuer Prozesse ohne sichtbares Fenster, und der Tray hat keins.
         using var timer = new HighResolutionTimer();
         try
         {
             var encoderKbps = bitrate.Kbps;
-            var start = StartPipeline(screen, capture, maxWidth, encoderKbps);
+            var start = StartPipeline(screen, capture, maxWidth, encoderKbps, fps);
             var source = start.Source;
             using var pipeline = start.Pipeline;
-            var writer = new Fmp4Writer(start.Width, start.Height, VideoTimescale, VideoFrameDuration);
+            onPipelineReady(start.Width, start.Height);
             var clock = Stopwatch.StartNew();
             var lastFrame = -1L;
             var lastCursor = (X: int.MinValue, Y: int.MinValue, Handle: IntPtr.Zero);
@@ -126,9 +343,8 @@ public sealed partial class WindowsScreenCapture
                 switch ((MediaEventTypes)mediaEvent.EventType)
                 {
                     case MediaEventTypes.TransformNeedInput:
-                        // Hoechstens 60 Bilder/s, auch an einem 144-Hz-Monitor. Fester Takt statt
-                        // "16,7 ms nach dem letzten Bild": sonst addiert sich jede Verspaetung, bis
-                        // an einem 60-Hz-Monitor regelmaessig ein Bild ausfaellt.
+                        // Fester Takt (60 oder 120 Bilder/s) statt "X ms nach dem letzten Bild":
+                        // sonst addiert sich jede Verspaetung, bis regelmaessig ein Bild ausfaellt.
                         var wait = nextDue - clock.Elapsed;
                         if (wait > TimeSpan.Zero)
                         {
@@ -155,7 +371,7 @@ public sealed partial class WindowsScreenCapture
                                 lastFrame = source.Frame;
                                 lastCursor = cursor;
                                 lastInput = clock.Elapsed;
-                                nextDue += TimeSpan.FromTicks(FrameTicks);
+                                nextDue += TimeSpan.FromTicks(frameTicks);
                                 if (nextDue < lastInput)
                                 {
                                     nextDue = lastInput;
@@ -167,17 +383,16 @@ public sealed partial class WindowsScreenCapture
                                     pipeline.SetBitrate(encoderKbps * 1000);
                                 }
 
-                                pipeline.Encode(source, screen, clock.Elapsed.Ticks);
+                                pipeline.Encode(source, screen, clock.Elapsed.Ticks, frameTicks);
                                 break;
                             }
                         }
 
                         break;
                     case MediaEventTypes.TransformHaveOutput:
-                        if (pipeline.ReadOutput() is { } annexB && writer.WriteFrame(annexB) is { } fragment)
+                        if (pipeline.ReadOutput() is { } annexB)
                         {
-                            started.TrySetResult(writer.Codec!);
-                            fragments.WriteAsync(fragment, cancellationToken).AsTask().GetAwaiter().GetResult();
+                            onEncodedFrame(annexB, (ulong)(clock.Elapsed.Ticks / 10));
                         }
 
                         break;
@@ -192,7 +407,7 @@ public sealed partial class WindowsScreenCapture
             // Wie beim JPEG: Zugriff verloren (sicherer Desktop, Aufloesung) - neu aufsetzen,
             // sobald wieder jemand zusieht.
             capture.Reset();
-            if (started.Task.IsCompleted || exception.HResult == AccessDenied)
+            if (hasStarted() || exception.HResult == AccessDenied)
             {
                 throw new Win32Exception(exception.HResult, "Bildschirmaufnahme unterbrochen.");
             }
@@ -207,7 +422,7 @@ public sealed partial class WindowsScreenCapture
         }
     }
 
-    private static (Duplication Source, VideoPipeline Pipeline, int Width, int Height) StartPipeline(ScreenMonitor screen, MonitorCapture capture, int maxWidth, int bitrateKbps)
+    private static (Duplication Source, VideoPipeline Pipeline, int Width, int Height) StartPipeline(ScreenMonitor screen, MonitorCapture capture, int maxWidth, int bitrateKbps, int fps)
     {
         Duplication source;
         lock (capture.Gate)
@@ -222,7 +437,7 @@ public sealed partial class WindowsScreenCapture
         // Verzerrung sieht niemand.
         var width = Math.Max(16, Math.Min(maxWidth, source.Width) & ~15);
         var height = Math.Max(4, (int)((long)source.Height * width / source.Width) & ~3);
-        var pipeline = VideoPipeline.Create(source, width, height, bitrateKbps * 1000)
+        var pipeline = VideoPipeline.Create(source, width, height, bitrateKbps * 1000, fps)
             ?? throw new NotSupportedException("Kein Hardware-Encoder fuer H.264.");
         return (source, pipeline, width, height);
     }
@@ -247,7 +462,7 @@ public sealed partial class WindowsScreenCapture
         private readonly Xform? toPanel;
         private int next;
 
-        private VideoPipeline(Duplication source, int width, int height, IMFDXGIDeviceManager deviceManager, IMFTransform encoder)
+        private VideoPipeline(Duplication source, int width, int height, int fps, IMFDXGIDeviceManager deviceManager, IMFTransform encoder)
         {
             this.deviceManager = deviceManager;
             this.encoder = encoder;
@@ -281,8 +496,8 @@ public sealed partial class WindowsScreenCapture
                 InputHeight = (uint)source.TextureHeight,
                 OutputWidth = (uint)width,
                 OutputHeight = (uint)height,
-                InputFrameRate = new Rational(60, 1),
-                OutputFrameRate = new Rational(60, 1),
+                InputFrameRate = new Rational((uint)fps, 1),
+                OutputFrameRate = new Rational((uint)fps, 1),
                 Usage = VideoUsage.PlaybackNormal
             };
             videoDevice.CreateVideoProcessorEnumerator(ref content, out processorEnumerator).CheckError();
@@ -336,7 +551,7 @@ public sealed partial class WindowsScreenCapture
 
         public IMFMediaEventGenerator Events { get; }
 
-        public static VideoPipeline? Create(Duplication source, int width, int height, int bitrate)
+        public static VideoPipeline? Create(Duplication source, int width, int height, int bitrate, int fps)
         {
             var encoder = ActivateEncoder(source.AdapterLuid);
             if (encoder is null)
@@ -353,14 +568,16 @@ public sealed partial class WindowsScreenCapture
                 attributes.Set(LowLatencyMode, 1u);
                 encoder.ProcessMessage(TMessageType.MessageSetD3DManager, (UIntPtr)(ulong)deviceManager.NativePointer);
                 SetCodecValue(encoder, LowLatencyMode, 1u);
-                SetCodecValue(encoder, GopSize, GopFrames);
+                // Keine B-Bilder zulassen: verhindert Pufferverzoegerungen bei Hardware-Encodern.
+                SetCodecValue(encoder, DefaultBPictureCount, 0u);
+                SetCodecValue(encoder, GopSize, (uint)(fps * 2));
                 // Nur im VBR-Modus nimmt der Intel-Encoder eine neue Bitrate waehrend des Stroms an;
                 // im Standardmodus und bei CBR meldet IsModifiable S_FALSE und nichts aendert sich.
                 SetCodecValue(encoder, RateControlMode, UnconstrainedVbr);
 
                 using (var output = MediaFactory.MFCreateMediaType())
                 {
-                    SetVideoType(output, H264, width, height);
+                    SetVideoType(output, H264, width, height, fps);
                     output.Set(MediaTypeAttributeKeys.AvgBitrate, (uint)bitrate);
                     // Main-Profil ohne B-Bilder: das kann jeder Browser, und nichts wartet auf spaetere Bilder.
                     output.Set(MediaTypeAttributeKeys.Mpeg2Profile, 77u);
@@ -369,11 +586,11 @@ public sealed partial class WindowsScreenCapture
 
                 using (var input = MediaFactory.MFCreateMediaType())
                 {
-                    SetVideoType(input, Nv12, width, height);
+                    SetVideoType(input, Nv12, width, height, fps);
                     encoder.SetInputType(0, input, 0);
                 }
 
-                var pipeline = new VideoPipeline(source, width, height, deviceManager, encoder);
+                var pipeline = new VideoPipeline(source, width, height, fps, deviceManager, encoder);
                 encoder.ProcessMessage(TMessageType.MessageNotifyBeginStreaming, UIntPtr.Zero);
                 encoder.ProcessMessage(TMessageType.MessageNotifyStartOfStream, UIntPtr.Zero);
                 return pipeline;
@@ -398,7 +615,7 @@ public sealed partial class WindowsScreenCapture
             _ => null,
         };
 
-        public void Encode(Duplication source, ScreenMonitor screen, long timestamp)
+        public void Encode(Duplication source, ScreenMonitor screen, long timestamp, long frameDurationTicks)
         {
             source.Context.CopyResource(composed, source.Latest);
             var hdc = composedSurface.GetDC(false);
@@ -433,7 +650,7 @@ public sealed partial class WindowsScreenCapture
             using var sample = MediaFactory.MFCreateSample();
             sample.AddBuffer(buffer);
             sample.SampleTime = timestamp;
-            sample.SampleDuration = FrameTicks;
+            sample.SampleDuration = frameDurationTicks;
             encoder.ProcessInput(0, sample, 0);
         }
 
@@ -514,12 +731,12 @@ public sealed partial class WindowsScreenCapture
             composed.Dispose();
         }
 
-        private static void SetVideoType(IMFMediaType type, Guid subtype, int width, int height)
+        private static void SetVideoType(IMFMediaType type, Guid subtype, int width, int height, int fps)
         {
             type.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video);
             type.Set(MediaTypeAttributeKeys.Subtype, subtype);
             type.Set(MediaTypeAttributeKeys.FrameSize, ((ulong)width << 32) | (uint)height);
-            type.Set(MediaTypeAttributeKeys.FrameRate, (60UL << 32) | 1);
+            type.Set(MediaTypeAttributeKeys.FrameRate, ((ulong)fps << 32) | 1);
             type.Set(MediaTypeAttributeKeys.PixelAspectRatio, (1UL << 32) | 1);
             type.Set(MediaTypeAttributeKeys.InterlaceMode, 2u);
         }

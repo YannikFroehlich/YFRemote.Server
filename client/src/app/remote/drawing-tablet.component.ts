@@ -59,6 +59,19 @@ const STALL_RECONNECT_MS = 10000;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+interface NativeTabletBridge {
+  isAvailable?(): boolean;
+  open?(
+    token: string,
+    monitor: string | null,
+    pressureCurve: string,
+    barrelEraser: boolean,
+    quality: string,
+  ): boolean;
+}
+
+const TABLET_VIDEO_FPS = 120;
+
 interface PenIndicator {
   readonly x: number;
   readonly y: number;
@@ -149,6 +162,7 @@ export class DrawingTabletComponent implements OnDestroy {
   private readonly fullscreenSupported =
     typeof this.document.documentElement.requestFullscreen === 'function' &&
     this.document.fullscreenEnabled !== false;
+  protected readonly nativeTabletAvailable = Boolean(this.nativeBridge()?.isAvailable?.());
 
   private handleOrigin: { pointerId: number; x: number; y: number } | null = null;
   private handleMoved = false;
@@ -420,7 +434,33 @@ export class DrawingTabletComponent implements OnDestroy {
     event.preventDefault();
   }
 
+  protected openNativeTablet(): boolean {
+    const bridge = this.nativeBridge();
+    const token = this.remote.pairingToken?.() ?? null;
+    if (!bridge?.open || !token) {
+      return false;
+    }
+
+    this.liftPenAndTouches();
+    this.menuOpen.set(false);
+    return bridge.open(
+      token,
+      this.remote.screenMonitor(),
+      this.pressureCurve(),
+      this.barrelEraser(),
+      this.quality(),
+    );
+  }
+
+  private nativeBridge(): NativeTabletBridge | undefined {
+    return (globalThis as { YFRemoteTablet?: NativeTabletBridge }).YFRemoteTablet;
+  }
+
   protected async toggleFullscreen(): Promise<void> {
+    if (!this.fullscreen() && this.showScreen() && this.openNativeTablet()) {
+      return;
+    }
+
     if (!this.fullscreenSupported) {
       this.fullscreen.update((on) => !on);
       this.menuOpen.set(false);
@@ -934,6 +974,7 @@ export class DrawingTabletComponent implements OnDestroy {
         kbps,
         abort.signal,
         this.remote.screenMonitor(),
+        TABLET_VIDEO_FPS,
       );
       if (!this.isStreamActive(generation)) {
         return true;

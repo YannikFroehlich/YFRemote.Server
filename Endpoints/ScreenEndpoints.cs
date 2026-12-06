@@ -18,6 +18,9 @@ internal static class ScreenEndpoints
     // eines 4K-Monitors am Desktop blockig. Reicht das WLAN nicht, senkt VideoBitrateControl ab.
     private const int MaxBitrateKbps = 64000;
     private const int DefaultBitrateKbps = 8000;
+    private const int MinFps = 30;
+    private const int MaxFps = 120;
+    private const int DefaultFps = 60;
 
     internal static void MapScreenEndpoints(this WebApplication app)
     {
@@ -84,7 +87,7 @@ internal static class ScreenEndpoints
         // Derselbe Bildschirm als H.264-Video in fragmentiertem MP4, eine lange Antwort bis zum
         // Abbruch; der Client spielt sie per MediaSource ab. 501 ohne Hardware-Encoder - dann holt
         // der Client wieder JPEGs. Gleiche Pruefung wie GET /screen.
-        app.MapGet("/screen/video", async (HttpContext context, int? width, int? bitrate, string? monitor) =>
+        app.MapGet("/screen/video", async (HttpContext context, int? width, int? bitrate, string? monitor, int? fps) =>
         {
             if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
             {
@@ -120,7 +123,8 @@ internal static class ScreenEndpoints
                         await context.Response.Body.WriteAsync(fragment, aborted);
                         await context.Response.Body.FlushAsync(aborted);
                     },
-                    aborted);
+                    aborted,
+                    Math.Clamp(fps ?? DefaultFps, MinFps, MaxFps));
             }
             catch (OperationCanceledException) when (aborted.IsCancellationRequested)
             {
@@ -139,6 +143,67 @@ internal static class ScreenEndpoints
                 // Mitten im Stream (sicherer Desktop, Aufloesung geaendert): Antwort endet, der
                 // Client verbindet sich neu.
                 app.Logger.LogInformation(exception, "Bildschirm-Video abgebrochen.");
+            }
+        });
+
+        // Roh-H.264 im 12-Byte-Paketformat (wie scrcpy) fuer den nativen 120-Hz-Zeichentablett-Modus
+        // der Android-App (MediaCodec -> SurfaceView ohne Browser-/fMP4-Puffer).
+        app.MapGet("/screen/video/raw", async (HttpContext context, int? width, int? bitrate, string? monitor, int? fps) =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IScreenCapture>() is not { } capture)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            var pairing = context.RequestServices.GetRequiredService<PairingService>();
+            var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
+            var aborted = context.RequestAborted;
+            try
+            {
+                await capture.StreamRawVideoAsync(
+                    Math.Clamp(width ?? DefaultWidth, MinWidth, MaxWidth),
+                    Math.Clamp(bitrate ?? DefaultBitrateKbps, MinBitrateKbps, MaxBitrateKbps),
+                    monitor,
+                    (streamWidth, streamHeight, streamFps) =>
+                    {
+                        context.Response.ContentType = "application/octet-stream";
+                        context.Response.Headers["X-Width"] = streamWidth.ToString(CultureInfo.InvariantCulture);
+                        context.Response.Headers["X-Height"] = streamHeight.ToString(CultureInfo.InvariantCulture);
+                        context.Response.Headers["X-Fps"] = streamFps.ToString(CultureInfo.InvariantCulture);
+                    },
+                    async packet =>
+                    {
+                        notifier.NotifyFrame(
+                            deviceId,
+                            () => pairing.GetDeviceName(deviceId));
+                        await context.Response.Body.WriteAsync(packet, aborted);
+                        await context.Response.Body.FlushAsync(aborted);
+                    },
+                    aborted,
+                    Math.Clamp(fps ?? DefaultFps, MinFps, MaxFps));
+            }
+            catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+            {
+            }
+            catch (NotSupportedException exception) when (!context.Response.HasStarted)
+            {
+                app.Logger.LogInformation(exception, "Roh-H.264-Video nicht verfuegbar.");
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+            }
+            catch (Win32Exception) when (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            }
+            catch (Exception exception) when (context.Response.HasStarted)
+            {
+                app.Logger.LogInformation(exception, "Roh-H.264-Video abgebrochen.");
             }
         });
 

@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.78.0] - 2026-12-07
+
 ### Added
 
 - Android server screen mirroring ("Bildschirm" tab when controlling an Android device): opt-in

@@ -483,23 +483,25 @@ public sealed class YFRemoteWebSocketHandlerTests
     }
 
     [TestMethod]
-    public async Task HandleAsync_PenMessagesUseDedicatedHigherRateLimit()
+    [DataRow("""{"type":"mouseUp","button":"left"}""")]
+    [DataRow("""{"type":"touch","points":[]}""")]
+    [DataRow("""{"type":"pen","pen":null}""")]
+    public async Task HandleAsync_ExceedsRateLimit_StillHandlesReleases(string release)
     {
         await using var pair = await WebSocketPair.CreateAsync();
         var timeProvider = new ManualTimeProvider(DateTimeOffset.UtcNow);
         var handleTask = CreateHandler(timeProvider: timeProvider).HandleAsync(pair.Server, "test-client", CancellationToken.None);
 
-        for (var i = 0; i < YFRemoteWebSocketHandler.MaxMessagesPerRateLimitWindow + 20; i++)
+        for (var i = 0; i < YFRemoteWebSocketHandler.MaxMessagesPerRateLimitWindow; i++)
         {
-            await SendTextAsync(pair.Client, """{"type":"pen","pen":null}""");
-            var penResponse = await ReceiveResponseAsync(pair.Client);
-            Assert.AreNotEqual("Rate limit exceeded.", penResponse.Error);
+            await SendTextAsync(pair.Client, """{"type":"key","keys":["ENTER"]}""");
+            await ReceiveResponseAsync(pair.Client);
         }
 
-        // Normale Nachrichten haben weiterhin ihr eigenes Kontingent.
-        await SendTextAsync(pair.Client, """{"type":"key","keys":["ENTER"]}""");
-        var keyResponse = await ReceiveResponseAsync(pair.Client);
-        Assert.IsTrue(keyResponse.Success, keyResponse.Error);
+        await SendTextAsync(pair.Client, release);
+        var response = await ReceiveResponseAsync(pair.Client);
+
+        Assert.AreNotEqual("Rate limit exceeded.", response.Error);
 
         await CloseClientAsync(pair.Client);
         await AwaitHandlerAsync(handleTask);

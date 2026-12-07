@@ -60,12 +60,18 @@ class AndroidScreenCapture(
 
     private var projectionCallback: MediaProjection.Callback? = null
 
+    // Android 14 erlaubt pro Freigabe nur ein createVirtualDisplay() und beendet sie beim zweiten.
+    // Video und JPEG teilen sich deshalb dieses eine und haengen nur ihre Surface um.
+    private val displayLock = Any()
+    private var display: VirtualDisplay? = null
+    private var displaySurface: Surface? = null
+    private var videoDeviceId: String? = null
+
     // Wiederverwendeter ImageReader fuer JPEG-Abrufe; wird nach 5s Inaktivitaet automatisch freigegeben.
     private val jpegLock = Any()
     private var jpegThread: HandlerThread? = null
     private var jpegHandler: Handler? = null
     private var jpegReader: ImageReader? = null
-    private var jpegDisplay: VirtualDisplay? = null
     private var jpegWidth = 0
     private var jpegHeight = 0
     private var lastJpeg: ByteArray? = null
@@ -134,6 +140,12 @@ class AndroidScreenCapture(
             projection = null
             projectionCallback = null
         }
+        synchronized(displayLock) {
+            runCatching { display?.release() }
+            display = null
+            displaySurface = null
+            videoDeviceId = null
+        }
         synchronized(jpegLock) {
             releaseJpegLocked()
         }
@@ -148,8 +160,54 @@ class AndroidScreenCapture(
         }
     }
 
-    // Ein Standbild als JPEG; null, wenn die Bildschirmfreigabe nicht aktiv ist (-> 503).
-    fun captureJpeg(maxWidth: Int, quality: Int): ByteArray? {
+    // Die neueste Surface bekommt das Bild; wer sie verliert, merkt es an isAttached. Nur das Video
+    // eines anderen Geraets hat Vorrang, sonst naehmen sich zwei Zuschauer das Bild im Wechsel weg.
+    private fun attach(
+        activeProjection: MediaProjection,
+        surface: Surface,
+        dimensions: Pair<Int, Int>,
+        densityDpi: Int,
+        deviceId: String,
+        video: Boolean,
+    ) = synchronized(displayLock) {
+        if (projection !== activeProjection) throw ScreenCaptureInactiveException()
+        if (videoDeviceId != null && videoDeviceId != deviceId) throw ScreenCaptureInactiveException()
+
+        val (width, height) = dimensions
+        val existing = display
+        if (existing == null) {
+            display = activeProjection.createVirtualDisplay(
+                "YFRemote",
+                width,
+                height,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                surface,
+                null,
+                mainHandler,
+            )
+        } else {
+            existing.surface = null
+            existing.resize(width, height, densityDpi)
+            existing.surface = surface
+        }
+        displaySurface = surface
+        videoDeviceId = if (video) deviceId else null
+    }
+
+    private fun isAttached(surface: Surface?): Boolean =
+        synchronized(displayLock) { surface != null && displaySurface === surface }
+
+    private fun detach(surface: Surface?) = synchronized(displayLock) {
+        if (surface == null || displaySurface !== surface) return@synchronized
+        runCatching { display?.surface = null }
+        displaySurface = null
+        videoDeviceId = null
+    }
+
+    // Ein Standbild als JPEG; null, wenn die Bildschirmfreigabe nicht aktiv ist oder ein anderes
+    // Geraet gerade Video sieht (-> 503).
+    fun captureJpeg(maxWidth: Int, quality: Int, deviceId: String): ByteArray? {
         val activeProjection = projection ?: return null
         val dim = currentDisplayDimensions()
         val (targetW, targetH) = computeScaledDimensions(dim.width, dim.height, maxWidth, align = 2)
@@ -157,7 +215,12 @@ class AndroidScreenCapture(
         synchronized(jpegLock) {
             if (projection !== activeProjection) return null
             mainHandler.removeCallbacks(jpegIdleRelease)
-            ensureJpegReaderLocked(activeProjection, targetW, targetH, dim.densityDpi)
+            try {
+                ensureJpegReaderLocked(activeProjection, targetW, targetH, dim.densityDpi, deviceId)
+            } catch (_: ScreenCaptureInactiveException) {
+                releaseJpegLocked()
+                return null
+            }
 
             val reader = jpegReader ?: return null
             var image = drainToLatestImage(reader)
@@ -195,8 +258,9 @@ class AndroidScreenCapture(
         width: Int,
         height: Int,
         densityDpi: Int,
+        deviceId: String,
     ) {
-        if (jpegReader != null && jpegDisplay != null && jpegWidth == width && jpegHeight == height) {
+        if (isAttached(jpegReader?.surface) && jpegWidth == width && jpegHeight == height) {
             return
         }
         releaseJpegLocked()
@@ -204,31 +268,20 @@ class AndroidScreenCapture(
         val handler = Handler(thread.looper)
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         reader.setOnImageAvailableListener({ frameLatch?.countDown() }, handler)
-        val display = activeProjection.createVirtualDisplay(
-            "YFRemote-Jpeg",
-            width,
-            height,
-            densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface,
-            null,
-            handler,
-        )
         jpegThread = thread
         jpegHandler = handler
         jpegReader = reader
-        jpegDisplay = display
         jpegWidth = width
         jpegHeight = height
         lastJpeg = null
+        attach(activeProjection, reader.surface, width to height, densityDpi, deviceId, video = false)
     }
 
     private fun releaseJpegLocked() {
         mainHandler.removeCallbacks(jpegIdleRelease)
         frameLatch?.countDown()
         frameLatch = null
-        runCatching { jpegDisplay?.release() }
-        jpegDisplay = null
+        detach(jpegReader?.surface)
         runCatching { jpegReader?.close() }
         jpegReader = null
         runCatching { jpegThread?.quitSafely() }
@@ -241,7 +294,7 @@ class AndroidScreenCapture(
 
     // Startet einen H.264-Hardware-Stream im fMP4-Format; wartet auf das erste Schluesselbild,
     // damit der Caller X-Codec vor dem Oeffnen des HTTP-Streams setzen kann.
-    fun openVideoStream(maxWidth: Int, bitrateKbps: Int, fps: Int): AndroidVideoStream {
+    fun openVideoStream(maxWidth: Int, bitrateKbps: Int, fps: Int, deviceId: String): AndroidVideoStream {
         val activeProjection = projection ?: throw ScreenCaptureInactiveException()
         val dim = currentDisplayDimensions()
         val (encW, encH) = computeScaledDimensions(dim.width, dim.height, maxWidth, align = 16)
@@ -249,7 +302,6 @@ class AndroidScreenCapture(
 
         var codec: MediaCodec? = null
         var inputSurface: Surface? = null
-        var display: VirtualDisplay? = null
 
         try {
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH).apply {
@@ -267,16 +319,7 @@ class AndroidScreenCapture(
             inputSurface = surface
             encoder.start()
 
-            display = activeProjection.createVirtualDisplay(
-                "YFRemote-Video",
-                encW,
-                encH,
-                dim.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                surface,
-                null,
-                null,
-            )
+            attach(activeProjection, surface, encW to encH, dim.densityDpi, deviceId, video = true)
 
             val writer = Fmp4Writer(encW, encH, timescale = 90_000, frameDuration = 90_000 / safeFps)
             val info = MediaCodec.BufferInfo()
@@ -284,7 +327,7 @@ class AndroidScreenCapture(
             var firstFragment: ByteArray? = null
 
             while (firstFragment == null && System.nanoTime() < deadline) {
-                if (projection !== activeProjection) throw ScreenCaptureInactiveException()
+                if (!isAttached(surface)) throw ScreenCaptureInactiveException()
                 val index = encoder.dequeueOutputBuffer(info, 100_000L)
                 if (index >= 0) {
                     try {
@@ -314,17 +357,17 @@ class AndroidScreenCapture(
                 firstFragment = firstFragment,
                 encoder = encoder,
                 inputSurface = surface,
-                virtualDisplay = display,
+                detach = { detach(surface) },
                 writer = writer,
                 expectedWidth = dim.width,
                 expectedHeight = dim.height,
                 isStillValid = {
-                    projection === activeProjection &&
+                    isAttached(surface) &&
                         currentDisplayDimensions().let { it.width == dim.width && it.height == dim.height }
                 },
             )
         } catch (e: Exception) {
-            runCatching { display?.release() }
+            detach(inputSurface)
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             runCatching { inputSurface?.release() }
@@ -378,7 +421,7 @@ class AndroidVideoStream(
     val firstFragment: ByteArray,
     private val encoder: MediaCodec,
     private val inputSurface: Surface,
-    private val virtualDisplay: VirtualDisplay,
+    private val detach: () -> Unit,
     private val writer: Fmp4Writer,
     private val expectedWidth: Int,
     private val expectedHeight: Int,
@@ -387,7 +430,8 @@ class AndroidVideoStream(
     private val closed = AtomicBoolean(false)
     private val info = MediaCodec.BufferInfo()
 
-    // Liefert das naechste fMP4-Fragment; null, wenn die Freigabe stoppte oder der Bildschirm gedreht wurde.
+    // Liefert das naechste fMP4-Fragment; null, wenn die Freigabe stoppte, der Bildschirm gedreht
+    // wurde oder ein neuerer Abruf das Bild uebernommen hat.
     fun nextFragment(): ByteArray? {
         while (!closed.get() && isStillValid()) {
             val index = try {
@@ -417,7 +461,7 @@ class AndroidVideoStream(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        runCatching { virtualDisplay.release() }
+        detach()
         runCatching { encoder.stop() }
         runCatching { encoder.release() }
         runCatching { inputSurface.release() }

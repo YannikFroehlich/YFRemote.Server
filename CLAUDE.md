@@ -137,7 +137,8 @@ through to the socket — exceptions become `Success:false` responses). An optio
 from the action is echoed in that response so the Client can correlate macro steps with their
 server acknowledgements. One handler instance serially processes one client's messages, but
 multiple clients can connect concurrently. Each connection also carries its own fixed-window
-rate limit (120 messages/second; a `Fail` response beyond that, connection stays open) as a
+rate limit (300 messages/second; a `Fail` response beyond that, connection stays open; releases
+such as `mouseUp` are always handled) as a
 backstop against a flooding bug or a misbehaving already-paired device — legitimate mouse
 move/scroll traffic tops out around one message per animation frame.
 
@@ -212,7 +213,7 @@ connection sets `LastSeenUtc` again (`MarkSeen`), so the expiry counts from the 
 pairing attempts are rate-limited per
 client IP
 (5 attempts → 60s lockout), in-memory only. Removing a device — in the tray, or via
-`DELETE /pair` — also force-closes any open `/ws` connection for that device
+`DELETE /pair` — also force-closes any open `/ws` connection and screen/audio stream for that device
 (`WebSocketConnectionRegistry.CloseConnections`), not just future connections. This closes the
 previous "no auth" gap (see README "Sicherheit" section): reaching the bound port is no longer
 enough to send input, a device must first be paired.

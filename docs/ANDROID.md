@@ -31,9 +31,15 @@ HTTP/WebSocket origin from `location.origin` (`client/src/app/remote/server-conf
 serving the same production `client/dist` bundle from the Ktor server's assets keeps the Client
 same-origin and protocol-compatible with no Client changes.
 
-**Scope decision: remote control of a visible device, not screen mirroring.** The Android device
-is assumed to sit somewhere visible (a TV box, a mounted tablet) and is controlled the way the
-Windows/Linux server is — no `MediaProjection`/video-encoding screen capture into the browser.
+**Screen mirroring (opt-in via `MediaProjection`).** In addition to controlling a visible Android
+device without video, the Android server supports the Client's "Bildschirm" tab via opt-in
+`MediaProjection` ("Bildschirm freigeben" under "Freigeben", `FOREGROUND_SERVICE_MEDIA_PROJECTION`,
+`AndroidScreenCapture.kt` + `Fmp4Writer.kt`): `GET /health` reports `screen: true`,
+`GET /screen/video` streams hardware-encoded H.264 in fragmented MP4 (falling back to JPEG on
+`GET /screen`, plus `GET /screen/monitors`), and `screenClick`/`screenMove` dispatch direct taps,
+long-presses, and drags through `YFRemoteAccessibilityService`. While screen sharing is off, the
+screen endpoints return `503` and the Client shows a prompt to enable it on the Android device.
+Not yet checked on a device.
 
 **The app is also a controller.** `SetupActivity`'s "Steuern" section lists devices
 this phone controls (`remote/RemoteDevices`, in `SharedPreferences`) with an online dot from

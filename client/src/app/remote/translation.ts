@@ -483,6 +483,10 @@ export const TRANSLATIONS = {
     de: 'Welche Tabs oben in der Leiste stehen und in welcher Reihenfolge. Folien, Controller und OBS sind anfangs aus.',
     en: 'Which tabs appear in the bar at the top, and in which order. Slides, Controller and OBS start switched off.',
   },
+  'settings.tabs.hint.android': {
+    de: 'Welche Tabs oben in der Leiste stehen und in welcher Reihenfolge. Folien ist anfangs aus.',
+    en: 'Which tabs appear in the bar at the top, and in which order. Slides starts switched off.',
+  },
   'settings.tabs.alwaysOn': { de: 'Immer an', en: 'Always on' },
   'settings.tabs.unavailable': {
     de: 'Mit diesem Server gerade nicht verfügbar',
@@ -686,10 +690,15 @@ export const TRANSLATIONS = {
   'stats.battery.discharging': { de: 'nicht am Strom', en: 'on battery' },
   'stats.windows': { de: 'Fenster', en: 'Windows' },
   'screen.alt': { de: 'Bildschirm des PCs', en: 'PC screen' },
+  'screen.alt.android': { de: 'Bildschirm des Geräts', en: 'Device screen' },
   'screen.waiting': { de: 'Bildschirm wird geladen…', en: 'Loading screen…' },
   'screen.blocked': {
     de: 'Der PC zeigt gerade eine Sicherheitsabfrage oder den Sperrbildschirm. Sehen und bedienen lässt sich das mit dem Schalter „Sperrbildschirm und UAC vom Handy bedienen“ im YFRemote-Fenster am PC.',
     en: 'The PC is showing a security prompt or the lock screen. To see and operate it, turn on the switch "Sperrbildschirm und UAC vom Handy bedienen" in the YFRemote window on the PC.',
+  },
+  'screen.blocked.android': {
+    de: 'Die Bildschirmfreigabe ist auf dem Android-Gerät noch nicht aktiv. Tippe dort in YFRemote unter „Freigeben“ auf „Bildschirm freigeben“.',
+    en: 'Screen sharing is not active on the Android device yet. Tap "Bildschirm freigeben" under "Freigeben" in YFRemote on that device.',
   },
   'screen.stalled': {
     de: 'Verbindung hängt, das Bild ist nicht aktuell. Neuer Versuch läuft…',
@@ -711,6 +720,7 @@ export const TRANSLATIONS = {
   },
   'screen.keyboard': { de: 'Tastatur', en: 'Keyboard' },
   'screen.keyboardTitle': { de: 'Am PC tippen', en: 'Type on the PC' },
+  'screen.keyboardTitle.android': { de: 'Auf dem Gerät tippen', en: 'Type on the device' },
   'screen.keys': { de: 'Sondertasten', en: 'Special keys' },
   'screen.fullscreen': { de: 'Vollbild', en: 'Fullscreen' },
   'screen.disconnect': { de: 'Trennen', en: 'Disconnect' },

@@ -20,6 +20,8 @@ class RemoteActionRouterTest {
         assertFalse(isMediaAction("hotkey", listOf("VOLUME_UP")))
         assertFalse(isMediaAction("text", emptyList()))
         assertFalse(isMediaAction("mouseclick", emptyList()))
+        assertFalse(isMediaAction("screenclick", emptyList()))
+        assertFalse(isMediaAction("screenmove", emptyList()))
         assertFalse(isMediaAction("sleep", emptyList()))
         assertFalse(isMediaAction(null, emptyList()))
     }

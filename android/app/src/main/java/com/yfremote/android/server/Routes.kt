@@ -20,6 +20,7 @@ import com.yfremote.android.server.models.PairResponse
 import com.yfremote.android.server.models.PairStatusResponse
 import com.yfremote.android.server.models.RemoteActionRequest
 import com.yfremote.android.server.models.RemoteActionResponse
+import com.yfremote.android.server.models.ScreenMonitorsResponse
 import com.yfremote.android.server.models.SystemStatsMessage
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
@@ -38,6 +39,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
@@ -50,9 +52,11 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
@@ -70,6 +74,7 @@ fun Route.installRoutes(
     fileOffers: FileOfferRepository,
     media: MediaStatusReader,
     appLauncher: AppLauncher,
+    screenCapture: AndroidScreenCapture,
     json: Json,
 ) {
     val systemStats = SystemStatsReader(context)
@@ -79,7 +84,7 @@ fun Route.installRoutes(
 
     get("/health") {
         val name = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
-        call.respond(HealthResponse("ok", "YFRemote.Android", "android", name))
+        call.respond(HealthResponse("ok", "YFRemote.Android", "android", name, screen = true))
     }
 
     webSocket("/ws") {
@@ -296,6 +301,78 @@ fun Route.installRoutes(
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respond(LaunchAppsResponse(appLauncher.listApps()))
+    }
+
+    // Bildschirmuebertragung fuer den Tab "Bildschirm" (analog zu Endpoints/ScreenEndpoints.cs):
+    // 503 solange die MediaProjection-Freigabe auf dem Android-Geraet nicht aktiv ist.
+    get("/screen/monitors") {
+        if (!call.isAllowedOrigin(originOptional = true)) {
+            call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
+            return@get
+        }
+        if (!call.authorizePairedDevice(pairing)) return@get
+
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.respond(ScreenMonitorsResponse(screenCapture.listMonitors()))
+    }
+
+    get("/screen") {
+        if (!call.isAllowedOrigin(originOptional = true)) {
+            call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
+            return@get
+        }
+        if (!call.authorizePairedDevice(pairing)) return@get
+
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        val width = (call.request.queryParameters["width"]?.toIntOrNull() ?: 1280).coerceIn(320, 3840)
+        val quality = (call.request.queryParameters["quality"]?.toIntOrNull() ?: 70).coerceIn(30, 95)
+        val jpeg = withContext(Dispatchers.IO) { screenCapture.captureJpeg(width, quality) }
+        if (jpeg == null) {
+            call.respond(HttpStatusCode.ServiceUnavailable)
+        } else {
+            call.respondBytes(jpeg, ContentType.Image.JPEG)
+        }
+    }
+
+    get("/screen/video") {
+        if (!call.isAllowedOrigin(originOptional = true)) {
+            call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
+            return@get
+        }
+        if (!call.authorizePairedDevice(pairing)) return@get
+
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        val width = (call.request.queryParameters["width"]?.toIntOrNull() ?: 1280).coerceIn(320, 3840)
+        val bitrate = (call.request.queryParameters["bitrate"]?.toIntOrNull() ?: 8000).coerceIn(1000, 64000)
+        val fps = (call.request.queryParameters["fps"]?.toIntOrNull() ?: 30).coerceIn(15, 60)
+
+        val stream = try {
+            withContext(Dispatchers.IO) { screenCapture.openVideoStream(width, bitrate, fps) }
+        } catch (_: ScreenCaptureInactiveException) {
+            call.respond(HttpStatusCode.ServiceUnavailable)
+            return@get
+        } catch (_: Exception) {
+            // Kein Hardware-H.264-Encoder verfuegbar: der Client wechselt automatisch auf JPEG.
+            call.respond(HttpStatusCode.NotImplemented)
+            return@get
+        }
+
+        try {
+            call.response.header("X-Codec", stream.codec)
+            call.respondOutputStream(ContentType.Video.MP4) {
+                write(stream.firstFragment)
+                flush()
+                while (true) {
+                    val fragment = stream.nextFragment() ?: break
+                    write(fragment)
+                    flush()
+                }
+            }
+        } catch (_: IOException) {
+            // Client hat die Verbindung getrennt.
+        } finally {
+            stream.close()
+        }
     }
 
     route("/clipboard") {

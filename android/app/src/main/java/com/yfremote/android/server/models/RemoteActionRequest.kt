@@ -18,4 +18,7 @@ data class RemoteActionRequest(
     val url: String? = null,
     val name: String? = null,
     val enabled: Boolean? = null,
+    val x: Double? = null,
+    val y: Double? = null,
+    val monitor: String? = null,
 )

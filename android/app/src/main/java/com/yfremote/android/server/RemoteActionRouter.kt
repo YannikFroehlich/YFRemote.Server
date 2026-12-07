@@ -70,6 +70,9 @@ class RemoteActionRouter(
                     "mousedown" -> handleMouseButton(request, isDown = true)
                     "mouseup" -> handleMouseButton(request, isDown = false)
                     "mousescroll" -> handleMouseScroll(request)
+                    "screenmove" -> handleScreenMove(request)
+                    "screenclick" -> handleScreenClick(request)
+                    "screencursor" -> ok()
                     "sleep" -> handleSleep()
                     "volume" -> handleVolume(request)
                     "mediaseek" -> handleMediaSeek(request)
@@ -217,6 +220,44 @@ class RemoteActionRouter(
             service.scroll(deltaX = request.deltaX, deltaY = request.delta)
             ok()
         }
+    }
+
+    private fun handleScreenMove(request: RemoteActionRequest): RemoteActionResponse {
+        val (x, y) = parseScreenCoordinates(request)
+            ?: return fail("Action 'screenMove' requires x and y between 0 and 1.")
+        return withAccessibility { service ->
+            service.moveCursorAbsolute(x, y)
+            ok()
+        }
+    }
+
+    private fun handleScreenClick(request: RemoteActionRequest): RemoteActionResponse {
+        val (x, y) = parseScreenCoordinates(request)
+            ?: return fail("Action 'screenClick' requires x and y between 0 and 1.")
+        val button = request.button?.trim()?.lowercase()
+        if (button.isNullOrBlank()) return fail("Action 'screenClick' requires button.")
+
+        return withAccessibility { service ->
+            when (button) {
+                "left" -> {
+                    service.screenClick(x, y, longPress = false)
+                    ok()
+                }
+                "right" -> {
+                    service.screenClick(x, y, longPress = true)
+                    ok()
+                }
+                "middle" -> fail("Mittlere Maustaste hat keine Android-Entsprechung.")
+                else -> fail("Unsupported mouse button: ${request.button}")
+            }
+        }
+    }
+
+    private fun parseScreenCoordinates(request: RemoteActionRequest): Pair<Double, Double>? {
+        val x = request.x ?: return null
+        val y = request.y ?: return null
+        if (!x.isFinite() || !y.isFinite() || x !in 0.0..1.0 || y !in 0.0..1.0) return null
+        return x to y
     }
 
     private fun handleSleep(): RemoteActionResponse = withAccessibility { service ->

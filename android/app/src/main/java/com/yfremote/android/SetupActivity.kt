@@ -21,6 +21,7 @@ import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.Network
@@ -103,6 +104,8 @@ class SetupActivity : Activity() {
     private var qrPayload: String? = null
     private lateinit var toggleButton: Button
     private lateinit var serviceStatus: StatusRow
+    private lateinit var screenShareStatus: StatusRow
+    private lateinit var screenShareButton: Button
     private lateinit var accessibilityStatus: StatusRow
     private lateinit var mediaAccessStatus: StatusRow
     private lateinit var keyboardStatus: StatusRow
@@ -896,6 +899,18 @@ class SetupActivity : Activity() {
                 toggleButton = primaryButton("Dienst starten") { toggleService() }
                 addView(toggleButton)
                 addView(secondaryButton("PIN neu erzeugen") { regeneratePin() })
+
+                screenShareStatus = statusRow()
+                screenShareStatus.row.setPadding(0, dp(14), 0, dp(10))
+                addView(screenShareStatus.row)
+                screenShareButton = secondaryButton("Bildschirm freigeben") { toggleScreenShare() }
+                addView(screenShareButton)
+                addView(
+                    mutedText().apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                        text = "Erlaubt verbundenen Geräten, den Bildschirm dieses Geräts im Tab „Bildschirm“ zu sehen."
+                    },
+                )
             },
         )
 
@@ -1315,6 +1330,21 @@ class SetupActivity : Activity() {
         refreshHandler.postDelayed({ refreshUi() }, 300)
     }
 
+    @Suppress("DEPRECATION")
+    private fun toggleScreenShare() {
+        val active = YFRemoteForegroundService.instance?.screenCapture?.isActive == true
+        if (active) {
+            startService(
+                Intent(this, YFRemoteForegroundService::class.java)
+                    .setAction(YFRemoteForegroundService.ACTION_DISABLE_SCREEN_CAPTURE),
+            )
+            refreshHandler.postDelayed({ refreshUi() }, 300)
+        } else {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(manager.createScreenCaptureIntent(), SCREEN_CAPTURE_REQUEST)
+        }
+    }
+
     private fun showAddDeviceDialog() {
         val dialog = Dialog(this)
         val addressInput = textInput("IP-Adresse, z. B. 192.168.0.10").apply {
@@ -1386,6 +1416,19 @@ class SetupActivity : Activity() {
     @Deprecated("Activity ohne AndroidX - onActivityResult ist hier der einzige Weg.")
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == SCREEN_CAPTURE_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, YFRemoteForegroundService::class.java)
+                        .setAction(YFRemoteForegroundService.ACTION_ENABLE_SCREEN_CAPTURE)
+                        .putExtra(YFRemoteForegroundService.EXTRA_RESULT_CODE, resultCode)
+                        .putExtra(YFRemoteForegroundService.EXTRA_RESULT_DATA, data),
+                )
+                refreshHandler.postDelayed({ refreshUi() }, 300)
+            }
+            return
+        }
         val result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
             ?: return super.onActivityResult(requestCode, resultCode, data)
         // contents == null: Scan abgebrochen.
@@ -2073,6 +2116,13 @@ class SetupActivity : Activity() {
             if (running) color(R.color.brand_ok) else color(R.color.brand_error),
         )
 
+        val screenActive = running && service?.screenCapture?.isActive == true
+        screenShareButton.text = if (screenActive) "Bildschirmfreigabe stoppen" else "Bildschirm freigeben"
+        screenShareStatus.set(
+            if (screenActive) "Bildschirmfreigabe aktiv" else "Bildschirmfreigabe aus",
+            if (screenActive) color(R.color.brand_ok) else color(R.color.brand_warn),
+        )
+
         val mediaAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         mediaAccessStatus.set(
             if (mediaAccess) "Medieninfos aktiv" else "Medieninfos aus",
@@ -2239,6 +2289,7 @@ class SetupActivity : Activity() {
         private const val ACTION_UPDATE_STATUS = "com.yfremote.android.UPDATE_STATUS"
         private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
         private const val BLUETOOTH_REQUEST = 2
+        private const val SCREEN_CAPTURE_REQUEST = 3
         private const val QR_SIZE_DP = 220
         // Solange "Steuern" offen ist, sucht die App so oft neu - ein gerade gestarteter PC taucht
         // dann ohne Antippen auf.

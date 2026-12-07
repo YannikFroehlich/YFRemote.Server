@@ -69,7 +69,7 @@
       class="snap-switch"
       type="button"
       role="switch"
-      [attr.title]="i18n.t('screen.keyboardTitle')"
+      [attr.title]="i18n.t(keyboardTitleKey())"
       [attr.aria-label]="i18n.t('screen.keyboard')"
       [attr.aria-checked]="keyboardOpen()"
       (mousedown)="$event.preventDefault()"
@@ -215,7 +215,7 @@
       #canvas
       class="screen-view__image"
       [hidden]="!canvasShown()"
-      [attr.aria-label]="i18n.t('screen.alt')"
+      [attr.aria-label]="i18n.t(altKey())"
     ></canvas>
     <video
       #video
@@ -225,14 +225,14 @@
       disablepictureinpicture
       [muted]="true"
       [hidden]="!videoShown()"
-      [attr.aria-label]="i18n.t('screen.alt')"
+      [attr.aria-label]="i18n.t(altKey())"
     ></video>
     @if (frame(); as src) {
       <img
         #image
         class="screen-view__image"
         [src]="src"
-        [attr.alt]="i18n.t('screen.alt')"
+        [attr.alt]="i18n.t(altKey())"
         draggable="false"
       />
     }
@@ -245,7 +245,7 @@
       tabindex="-1"
       autocomplete="off"
       enterkeyhint="enter"
-      [attr.aria-label]="i18n.t('screen.keyboardTitle')"
+      [attr.aria-label]="i18n.t(keyboardTitleKey())"
       (focus)="keyboardOpen.set(true)"
       (blur)="closeKeyboard(keyboardInput)"
       (input)="onKeyboardInput(keyboardInput)"
@@ -253,7 +253,7 @@
     />
   </form>
   @if (blocked()) {
-    <p class="stats-waiting">{{ i18n.t('screen.blocked') }}</p>
+    <p class="stats-waiting">{{ i18n.t(blockedKey()) }}</p>
   } @else if (stalled()) {
     <p class="stats-waiting" role="status">{{ i18n.t('screen.stalled') }}</p>
   } @else if (frame() === null && !videoShown() && !canvasShown()) {

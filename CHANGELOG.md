@@ -23,6 +23,23 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Android server screen mirroring ("Bildschirm" tab when controlling an Android device): opt-in
+  "Bildschirm freigeben" toggle under **Freigeben** using `MediaProjection` (`FOREGROUND_SERVICE_MEDIA_PROJECTION`),
+  serving hardware-encoded H.264 fMP4 over `GET /screen/video` (`Fmp4Writer.kt`), JPEG fallback/screenshots
+  over `GET /screen`, `GET /screen/monitors`, and direct tap/long-press/drag interaction via
+  `screenClick` and `screenMove` (`YFRemoteAccessibilityService`).
+
+### Fixed
+
+- Settings → **Tabs** when connected to an Android server: hide PC-only tabs (`Zweiter Monitor (Beta)`,
+  `Zeichentablett (Beta)`, `Controller`, `Mixer`, `OBS`) instead of offering switches for them,
+  label the system tab `Gerät`/`Device` consistently with the tab bar, and keep up/down reordering
+  aligned with the filtered rows.
+
+## [2.77.1] - 2026-12-06
+
+### Added
+
 - Second Monitor mode ("Zweiter Monitor (Beta)" tab on Windows PCs, hidden by default under "Tabs"
   like Drawing Tablet, Slides, Gamepad, and OBS): turn a phone, tablet, or second device into a
   true extended Windows monitor powered by the WHQL-signed Parsec Virtual Display Driver

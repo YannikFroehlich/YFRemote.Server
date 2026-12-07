@@ -1,4 +1,5 @@
 import { normalizeProfileView, PROFILE_VIEWS, ProfileView } from './button-layout-profiles';
+import { ServerPlatform } from './remote.models';
 
 export const VIEW_TABS_STORAGE_KEY = 'yfremote.viewTabs';
 
@@ -13,6 +14,29 @@ export const INPUT_VIEWS: ReadonlySet<ProfileView> = new Set([
   'gamepad',
   'obs',
 ]);
+
+// Auf einem Android-Server existieren Zweiter Monitor, Zeichentablett, Controller, Mixer und OBS
+// grundsaetzlich nicht - in den Tab-Einstellungen entfallen sie ganz.
+export const ANDROID_UNSUPPORTED_VIEWS: ReadonlySet<ProfileView> = new Set([
+  'display',
+  'tablet',
+  'gamepad',
+  'mixer',
+  'obs',
+]);
+
+export function isViewSupportedOnPlatform(
+  view: ProfileView,
+  platform: ServerPlatform | null,
+): boolean {
+  return platform !== 'android' || !ANDROID_UNSUPPORTED_VIEWS.has(view);
+}
+
+export function viewTabLabelKey(view: ProfileView, platform: ServerPlatform | null): string {
+  return view === 'system' && platform === 'android'
+    ? 'shell.tabSystem.android'
+    : VIEW_TAB_DETAILS[view].label;
+}
 
 /** label ist ein Key ins Uebersetzungs-Dictionary oder ein Name, der in jeder Sprache gleich ist. */
 export const VIEW_TAB_DETAILS: Readonly<

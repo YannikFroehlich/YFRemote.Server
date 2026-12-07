@@ -61,7 +61,7 @@ public sealed class YFRemoteWebSocketHandlerTests
 
             await using var pair = await WebSocketPair.CreateAsync();
             var handleTask = CreateHandler(fileOfferService: fileOfferService)
-                .HandleAsync(pair.Server, "test-client", CancellationToken.None, mediaOnly: mediaOnly);
+                .HandleAsync(pair.Server, "test-client", CancellationToken.None, permissions: mediaOnly ? DevicePermissions.Media : DevicePermissions.All);
 
             var access = await ReceiveAnyJsonAsync(pair.Client);
             Assert.AreEqual("access", access.GetProperty("type").GetString());
@@ -351,7 +351,7 @@ public sealed class YFRemoteWebSocketHandlerTests
             NullLogger.Instance);
         await using var pair = await WebSocketPair.CreateAsync();
         var handleTask = CreateHandler(foregroundApp: foregroundApp)
-            .HandleAsync(pair.Server, "test-client", CancellationToken.None, mediaOnly: true);
+            .HandleAsync(pair.Server, "test-client", CancellationToken.None, permissions: DevicePermissions.Media);
 
         // Auch "Nur Medien" darf es: der Remote-Tab mit den Medientasten wechselt mit.
         await SendTextAsync(pair.Client, """{"type":"foregroundApp","enabled":true}""");

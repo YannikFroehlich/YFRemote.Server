@@ -171,10 +171,24 @@ export interface FileOfferMessage {
 }
 
 /** Geplantes Herunterfahren am PC; ohne `remainingSeconds` ist keines geplant. */
-/** Kommt vom PC bei jedem Verbinden zuerst; `mediaOnly` = im Tray auf "Nur Medien" gestellt. */
+/** Rechte, die der PC jedem Geraet einzeln gibt (Models/DevicePermissions.cs). */
+export const DEVICE_PERMISSIONS = [
+  'media',
+  'input',
+  'screen',
+  'files',
+  'clipboard',
+  'notifications',
+  'system',
+] as const;
+export type DevicePermission = (typeof DEVICE_PERMISSIONS)[number];
+
+/** Kommt bei jedem Verbinden zuerst. Aeltere PCs und der Android-Server schicken keine `permissions`,
+ *  dort gilt `mediaOnly`. */
 export interface AccessMessage {
   readonly type: 'access';
   readonly mediaOnly: boolean;
+  readonly permissions?: readonly string[];
 }
 
 export interface ShutdownTimerMessage {

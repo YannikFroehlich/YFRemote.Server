@@ -1,3 +1,4 @@
+using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 
 namespace YFRemote.Server.Endpoints;
@@ -11,7 +12,7 @@ internal static class MediaEndpoints
         // pruefen, wenn einer mitkommt; 204 ohne Cover.
         app.MapGet("/media/cover", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true, mediaOnlyAllowed: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Media, originOptional: true) is null)
             {
                 return;
             }

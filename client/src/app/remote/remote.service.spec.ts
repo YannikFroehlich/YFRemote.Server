@@ -361,21 +361,39 @@ describe('RemoteService', () => {
     sockets[0].open();
 
     sockets[0].receive(JSON.stringify({ type: 'access', mediaOnly: true }));
-    expect(remote.mediaOnly()).toBe(true);
+    expect(remote.permissions()).toEqual(['media']);
     expect(remote.lastError()).toBeNull();
 
     sockets[0].close();
-    expect(remote.mediaOnly()).toBe(true);
+    expect(remote.permissions()).toEqual(['media']);
   });
 
-  it('explains a media-only device instead of showing the raw server error', () => {
+  it('offers only the tabs the PC granted', () => {
+    const { remote, sockets } = setupRemoteService();
+    remote.connect();
+    sockets[0].open();
+    expect(remote.viewAvailable('touchpad')).toBe(true);
+
+    sockets[0].receive(JSON.stringify({ type: 'access', mediaOnly: true, permissions: [] }));
+    expect(remote.viewAvailable('touchpad')).toBe(false);
+    expect(remote.viewAvailable('system')).toBe(false);
+
+    sockets[0].receive(JSON.stringify({ type: 'access', mediaOnly: true, permissions: ['input'] }));
+    expect(remote.viewAvailable('touchpad')).toBe(true);
+    expect(remote.viewAvailable('mixer')).toBe(false);
+
+    sockets[0].receive(JSON.stringify({ type: 'access', mediaOnly: false }));
+    expect(remote.isAllowed('system')).toBe(true);
+  });
+
+  it('explains a missing permission instead of showing the raw server error', () => {
     const { remote, sockets } = setupRemoteService();
     remote.connect();
     sockets[0].open();
 
     sockets[0].receive(JSON.stringify({ success: false, error: 'Not allowed for this device.' }));
 
-    expect(remote.lastError()).toContain('nur Medien und Lautstärke');
+    expect(remote.lastError()).toContain('Das darf dieses Gerät nicht');
   });
 
   it('stops a macro when the server confirmation times out', async () => {

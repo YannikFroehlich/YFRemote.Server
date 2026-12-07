@@ -1,19 +1,20 @@
 import { normalizeProfileView, PROFILE_VIEWS, ProfileView } from './button-layout-profiles';
-import { ServerPlatform } from './remote.models';
+import { DevicePermission, ServerPlatform } from './remote.models';
 
 export const VIEW_TABS_STORAGE_KEY = 'yfremote.viewTabs';
 
-// "Nur Medien": Eingaben ausser Medientasten, den Bildschirm und OBS lehnt der PC ab.
-export const INPUT_VIEWS: ReadonlySet<ProfileView> = new Set([
-  'touchpad',
-  'screen',
-  'display',
-  'tablet',
-  'keyboard',
-  'presentation',
-  'gamepad',
-  'obs',
-]);
+/** Recht, ohne das der PC alles in diesem Tab ablehnt; Tabs ohne Eintrag gehen immer. */
+export const VIEW_PERMISSIONS: Readonly<Partial<Record<ProfileView, DevicePermission>>> = {
+  touchpad: 'input',
+  keyboard: 'input',
+  presentation: 'input',
+  gamepad: 'input',
+  tablet: 'input',
+  screen: 'screen',
+  display: 'screen',
+  mixer: 'media',
+  obs: 'system',
+};
 
 // Auf einem Android-Server existieren Zweiter Monitor, Zeichentablett, Controller, Mixer und OBS
 // grundsaetzlich nicht - in den Tab-Einstellungen entfallen sie ganz.

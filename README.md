@@ -95,9 +95,10 @@ mobile device and can optionally pre-fill the PIN in the URL fragment, without
 transmitting it to the HTTP server. A new PIN is generated automatically after a
 successful pairing. A device only receives a permanent token once its pairing
 has been safely persisted; paired devices can be viewed and individually removed
-from the tray menu, or limited to "Nur Medien" (media only: playback, volume,
-and mixer, but no typing, mouse, power actions, app launching, files, or
-clipboard). Devices that have not connected for 90 days are unpaired
+from the tray menu, or limited to individual permissions (media, mouse and
+keyboard, screen, files, clipboard, notifications, PC and apps). A device
+connected over the USB cable pairs without a PIN but has no access until it is
+given permissions on the PC. Devices that have not connected for 90 days are unpaired
 automatically (`PairingStorage:DeviceExpiry` in
 `%LOCALAPPDATA%\YFRemote\settings.json`, `00:00:00` turns this off). The
 Android app offers "Nur Medien" in its paired-devices list and expires devices

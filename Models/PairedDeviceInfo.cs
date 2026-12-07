@@ -5,4 +5,5 @@ public sealed record PairedDeviceInfo(
     string Name,
     DateTimeOffset PairedAtUtc,
     DateTimeOffset LastSeenUtc,
-    bool MediaOnly = false);
+    DevicePermissions Permissions = DevicePermissions.All,
+    bool ViaUsb = false);

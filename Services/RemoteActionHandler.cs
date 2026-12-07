@@ -51,7 +51,7 @@ public sealed partial class RemoteActionHandler(
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     // Wortgleich im Client, der dafuer einen uebersetzten Hinweis zeigt.
-    internal const string MediaOnlyError = "Not allowed for this device.";
+    internal const string NotAllowedError = "Not allowed for this device.";
 
     public RemoteActionResponse Handle(RemoteActionRequest? request, RemoteActionSession? session = null)
     {
@@ -64,9 +64,9 @@ public sealed partial class RemoteActionHandler(
         var keys = NormalizeKeys(request.Keys);
         RemoteActionResponse response;
 
-        if (session?.MediaOnly == true && !IsMediaAction(type, keys, request))
+        if (session is not null && !IsAllowed(session.Permissions, type, keys, request))
         {
-            return Fail(MediaOnlyError) with { RequestId = request.RequestId };
+            return Fail(NotAllowedError) with { RequestId = request.RequestId };
         }
 
         try
@@ -159,16 +159,42 @@ public sealed partial class RemoteActionHandler(
         return response with { RequestId = request.RequestId };
     }
 
-    // Ein Geraet mit "Nur Medien" steuert Wiedergabe und Lautstaerke und darf Anzeigen abonnieren,
-    // aber nichts tippen, klicken, starten, ausschalten oder aus der Zwischenablage lesen.
-    private static bool IsMediaAction(string? type, IReadOnlyList<string> keys, RemoteActionRequest request) =>
+    // Abbestellen und Abstecken geht immer, sonst bliebe nach einem Entzug etwas haengen.
+    private static bool IsAllowed(
+        DevicePermissions permissions,
+        string? type,
+        IReadOnlyList<string> keys,
+        RemoteActionRequest request) =>
         type switch
         {
-            "key" => keys.Count == 1 && (keys[0].StartsWith("MEDIA_") || keys[0].StartsWith("VOLUME_")),
-            "volume" or "mediaseek" or "appvolume" or "audiooutput" or "voicemeeter" or "voicemeeterparameter"
-                or "apps" or "systemstats" or "foregroundapp" or "gamepaddisconnect" or "phonestatus" => true,
-            "clipboardsync" or "notifications" => request.Enabled == false,
-            _ => false
+            "gamepaddisconnect" => true,
+            "clipboardsync" or "notifications" or "systemstats" or "foregroundapp" or "apps" or "voicemeeter" or "obs"
+                or "screencursor" when request.Enabled == false => true,
+            "systemstats" or "foregroundapp" or "phonestatus" => permissions != DevicePermissions.None,
+            _ => permissions.HasFlag(RequiredPermission(type, keys))
+        };
+
+    // Eine neue Aktion ohne Eintrag hier geht nur mit Vollzugriff.
+    private static DevicePermissions RequiredPermission(string? type, IReadOnlyList<string> keys) =>
+        type switch
+        {
+            "key" when keys.Count == 1 && (keys[0].StartsWith("MEDIA_") || keys[0].StartsWith("VOLUME_"))
+                => DevicePermissions.Media,
+            "volume" or "mediaseek" or "appvolume" or "audiooutput" or "voicemeeter" or "voicemeeterparameter" or "apps"
+                => DevicePermissions.Media,
+            "key" or "hotkey" or "redo" or "text" or "mousemove" or "mouseclick" or "screenclick" or "screenmove" or "touch"
+                or "pen" or "mousedown" or "mouseup" or "mousescroll" or "mousezoom" or "gamepad"
+                => DevicePermissions.Input,
+            "screencursor" => DevicePermissions.Screen,
+            "clipboardsync" => DevicePermissions.Clipboard,
+            "notifications" or "dismissnotification" or "phonenotification" or "phonenotificationremoved"
+                => DevicePermissions.Notifications,
+            "shutdown" or "restart" or "sleep" or "lock" or "displayoff" or "shutdowntimer" or "launch" or "focuswindow"
+                or "minimizewindow" or "closewindow" or "killwindow" or "killprocess" or "micmute" or "displaymode"
+                or "powermode" or "brightness" or "obs" or "obsscene" or "obsstream" or "obsrecord" or "obsreplay"
+                or "obsvirtualcam" or "obsvolume" or "obssource" or "obsmute"
+                => DevicePermissions.System,
+            _ => DevicePermissions.All
         };
 
     private RemoteActionResponse HandleKey(IReadOnlyList<string> keys)

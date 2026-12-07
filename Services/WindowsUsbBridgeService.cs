@@ -158,10 +158,13 @@ public sealed class WindowsUsbBridgeService(
             }
 
             var parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-            // Nur per USB verbundene, autorisierte Geraete (WLAN-ADB traegt host:port mit Doppelpunkt).
+            // Nur per USB verbundene, autorisierte Geraete - WLAN-ADB traegt host:port oder
+            // adb-...._adb-tls-connect._tcp, ein Emulator emulator-5554.
             if (parts.Length >= 2
                 && string.Equals(parts[1], "device", StringComparison.OrdinalIgnoreCase)
-                && !parts[0].Contains(':'))
+                && !parts[0].Contains(':')
+                && !parts[0].EndsWith("._tcp", StringComparison.Ordinal)
+                && !parts[0].StartsWith("emulator-", StringComparison.Ordinal))
             {
                 serials.Add(parts[0]);
             }

@@ -21,6 +21,21 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Permissions per device: the YFRemote window on the PC ("Dieser PC" → "Gekoppelte Geräte" →
+  "Berechtigungen...") now grants media, mouse and keyboard, screen, files, clipboard, notifications
+  and "PC und Programme" separately. "Nur Medien" and "Vollzugriff" stay as shortcuts. The list also
+  shows whether a device last connected over USB or WLAN. The web client only shows permitted tabs.
+
+### Security
+
+- A device newly paired over the USB cable no longer gets full access without a PIN: any app on the
+  phone could request that. It now starts without any access, says so on its screen, and waits for
+  permissions from the PC, which shows a notification. At most five such devices can wait at a time.
+  Devices that are already paired keep their access.
+- Android emulators and devices connected through wireless debugging no longer count as USB devices.
+
 ### Fixed
 
 - Android screen mirroring on Android 14+: sharing stopped as soon as a second stream was opened

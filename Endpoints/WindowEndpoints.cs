@@ -1,3 +1,4 @@
+using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 
 namespace YFRemote.Server.Endpoints;
@@ -11,7 +12,7 @@ internal static class WindowEndpoints
         // Fensterliste (Linux).
         app.MapGet("/windows", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.System, originOptional: true) is null)
             {
                 return;
             }
@@ -30,7 +31,7 @@ internal static class WindowEndpoints
         // Antwort dauert eine halbe Sekunde, weil die CPU-Last zwei Messungen braucht. Gleiches Tor.
         app.MapGet("/processes", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.System, originOptional: true) is null)
             {
                 return;
             }
@@ -44,7 +45,7 @@ internal static class WindowEndpoints
         // Die Helligkeitsregler im Tab "PC", gesetzt per "brightness"; dasselbe Tor wie GET /windows.
         app.MapGet("/brightness", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.System, originOptional: true) is null)
             {
                 return;
             }

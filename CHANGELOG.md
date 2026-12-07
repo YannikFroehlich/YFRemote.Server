@@ -21,6 +21,21 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android server screen mirroring ("Bildschirm" tab when controlling an Android device): opt-in
+  "Bildschirm freigeben" toggle under **Freigeben** using `MediaProjection` (`FOREGROUND_SERVICE_MEDIA_PROJECTION`),
+  serving hardware-encoded H.264 fMP4 over `GET /screen/video` (`Fmp4Writer.kt`), JPEG fallback/screenshots
+  over `GET /screen`, `GET /screen/monitors`, and direct tap/long-press/drag interaction via
+  `screenClick` and `screenMove` (`YFRemoteAccessibilityService`).
+
+### Fixed
+
+- Settings → **Tabs** when connected to an Android server: hide PC-only tabs (`Zweiter Monitor (Beta)`,
+  `Zeichentablett (Beta)`, `Controller`, `Mixer`, `OBS`) instead of offering switches for them,
+  label the system tab `Gerät`/`Device` consistently with the tab bar, and keep up/down reordering
+  aligned with the filtered rows.
+
 ## [2.77.1] - 2026-12-06
 
 ### Added
@@ -37,18 +52,6 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   `HKLM\SOFTWARE\Parsec\vdd` without reboot, scales DXGI `AcquireNextFrame` wait timeout to the
   target frame interval (`8 ms` at 120 Hz), bundles `parsec-vdd-setup.exe` in Windows releases for
   automatic installation on first install, and offers one-click driver & 120 Hz setup actions.
-- Android server screen mirroring ("Bildschirm" tab when controlling an Android device): opt-in
-  "Bildschirm freigeben" toggle under **Freigeben** using `MediaProjection` (`FOREGROUND_SERVICE_MEDIA_PROJECTION`),
-  serving hardware-encoded H.264 fMP4 over `GET /screen/video` (`Fmp4Writer.kt`), JPEG fallback/screenshots
-  over `GET /screen`, `GET /screen/monitors`, and direct tap/long-press/drag interaction via
-  `screenClick` and `screenMove` (`YFRemoteAccessibilityService`).
-
-### Fixed
-
-- Settings → **Tabs** when connected to an Android server: hide PC-only tabs (`Zweiter Monitor (Beta)`,
-  `Zeichentablett (Beta)`, `Controller`, `Mixer`, `OBS`) instead of offering switches for them,
-  label the system tab `Gerät`/`Device` consistently with the tab bar, and keep up/down reordering
-  aligned with the filtered rows.
 
 ## [2.76.0] - 2026-12-06
 

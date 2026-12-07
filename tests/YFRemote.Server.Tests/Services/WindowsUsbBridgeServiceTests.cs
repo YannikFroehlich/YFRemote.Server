@@ -16,6 +16,8 @@ public sealed class WindowsUsbBridgeServiceTests
             R52W999999B	unauthorized
             R52W000000C	offline
             192.168.178.109:5555	device
+            adb-R52W123456A-AbCdEf._adb-tls-connect._tcp	device
+            emulator-5554	device
             """;
 
         var serials = WindowsUsbBridgeService.ParseDeviceSerials(output);

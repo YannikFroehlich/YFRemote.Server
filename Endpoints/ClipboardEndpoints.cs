@@ -14,7 +14,7 @@ internal static class ClipboardEndpoints
     {
         app.MapPost("/clipboard/text", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is null)
             {
                 return;
             }
@@ -57,7 +57,7 @@ internal static class ClipboardEndpoints
 
         app.MapPost("/clipboard/image", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is null)
             {
                 return;
             }
@@ -130,7 +130,7 @@ internal static class ClipboardEndpoints
         // Zwischenablage. Nur Namen aus dem Empfangsordner, nachgeschlagen statt als Pfad gebaut.
         app.MapPost("/clipboard/files", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is null)
             {
                 return;
             }
@@ -174,7 +174,7 @@ internal static class ClipboardEndpoints
         // kennt es nicht und koennte den Authorization-Header ohne CORS-Freigabe gar nicht senden.
         app.MapGet("/clipboard/text", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -208,7 +208,7 @@ internal static class ClipboardEndpoints
         // fragt erst danach, wenn die Zwischenablage keinen Text enthaelt.
         app.MapGet("/clipboard/image", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard, originOptional: true) is not { } deviceId)
             {
                 return;
             }

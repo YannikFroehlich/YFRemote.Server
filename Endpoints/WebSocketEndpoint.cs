@@ -28,7 +28,7 @@ internal static class WebSocketEndpoint
 
             var pairingService = context.RequestServices.GetRequiredService<PairingService>();
             var token = context.Request.Query["token"].ToString();
-            if (!pairingService.TryValidateToken(token, out var deviceId, out var mediaOnly))
+            if (!pairingService.TryValidateToken(token, out var deviceId))
             {
                 app.Logger.LogWarning(
                     "Rejected WebSocket handshake with invalid pairing token from {RemoteAddress}.",
@@ -47,14 +47,16 @@ internal static class WebSocketEndpoint
             using var connectionCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             using var registration = connectionRegistry.Register(deviceId, connectionCts);
 
-            // Erneut prüfen: wurde das Gerät zwischen TryValidateToken und Register entkoppelt,
-            // hat CloseConnections diese Verbindung noch nicht gesehen und sie bliebe offen.
-            if (!pairingService.IsValidToken(token))
+            // Erneut prüfen: wurde das Gerät zwischen TryValidateToken und Register entkoppelt oder
+            // eingeschränkt, hat CloseConnections diese Verbindung noch nicht gesehen.
+            if (!pairingService.TryValidateToken(token, out _, out var permissions))
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 await context.Response.WriteAsync("Pairing required.");
                 return;
             }
+
+            pairingService.SetConnectionType(deviceId, RequestGuards.IsUsbTunnel(context));
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
             var client = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -63,7 +65,7 @@ internal static class WebSocketEndpoint
             var background = context.Request.Query["background"] == "1";
             try
             {
-                await handler.HandleAsync(socket, client, connectionCts.Token, deviceName, mediaOnly, deviceId, background);
+                await handler.HandleAsync(socket, client, connectionCts.Token, deviceName, permissions, deviceId, background);
             }
             finally
             {

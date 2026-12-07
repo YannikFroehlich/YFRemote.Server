@@ -37,7 +37,7 @@ public sealed class YFRemoteWebSocketHandler(
         string client,
         CancellationToken cancellationToken,
         string? deviceName = null,
-        bool mediaOnly = false,
+        DevicePermissions permissions = DevicePermissions.All,
         Guid? deviceId = null,
         bool background = false)
     {
@@ -59,15 +59,16 @@ public sealed class YFRemoteWebSocketHandler(
             cursor => _ = SendPushAsync(socket, sendLock, cursor, client, cancellationToken))
         {
             DeviceName = deviceName ?? client,
-            MediaOnly = mediaOnly,
+            Permissions = permissions,
             DeviceId = deviceId
         };
-        // Ein Geraet mit "Nur Medien" darf die Datei ohnehin nicht laden. Die Hintergrundverbindung der
+        // Ohne das Recht "Dateien" darf das Geraet die Datei ohnehin nicht laden. Die Hintergrundverbindung der
         // Android-App wartet nur aufs Klingeln: ohne Medienstatus und Angebote, sonst fragte der PC den
         // Medienstatus ab, solange das Handy an ist, und weckte es jede Sekunde.
         void OnFileOffered(FileOfferMessage offer) =>
             _ = SendPushAsync(socket, sendLock, offer, client, cancellationToken);
-        var offers = !mediaOnly && !background;
+        var offers = permissions.HasFlag(DevicePermissions.Files) && !background;
+        var timerVisible = permissions != DevicePermissions.None && !background;
         if (offers)
         {
             fileOfferService.Offered += OnFileOffered;
@@ -75,12 +76,14 @@ public sealed class YFRemoteWebSocketHandler(
         // Jedes Geraet soll den Termin sehen und abbrechen koennen, nicht nur das, das ihn gesetzt hat.
         void OnShutdownTimerChanged(string? changedBy) =>
             _ = SendPushAsync(socket, sendLock, shutdownTimer!.Status, client, cancellationToken);
-        if (shutdownTimer is not null && !background)
+        if (shutdownTimer is not null && timerVisible)
         {
             shutdownTimer.Changed += OnShutdownTimerChanged;
         }
-        using var mediaSubscription = background ? null : mediaStatus?.Subscribe(status =>
-            _ = SendPushAsync(socket, sendLock, status, client, cancellationToken));
+        using var mediaSubscription = background || !permissions.HasFlag(DevicePermissions.Media)
+            ? null
+            : mediaStatus?.Subscribe(status =>
+                _ = SendPushAsync(socket, sendLock, status, client, cancellationToken));
         void OnPushRequested(Guid requested, object message)
         {
             if (requested == deviceId)
@@ -95,7 +98,7 @@ public sealed class YFRemoteWebSocketHandler(
 
         try
         {
-            await SendJsonAsync(socket, sendLock, new AccessMessage(mediaOnly), cancellationToken);
+            await SendJsonAsync(socket, sendLock, new AccessMessage(permissions), cancellationToken);
 
             // Ein Geraet, das sich erst nach der Freigabe verbindet, soll die Datei trotzdem sehen.
             if (offers && fileOfferService.Current is { } currentOffer)
@@ -103,7 +106,7 @@ public sealed class YFRemoteWebSocketHandler(
                 await SendJsonAsync(socket, sendLock, currentOffer, cancellationToken);
             }
 
-            if (!background && shutdownTimer?.Status is { RemainingSeconds: not null } timerStatus)
+            if (timerVisible && shutdownTimer?.Status is { RemainingSeconds: not null } timerStatus)
             {
                 await SendJsonAsync(socket, sendLock, timerStatus, cancellationToken);
             }

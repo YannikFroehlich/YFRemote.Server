@@ -69,21 +69,66 @@ public sealed class PairingServiceTests
     }
 
     [TestMethod]
-    public void SetMediaOnly_IsPersistedAndReportedWithTheToken()
+    public void SetPermissions_IsPersistedAndReportedWithTheToken()
     {
         var service = CreateService();
         var response = Pair(service, service.GetCurrentPin().Pin, "Telefon");
         Assert.IsTrue(response.Success, response.Error);
         var deviceId = service.GetPairedDevices()[0].Id;
-        Assert.IsFalse(service.GetPairedDevices()[0].MediaOnly);
+        Assert.AreEqual(DevicePermissions.All, service.GetPairedDevices()[0].Permissions);
 
-        Assert.IsTrue(service.SetMediaOnly(deviceId, mediaOnly: true));
-        Assert.IsFalse(service.SetMediaOnly(Guid.NewGuid(), mediaOnly: true));
+        Assert.IsTrue(service.SetPermissions(deviceId, DevicePermissions.Media));
+        Assert.IsFalse(service.SetPermissions(Guid.NewGuid(), DevicePermissions.Media));
 
         var reloadedService = CreateService();
-        Assert.IsTrue(reloadedService.GetPairedDevices()[0].MediaOnly);
-        Assert.IsTrue(reloadedService.TryValidateToken(response.Token, out _, out var mediaOnly));
-        Assert.IsTrue(mediaOnly);
+        Assert.AreEqual(DevicePermissions.Media, reloadedService.GetPairedDevices()[0].Permissions);
+        Assert.IsTrue(reloadedService.TryValidateToken(response.Token, out _, out var permissions));
+        Assert.AreEqual(DevicePermissions.Media, permissions);
+    }
+
+    [TestMethod]
+    public void PairViaUsb_StartsWithoutAccessAndIsCapped()
+    {
+        var service = CreateService();
+        var waiting = new List<string>();
+        service.UsbDeviceWaiting += waiting.Add;
+
+        for (var i = 0; i < PairingService.MaxWaitingUsbDevices; i++)
+        {
+            Assert.IsTrue(service.PairViaUsb($"Handy {i}", "127.0.0.1").Success);
+        }
+
+        Assert.IsFalse(service.PairViaUsb("Zu viel", "127.0.0.1").Success);
+        Assert.HasCount(PairingService.MaxWaitingUsbDevices, waiting);
+
+        // Neu geladen immer noch ohne Zugriff; eine aeltere Version saehe hoechstens "Nur Medien".
+        Assert.Contains("\"MediaOnly\": true", File.ReadAllText(devicesFilePath));
+        var reloaded = CreateService();
+        var devices = reloaded.GetPairedDevices();
+        Assert.IsTrue(devices.All(device => device.ViaUsb && device.Permissions == DevicePermissions.None));
+
+        // Ein freigegebenes Geraet wartet nicht mehr und macht Platz fuer das naechste.
+        Assert.IsTrue(reloaded.SetPermissions(devices[0].Id, DevicePermissions.Input | DevicePermissions.Screen));
+        Assert.IsTrue(reloaded.PairViaUsb("Naechstes", "127.0.0.1").Success);
+        reloaded.SetConnectionType(devices[0].Id, viaUsb: false);
+        var changed = CreateService().GetPairedDevices().Single(device => device.Id == devices[0].Id);
+        Assert.AreEqual(DevicePermissions.Input | DevicePermissions.Screen, changed.Permissions);
+        Assert.IsFalse(changed.ViaUsb);
+    }
+
+    [TestMethod]
+    [DataRow(false, DevicePermissions.All)]
+    [DataRow(true, DevicePermissions.Media)]
+    public void DevicesFile_FromOlderVersion_KeepsItsAccess(bool mediaOnly, DevicePermissions expected)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(devicesFilePath)!);
+        var now = timeProvider.GetUtcNow();
+        File.WriteAllText(devicesFilePath, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Devices = new[] { new { Id = Guid.NewGuid(), Name = "Alt", TokenHash = "x", PairedAtUtc = now, LastSeenUtc = now, MediaOnly = mediaOnly } }
+        }));
+
+        Assert.AreEqual(expected, CreateService().GetPairedDevices().Single().Permissions);
     }
 
     [TestMethod]

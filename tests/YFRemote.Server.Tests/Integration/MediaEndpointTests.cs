@@ -107,7 +107,7 @@ public sealed class MediaEndpointTests
     {
         var token = await PairAndGetTokenAsync();
         var pairing = app.Services.GetRequiredService<PairingService>();
-        Assert.IsTrue(pairing.SetMediaOnly(pairing.GetPairedDevices()[0].Id, mediaOnly: true));
+        Assert.IsTrue(pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media));
         media.Cover = new MediaCover([0xFF, 0xD8, 0xFF], "image/jpeg", "abc");
         using var request = new HttpRequestMessage(HttpMethod.Get, "/launch/apps");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -229,7 +229,7 @@ public sealed class MediaEndpointTests
 
         var blocked = await GetScreenAsync(token, "/screen");
         var pairing = app.Services.GetRequiredService<PairingService>();
-        Assert.IsTrue(pairing.SetMediaOnly(pairing.GetPairedDevices()[0].Id, mediaOnly: true));
+        Assert.IsTrue(pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media));
         var mediaOnly = await GetScreenAsync(token, "/screen");
 
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, blocked.StatusCode);
@@ -263,7 +263,7 @@ public sealed class MediaEndpointTests
         var response = await GetScreenAsync(token, "/screen/monitors");
         var json = await response.Content.ReadAsStringAsync();
         var pairing = app.Services.GetRequiredService<PairingService>();
-        Assert.IsTrue(pairing.SetMediaOnly(pairing.GetPairedDevices()[0].Id, mediaOnly: true));
+        Assert.IsTrue(pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media));
         var mediaOnly = await GetScreenAsync(token, "/screen/monitors");
 
         Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);

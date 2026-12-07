@@ -1,3 +1,4 @@
+using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 
 namespace YFRemote.Server.Endpoints;
@@ -10,7 +11,7 @@ internal static class LaunchEndpoints
         // Button-Editor. Wie GET /media/cover: Bearer-Token, Origin nur pruefen, wenn einer mitkommt.
         app.MapGet("/launch/apps", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.System, originOptional: true) is null)
             {
                 return;
             }

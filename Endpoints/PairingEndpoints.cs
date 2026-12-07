@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
@@ -39,7 +38,7 @@ internal static class PairingEndpoints
 
         // PIN-freie Kopplung ueber den automatischen ADB-USB-Tunnel: nur moeglich, wenn gerade ein
         // autorisiertes USB-Geraet verbunden ist, der Aufruf lokal ankommt und ueber den USB-Port
-        // 15050 (mit passendem Same-Origin-Header) erfolgt.
+        // 15050 (mit passendem Same-Origin-Header) erfolgt. Das Geraet hat danach noch keine Rechte.
         app.MapPost("/pair/usb", async context =>
         {
             if (!RequestGuards.IsAllowedOrigin(context.Request))
@@ -49,11 +48,7 @@ internal static class PairingEndpoints
             }
 
             var usbBridge = context.RequestServices.GetService<IUsbBridgeState>();
-            var remoteIp = context.Connection.RemoteIpAddress;
-            if (usbBridge?.HasConnectedUsbDevice != true
-                || remoteIp is null
-                || !IPAddress.IsLoopback(remoteIp)
-                || context.Request.Host.Port != IUsbBridgeState.UsbDevicePort)
+            if (usbBridge?.HasConnectedUsbDevice != true || !RequestGuards.IsUsbTunnel(context))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(
@@ -78,7 +73,7 @@ internal static class PairingEndpoints
 
             var pairingService = context.RequestServices.GetRequiredService<PairingService>();
             await context.Response.WriteAsJsonAsync(
-                pairingService.PairViaUsb(request?.DeviceName, remoteIp.ToString()),
+                pairingService.PairViaUsb(request?.DeviceName, context.Connection.RemoteIpAddress!.ToString()),
                 context.RequestAborted);
         });
 

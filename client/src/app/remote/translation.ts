@@ -70,7 +70,10 @@ export const TRANSLATIONS = {
   'display.resolution.auto': { de: 'Automatisch (Gerät)', en: 'Automatic (Device)' },
   'display.refreshRate': { de: 'Bildwiederholrate', en: 'Refresh rate' },
   'display.start': { de: 'Als zweiten Monitor verbinden', en: 'Connect as second monitor' },
-  'display.starting': { de: 'Virtueller Monitor wird eingerichtet …', en: 'Setting up virtual monitor …' },
+  'display.starting': {
+    de: 'Virtueller Monitor wird eingerichtet …',
+    en: 'Setting up virtual monitor …',
+  },
   'display.stop': { de: 'Monitor trennen', en: 'Disconnect monitor' },
   'display.apply': { de: 'Übernehmen', en: 'Apply' },
   'display.driverMissingTitle': {
@@ -92,7 +95,10 @@ export const TRANSLATIONS = {
   },
   'display.transportUsb': { de: 'USB', en: 'USB' },
   'display.transportWifi': { de: 'WLAN', en: 'Wi-Fi' },
-  'display.nativeFullscreen': { de: 'Natives Vollbild ({{hz}} Hz)', en: 'Native fullscreen ({{hz}} Hz)' },
+  'display.nativeFullscreen': {
+    de: 'Natives Vollbild ({{hz}} Hz)',
+    en: 'Native fullscreen ({{hz}} Hz)',
+  },
   'display.enable120HzHint': {
     de: 'Der Parsec-Monitor-Treiber am PC bietet aktuell nur 60 Hz an. Mit einem Klick werden 120-Hz-Modi eingerichtet (einmalige Admin-Bestätigung am PC).',
     en: 'The Parsec display driver on your PC currently only exposes 60 Hz. Click once to configure 120 Hz modes (one-time admin confirmation on your PC).',
@@ -533,6 +539,11 @@ export const TRANSLATIONS = {
   'settings.clipboardSync.browserUnsupported': {
     de: 'Auf diesem Gerät nicht unterstützt: der Browser (z. B. Safari) gibt die Zwischenablage nur auf Tippen frei. Kopieren geht über den Zwischenablage-Knopf im Touchpad.',
     en: 'Not supported on this device: the browser (e.g. Safari) only shares the clipboard on a tap. Use the clipboard button on the touchpad instead.',
+  },
+  'noAccess.title': { de: 'Aktuell kein Zugriff', en: 'No access yet' },
+  'noAccess.text': {
+    de: 'Dieses Gerät ist gekoppelt, darf am PC aber noch nichts. Öffne am PC YFRemote und gib ihm unter „Dieser PC“ → „Gekoppelte Geräte“ Berechtigungen.',
+    en: 'This device is paired but not allowed to do anything on the PC yet. Open YFRemote on the PC and grant it permissions under "Dieser PC" → "Gekoppelte Geräte".',
   },
   'connection.stuck.title': { de: 'Verbindung hängt', en: 'Connection is stuck' },
   'connection.stuck.text': {
@@ -1278,9 +1289,9 @@ export const TRANSLATIONS = {
     de: 'Das Fenster am PC läuft als Administrator (z. B. Task-Manager), dort kommen Klicks und Tasten nur mit dem Schalter „Sperrbildschirm und UAC vom Handy bedienen“ im YFRemote-Fenster an.',
     en: 'The window on the PC runs as administrator (e.g. Task Manager). Clicks and keys only reach it with the switch "Sperrbildschirm und UAC vom Handy bedienen" in the YFRemote window.',
   },
-  'remoteService.error.mediaOnly': {
-    de: 'Dieses Gerät darf am PC nur Medien und Lautstärke steuern. Freigeben lässt es sich im Tray-Menü unter „Gekoppelte Geräte“.',
-    en: 'This device may only control media and volume on the PC. It can be given full access in the tray menu under "Gekoppelte Geräte".',
+  'remoteService.error.notAllowed': {
+    de: 'Das darf dieses Gerät nicht. Berechtigungen gibst du am anderen Gerät im YFRemote-Fenster unter „Gekoppelte Geräte“.',
+    en: 'This device is not allowed to do that. Grant permissions on the other device in the YFRemote window under "Gekoppelte Geräte".',
   },
 
   'pairingService.error.connectFailed': {

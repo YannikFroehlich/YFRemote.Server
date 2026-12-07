@@ -150,6 +150,25 @@ public sealed class ServerEndpointsTests
             $"/pair/status?token={Uri.EscapeDataString(payload.Token!)}",
             JsonOptions);
         Assert.IsTrue(status!.Valid);
+
+        // Gekoppelt, aber ohne Rechte: erst eine Freigabe am PC oeffnet etwas, und nur das Freigegebene.
+        var pairing = app.Services.GetRequiredService<PairingService>();
+        var device = pairing.GetPairedDevices().Single(entry => entry.ViaUsb);
+        Assert.AreEqual(DevicePermissions.None, device.Permissions);
+        Assert.AreEqual(HttpStatusCode.Forbidden, await GetStatusAsync("/media/cover", payload.Token!));
+        Assert.AreEqual(HttpStatusCode.Forbidden, await GetStatusAsync("/launch/apps", payload.Token!));
+
+        Assert.IsTrue(pairing.SetPermissions(device.Id, DevicePermissions.System));
+        Assert.AreEqual(HttpStatusCode.Forbidden, await GetStatusAsync("/media/cover", payload.Token!));
+        Assert.AreNotEqual(HttpStatusCode.Forbidden, await GetStatusAsync("/launch/apps", payload.Token!));
+    }
+
+    private async Task<HttpStatusCode> GetStatusAsync(string path, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("Authorization", $"Bearer {token}");
+        using var response = await httpClient.SendAsync(request);
+        return response.StatusCode;
     }
 
     private static HttpRequestMessage CreateUsbPairRequest(string deviceName)

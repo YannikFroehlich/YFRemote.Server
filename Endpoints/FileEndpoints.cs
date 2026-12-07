@@ -11,7 +11,7 @@ internal static class FileEndpoints
     {
         app.MapPost("/files", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Files) is null)
             {
                 return;
             }
@@ -82,7 +82,7 @@ internal static class FileEndpoints
         // GET /clipboard/text ist daher das Bearer-Token der eigentliche Schutz.
         app.MapGet("/files/{id:guid}", async (HttpContext context, Guid id) =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Files, originOptional: true) is not { } deviceId)
             {
                 return Results.Empty;
             }
@@ -105,10 +105,10 @@ internal static class FileEndpoints
 
         // Der Empfangsordner (FileTransfer:TargetDirectory) zum Durchblaettern am Geraet, damit
         // eine Datei vom PC nicht erst am PC angeboten werden muss. Gleiche Pruefung wie
-        // GET /files/{id}; "Nur Medien" bleibt draussen.
+        // GET /files/{id}; braucht das Recht "Dateien".
         app.MapGet("/folder", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Files, originOptional: true) is null)
             {
                 return;
             }
@@ -121,7 +121,7 @@ internal static class FileEndpoints
         // Eine Datei daraus. Jeder Abruf meldet sich wie eine angebotene Datei im Infobereich.
         app.MapGet("/folder/{name}", async (HttpContext context, string name) =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Files, originOptional: true) is not { } deviceId)
             {
                 return Results.Empty;
             }

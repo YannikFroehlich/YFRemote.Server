@@ -157,8 +157,10 @@ export class RemoteControlComponent {
   protected readonly systemTabKey = computed(() =>
     this.remote.serverPlatform() === 'android' ? 'shell.tabSystem.android' : 'shell.tabSystem',
   );
-  // "Nur Medien": Touchpad, Tastatur und Controller lehnt der PC ohnehin ab.
-  protected readonly mediaOnly = this.remote.mediaOnly;
+  /** Frisch per USB gekoppelt: der PC lehnt alles ab, bis ihm dort jemand Rechte gibt. */
+  protected readonly noAccess = computed(
+    () => this.status() === 'connected' && this.remote.permissions().length === 0,
+  );
   protected readonly iconPaths = REMOTE_ICON_PATHS;
   protected readonly settingsOpen = signal(false);
   /** Klein unter der Statusanzeige: Adresse, Neu verbinden, Trennen - frueher eine eigene Zeile. */
@@ -166,7 +168,7 @@ export class RemoteControlComponent {
   protected readonly serverName = this.remote.serverName;
   protected readonly activeView = signal<RemoteView>('remote');
   /** Tabs der Leiste: Reihenfolge aus den Einstellungen, ohne ausgeblendete und ohne die, die
-   *  dieser Server nicht hat (kein Controller-Treiber, kein OBS, "Nur Medien"). */
+   *  dieser Server nicht hat (kein Controller-Treiber, kein OBS) oder diesem Geraet nicht erlaubt. */
   protected readonly tabs = computed(() => {
     const { order, hidden } = this.remote.viewTabs();
     return order
@@ -179,11 +181,13 @@ export class RemoteControlComponent {
   // Den Mixer gibt es nur auf PC-Servern, die Systemanzeige nur mit bekanntem Server. Fallen sie weg
   // (Android-Server, /health fehlgeschlagen), sperrt der PC Eingaben oder blendet man den Tab in den
   // Einstellungen aus, verschwinden Tabs - ohne Wechsel bliebe die Ansicht leer. Den offenen
-  // Controller schliesst nur "Nur Medien", nicht ein kurz fehlender Treiber-Status.
+  // Controller schliesst nur ein fehlendes Recht, nicht ein kurz fehlender Treiber-Status.
   private readonly hiddenViewEffect = effect(() => {
     const view = this.activeView();
     const gone =
-      view === 'gamepad' ? this.mediaOnly() : !this.tabs().some((tab) => tab.view === view);
+      view === 'gamepad'
+        ? !this.remote.isAllowed('input')
+        : !this.tabs().some((tab) => tab.view === view);
     if (gone) {
       untracked(() => this.showView('remote'));
     }
@@ -327,7 +331,7 @@ export class RemoteControlComponent {
   }
 
   // Wie beim Profil: Tab des passenden Profils, ohne einen zurueck zum Tab von vorher. Einen Tab, den
-  // die Leiste gerade nicht zeigt (kein Controller-Treiber, "Nur Medien", ausgeblendet), laesst es aus.
+  // die Leiste gerade nicht zeigt (kein Controller-Treiber, kein Recht, ausgeblendet), laesst es aus.
   private applyProfileView(view: RemoteView | undefined): void {
     if (view !== undefined && this.tabs().some((tab) => tab.view === view)) {
       if (view !== this.activeView()) {

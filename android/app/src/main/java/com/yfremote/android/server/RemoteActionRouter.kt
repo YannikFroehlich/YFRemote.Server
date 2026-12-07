@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 //
 // Home/Back/Recents haben keine Windows-Entsprechung im Protokoll: WIN->Home, ESC->Back,
 // TAB+WIN->Recents (siehe PLAN.md, Stufe 4, "Entschieden").
-// Wortgleich mit RemoteActionHandler.MediaOnlyError - der Client zeigt dafuer einen uebersetzten Hinweis.
+// Wortgleich mit RemoteActionHandler.NotAllowedError - der Client zeigt dafuer einen uebersetzten Hinweis.
 const val MEDIA_ONLY_ERROR = "Not allowed for this device."
 
 // Wie IsMediaAction in RemoteActionHandler.cs, beschraenkt auf die Aktionen, die Android kennt:

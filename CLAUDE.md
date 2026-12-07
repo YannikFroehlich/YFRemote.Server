@@ -117,8 +117,8 @@ method on `WebApplication` per area (`WebSocketEndpoint`, `PairingEndpoints`, `F
 `IsAllowedOrigin`, `GetBearerToken`, and `AuthorizePairedDeviceAsync` — the shared gate of the
 `Bearer`-token endpoints (`POST /files`, `/clipboard/*`): 403 unless the `Origin` matches (a
 missing `Origin` is only tolerated with `originOptional: true`, i.e. `GET /clipboard/text`), 401
-without a valid token, 403 `Not allowed for this device.` for a "Nur Medien" device unless
-`mediaOnlyAllowed: true` (only `GET /media/cover`). A new endpoint of that kind should go through it rather than repeat those
+without a valid token, 403 `Not allowed for this device.` when the device lacks the required
+`DevicePermissions` flag. A new endpoint of that kind should go through it rather than repeat those
 checks. `/ws` (token in `?token=`, own warning logs, "Pairing required." body) and `DELETE /pair`
 (401 from `RemoveDeviceByToken`) deliberately do their own checks.
 Every endpoint with its gate, limits and status codes is described in
@@ -218,19 +218,25 @@ client IP
 previous "no auth" gap (see README "Sicherheit" section): reaching the bound port is no longer
 enough to send input, a device must first be paired.
 
-**Media-only devices.** Each device record carries `MediaOnly` (default `false`, so older
-`devices.json` files load as full access). The tray's "Gekoppelte Geräte" dialog sets it with
-"Nur Medien"/"Vollzugriff" (`PairingService.SetMediaOnly`, rolled back on a failed write) and then
-closes the device's open `/ws` connections, because the flag is read once per connection
-(`TryValidateToken(..., out mediaOnly)` → `RemoteActionSession.MediaOnly`); the Client reconnects on
-its own. `RemoteActionHandler.IsMediaAction` is the allowlist checked before dispatch: `MEDIA_*`/
-`VOLUME_*` single keys, `volume`, `mediaSeek`, `appVolume`, `audioOutput`, the Voicemeeter actions,
-the `apps`/`systemStats` subscriptions, `gamepadDisconnect` and `clipboardSync` with
-`enabled:false`. Everything else answers `Not allowed for this device.`, which the Client shows as a
-translated hint. Such a device also gets no `fileOffer` push. The Android app mirrors the flag and the device
-expiry in `PairingRepository` (see AGENTS.md, "Android support"). Every connection starts with
-`{"type":"access","mediaOnly"}` (`AccessMessage`), from which the Client hides the Touchpad,
-Keyboard and Controller tabs and the window switcher.
+**Permissions per device.** Each device record carries `DevicePermissions` flags (`Media`, `Input`,
+`Screen`, `Files`, `Clipboard`, `Notifications`, `System`), set in `MainWindow` with
+"Berechtigungen..." (`DevicePermissionsDialog`), "Nur Medien" or "Vollzugriff"
+(`PairingService.SetPermissions`, rolled back on a failed write). Full access is stored as
+`Permissions: null`, so it includes flags added later; every restricted device also gets
+`MediaOnly: true`, so that an older version does not read it as full access, and files from before the
+flags load through `MediaOnly`. Changing permissions closes the device's open connections and streams,
+because they are read once per connection (`RemoteActionSession.Permissions`); the Client reconnects on
+its own. `RemoteActionHandler.RequiredPermission` maps each `/ws` action to a flag - a new action without
+an entry needs full access - and `AuthorizePairedDeviceAsync` takes the flag for an HTTP endpoint.
+Anything else answers `Not allowed for this device.`, which the Client shows as a translated hint.
+`POST /pair/usb` pairs without a PIN but with `None`, because any app on the phone reaches the ADB
+tunnel; at most `MaxWaitingUsbDevices` such devices can wait, and `UsbDeviceWaiting` drives the tray
+balloon. `ViaUsb` is only for display and follows the last `/ws` connection
+(`RequestGuards.IsUsbTunnel`). Every connection starts with
+`{"type":"access","mediaOnly","permissions"}` (`AccessMessage`), from which the Client hides tabs
+(`VIEW_PERMISSIONS`) and shows "Aktuell kein Zugriff" for an empty list; `mediaOnly` is for older Clients.
+The Android server app still only knows `mediaOnly` (`PairingRepository`, see AGENTS.md, "Android
+support").
 
 ## Conventions in this codebase
 

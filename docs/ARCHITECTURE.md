@@ -40,8 +40,8 @@ feature.
 - `GET /pair/status` → lets a client check whether a previously-issued token is still valid
   without opening a WebSocket (`PairingService.IsValidToken`).
 - `DELETE /pair` → removes the device identified by the `Bearer` token
-  (`PairingService.RemoveDeviceByToken`) and force-closes any open `/ws` connection for that
-  device via `WebSocketConnectionRegistry.CloseConnections`.
+  (`PairingService.RemoveDeviceByToken`) and force-closes any open `/ws` connection and
+  `/screen/video`, `/screen/video/raw` or `/screen/audio` stream for that device via `WebSocketConnectionRegistry.CloseConnections`.
 - `POST /files` → multipart upload from the device, saved by `FileTransferService` to
   `FileTransfer:TargetDirectory` (default `Documents\YFRemote`, 2 GB cap via `FileTransfer:MaxFileSizeBytes`,
   also passed to `FormOptions.MultipartBodyLengthLimit` (own default 128 MB), counted on the actual

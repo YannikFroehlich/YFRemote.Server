@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using YFRemote.Server.Services;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Endpoints;
 
@@ -105,7 +106,9 @@ internal static class ScreenEndpoints
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
             var virtualDisplay = context.RequestServices.GetService<IVirtualDisplayService>();
-            var aborted = context.RequestAborted;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var registration = RegisterStream(context, deviceId, streamCts);
+            var aborted = streamCts.Token;
             try
             {
                 await capture.StreamVideoAsync(
@@ -168,7 +171,9 @@ internal static class ScreenEndpoints
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
             var virtualDisplay = context.RequestServices.GetService<IVirtualDisplayService>();
-            var aborted = context.RequestAborted;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var registration = RegisterStream(context, deviceId, streamCts);
+            var aborted = streamCts.Token;
             try
             {
                 await capture.StreamRawVideoAsync(
@@ -231,7 +236,9 @@ internal static class ScreenEndpoints
 
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
-            var aborted = context.RequestAborted;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var registration = RegisterStream(context, deviceId, streamCts);
+            var aborted = streamCts.Token;
             try
             {
                 await capture.CaptureAsync(
@@ -261,5 +268,24 @@ internal static class ScreenEndpoints
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             }
         });
+    }
+
+    // Wie bei /ws: Entkoppeln und "Nur Medien" beenden ueber die Registry auch laufende Streams, sonst
+    // saehe und hoerte das Geraet weiter zu, bis es selbst abbricht.
+    private static IDisposable RegisterStream(HttpContext context, Guid deviceId, CancellationTokenSource streamCts)
+    {
+        var registration = context.RequestServices
+            .GetRequiredService<WebSocketConnectionRegistry>()
+            .Register(deviceId, streamCts);
+
+        // Erneut pruefen: ein Entzug zwischen Einlass und Register hat diesen Stream noch nicht gesehen.
+        var pairing = context.RequestServices.GetRequiredService<PairingService>();
+        if (!pairing.TryValidateToken(RequestGuards.GetBearerToken(context.Request), out _, out var mediaOnly) || mediaOnly)
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            streamCts.Cancel();
+        }
+
+        return registration;
     }
 }

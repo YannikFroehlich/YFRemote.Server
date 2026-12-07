@@ -21,6 +21,16 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Android screen mirroring on Android 14+: sharing stopped as soon as a second stream was opened
+  (reconnect, rotation, quality change, screenshot). Video and JPEG now share one `VirtualDisplay`.
+  While one device watches the video, other devices get `503` instead of a second picture.
+- Unpairing a device or setting it to "Nur Medien" now also ends its running screen video and audio
+  streams (Windows and Android), not only its `/ws` connection.
+- Mouse button stuck after dragging on 120 Hz displays: the limit per connection is now 300 instead
+  of 120 messages per second, and releases (`mouseUp`, lifted touch or pen) are never dropped.
+
 ## [2.78.0] - 2026-12-07
 
 ### Added

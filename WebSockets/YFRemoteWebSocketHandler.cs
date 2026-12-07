@@ -21,12 +21,9 @@ public sealed class YFRemoteWebSocketHandler(
     internal const int MaxMessageBytes = 64 * 1024;
 
     // Ein gepairtes Gerät gilt bereits als vertrauenswürdig; das Limit schützt nur vor einer
-    // durchgehenden Flut (Bug oder Missbrauch). Bewegen/Scrollen sendet pro Animationsframe eine
-    // Nachricht (~60-120/s bei hoher Bildwiederholrate), daher deutlich darüber ansetzen.
-    internal const int MaxMessagesPerRateLimitWindow = 120;
-    // Stiftdaten im Zeichentablett laufen auf 120-240-Hz-Displays gleichmaessig alle ~8 ms, damit
-    // Programme wie Paint glatte Kurven statt eckiger Bursts zeichnen.
-    internal const int MaxPenMessagesPerRateLimitWindow = 300;
+    // durchgehenden Flut (Bug oder Missbrauch). Touchpad und Stift senden pro Animationsframe, auf
+    // 120-240-Hz-Displays also bis zu 240/s, dazu kommen Klicks und Tasten.
+    internal const int MaxMessagesPerRateLimitWindow = 300;
     private static readonly TimeSpan RateLimitWindow = TimeSpan.FromSeconds(1);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -47,7 +44,6 @@ public sealed class YFRemoteWebSocketHandler(
         logger.LogInformation("WebSocket client connected: {Client}", client);
 
         var rateLimiter = new FixedWindowRateLimiter(timeProvider, MaxMessagesPerRateLimitWindow, RateLimitWindow);
-        var penRateLimiter = new FixedWindowRateLimiter(timeProvider, MaxPenMessagesPerRateLimitWindow, RateLimitWindow);
         // Vibrationsmeldungen kommen auf einem Treiber-Thread, parallel zu den Antworten - ein
         // WebSocket erlaubt aber nur ein SendAsync gleichzeitig.
         var sendLock = new SemaphoreSlim(1, 1);
@@ -121,13 +117,14 @@ public sealed class YFRemoteWebSocketHandler(
                 }
 
                 RemoteActionResponse response;
-                var activeLimiter = IsPenMessage(receivedMessage.Payload) ? penRateLimiter : rateLimiter;
-                if (!activeLimiter.TryAcquire())
+                if (!rateLimiter.TryAcquire()
+                    && TryReadRequest(receivedMessage.Payload) is var rejected
+                    && !IsRelease(rejected))
                 {
                     logger.LogWarning("WebSocket client {Client} exceeded the message rate limit.", client);
                     response = RemoteActionResponse.Fail("Rate limit exceeded.") with
                     {
-                        RequestId = TryReadRequestId(receivedMessage.Payload)
+                        RequestId = rejected?.RequestId
                     };
                 }
                 else
@@ -190,57 +187,9 @@ public sealed class YFRemoteWebSocketHandler(
         }
     }
 
-    private static bool IsPenMessage(ReadOnlyMemory<byte>? payload)
-    {
-        if (payload is null || payload.Value.IsEmpty)
-        {
-            return false;
-        }
-
-        try
-        {
-            var reader = new Utf8JsonReader(payload.Value.Span);
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-            {
-                return false;
-            }
-
-            while (reader.Read())
-            {
-                if (reader.TokenType == JsonTokenType.EndObject)
-                {
-                    return false;
-                }
-
-                if (reader.TokenType == JsonTokenType.PropertyName)
-                {
-                    var isType = reader.ValueTextEquals("type"u8);
-                    if (!reader.Read())
-                    {
-                        return false;
-                    }
-
-                    if (isType)
-                    {
-                        return reader.TokenType == JsonTokenType.String
-                            && string.Equals(reader.GetString(), "pen", StringComparison.OrdinalIgnoreCase);
-                    }
-
-                    reader.Skip();
-                }
-            }
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        return false;
-    }
-
     // Die requestId gehoert auch in die Ablehnung, sonst wartet der Client auf die Antwort zu
     // einem Makro-Schritt, die nie kommt.
-    private static string? TryReadRequestId(ReadOnlyMemory<byte>? payload)
+    private static RemoteActionRequest? TryReadRequest(ReadOnlyMemory<byte>? payload)
     {
         if (payload is null)
         {
@@ -249,13 +198,24 @@ public sealed class YFRemoteWebSocketHandler(
 
         try
         {
-            return JsonSerializer.Deserialize<RemoteActionRequest>(payload.Value.Span, JsonOptions)?.RequestId;
+            return JsonSerializer.Deserialize<RemoteActionRequest>(payload.Value.Span, JsonOptions);
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    // Loslassen gilt auch ueber dem Limit (etwa wenn sich nach einem WLAN-Aussetzer alles staut):
+    // verworfen bliebe die Maustaste, der Finger oder der Stift am PC gedrueckt.
+    private static bool IsRelease(RemoteActionRequest? request) =>
+        request?.Type?.Trim().ToLowerInvariant() switch
+        {
+            "mouseup" => true,
+            "touch" => request.Points is null or { Count: 0 },
+            "pen" => request.Pen is null && request.PenPoints is null,
+            _ => false
+        };
 
     private static async Task<ReceivedMessage?> ReceiveMessageAsync(
         WebSocket socket,

@@ -320,7 +320,9 @@ new component the same, unless everything its template reads is a signal or an i
      `RemoteControlComponent.tabs` shows `RemoteService.viewTabs()` minus hidden tabs minus those
      `RemoteService.viewAvailable` rules out for this server; a new tab needs an entry in
      `PROFILE_VIEWS`, `VIEW_TAB_DETAILS` and, if a server can lack it, `viewAvailable`. The
-     settings' "Tabs" category edits a draft that "Speichern" stores via `saveViewTabs`.
+     settings' "Tabs" category edits a draft that "Speichern" stores via `saveViewTabs`; on an
+     Android server it omits PC-only tabs (`isViewSupportedOnPlatform` in `view-tabs.ts`) and uses
+     the `Gerät`/`Device` label for `system` (`viewTabLabelKey`).
 6. **`pairing.ts`**/**`pairing.service.ts`** (`PairingService`) — the app is gated behind a
    one-time PIN pairing step: a PIN shown in the server's tray menu is exchanged for a device
    token via `POST /pair`. `PairingService` exposes `token`/`isPaired`/`lastError` signals and

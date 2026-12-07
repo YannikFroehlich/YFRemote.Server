@@ -40,7 +40,12 @@ import { ThemeEditorDialogComponent } from './theme-editor-dialog.component';
 import { ThemeService } from './theme.service';
 import { Lang } from './translation';
 import { TranslationService } from './translation.service';
-import { DEFAULT_VIEW_TAB_SETTINGS, VIEW_TAB_DETAILS } from './view-tabs';
+import {
+  DEFAULT_VIEW_TAB_SETTINGS,
+  isViewSupportedOnPlatform,
+  VIEW_TAB_DETAILS,
+  viewTabLabelKey,
+} from './view-tabs';
 
 const CUSTOM_STYLE_PREFIX = 'custom:';
 
@@ -97,14 +102,21 @@ export class SettingsDialogComponent {
   protected readonly category = signal<SettingsCategory>('connection');
   // Wie die anderen Schalter erst mit "Speichern" uebernommen.
   protected readonly tabDraft = signal(this.remote.viewTabs());
+  protected readonly tabsHintKey = computed(() =>
+    this.remote.serverPlatform() === 'android' ? 'settings.tabs.hint.android' : 'settings.tabs.hint',
+  );
   protected readonly tabRows = computed(() => {
     const { order, hidden } = this.tabDraft();
-    return order.map((view) => ({
-      view,
-      ...VIEW_TAB_DETAILS[view],
-      visible: !hidden.includes(view),
-      available: this.remote.viewAvailable(view),
-    }));
+    const platform = this.remote.serverPlatform();
+    return order
+      .filter((view) => isViewSupportedOnPlatform(view, platform))
+      .map((view) => ({
+        view,
+        ...VIEW_TAB_DETAILS[view],
+        label: viewTabLabelKey(view, platform),
+        visible: !hidden.includes(view),
+        available: this.remote.viewAvailable(view),
+      }));
   });
   // Ueber die App-Bruecke, wo es eine gibt: im WebView der Android-App tut ein blob:-Link nichts.
   private readonly saveFile = inject(FILE_SAVER);
@@ -325,9 +337,20 @@ export class SettingsDialogComponent {
   }
 
   protected moveTab(index: number, offset: -1 | 1): void {
+    const rows = this.tabRows();
+    const fromView = rows[index]?.view;
+    const toView = rows[index + offset]?.view;
+    if (fromView === undefined || toView === undefined) {
+      return;
+    }
     this.tabDraft.update(({ order, hidden }) => {
+      const fromIndex = order.indexOf(fromView);
+      const toIndex = order.indexOf(toView);
+      if (fromIndex === -1 || toIndex === -1) {
+        return { order, hidden };
+      }
       const moved = [...order];
-      [moved[index], moved[index + offset]] = [moved[index + offset], moved[index]];
+      [moved[fromIndex], moved[toIndex]] = [moved[toIndex], moved[fromIndex]];
       return { order: moved, hidden };
     });
   }

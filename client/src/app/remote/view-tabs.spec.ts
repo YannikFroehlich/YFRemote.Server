@@ -1,8 +1,10 @@
 import { PROFILE_VIEWS } from './button-layout-profiles';
 import {
   DEFAULT_VIEW_TAB_SETTINGS,
+  isViewSupportedOnPlatform,
   normalizeViewTabSettings,
   parseStoredViewTabSettings,
+  viewTabLabelKey,
 } from './view-tabs';
 
 describe('view tab settings', () => {
@@ -34,5 +36,21 @@ describe('view tab settings', () => {
     expect(normalizeViewTabSettings({ hidden: ['remote', 'touchpad'] }).hidden).toEqual([
       'touchpad',
     ]);
+  });
+
+  it('filters out PC-only views on Android and uses the Android device label for system', () => {
+    expect(
+      PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, 'android')),
+    ).toEqual(['remote', 'touchpad', 'screen', 'keyboard', 'presentation', 'system']);
+    expect(
+      PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, 'windows')),
+    ).toEqual([...PROFILE_VIEWS]);
+    expect(
+      PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, null)),
+    ).toEqual([...PROFILE_VIEWS]);
+
+    expect(viewTabLabelKey('system', 'android')).toBe('shell.tabSystem.android');
+    expect(viewTabLabelKey('system', 'windows')).toBe('shell.tabSystem');
+    expect(viewTabLabelKey('remote', 'android')).toBe('Remote');
   });
 });

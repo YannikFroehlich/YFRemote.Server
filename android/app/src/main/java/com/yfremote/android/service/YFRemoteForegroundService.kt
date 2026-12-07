@@ -1,12 +1,15 @@
 package com.yfremote.android.service
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -16,6 +19,7 @@ import com.yfremote.android.SetupActivity
 import com.yfremote.android.accessibility.YFRemoteAccessibilityService
 import com.yfremote.android.ime.YFRemoteInputMethodService
 import com.yfremote.android.media.MediaStatusReader
+import com.yfremote.android.server.AndroidScreenCapture
 import com.yfremote.android.server.AppLauncher
 import com.yfremote.android.server.ClipboardBridge
 import com.yfremote.android.server.ClipboardOptions
@@ -38,6 +42,10 @@ class YFRemoteForegroundService : Service() {
     companion object {
         const val ACTION_STOP = "com.yfremote.android.action.STOP"
         const val ACTION_REGENERATE_PIN = "com.yfremote.android.action.REGENERATE_PIN"
+        const val ACTION_ENABLE_SCREEN_CAPTURE = "com.yfremote.android.action.ENABLE_SCREEN_CAPTURE"
+        const val ACTION_DISABLE_SCREEN_CAPTURE = "com.yfremote.android.action.DISABLE_SCREEN_CAPTURE"
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
         private const val ACTION_NOTIFICATION_DISMISSED = "com.yfremote.android.action.NOTIFICATION_DISMISSED"
         private const val CHANNEL_ID = "yfremote_service"
         private const val NOTIFICATION_ID = 1
@@ -52,6 +60,9 @@ class YFRemoteForegroundService : Service() {
         private set
 
     lateinit var fileOffers: FileOfferRepository
+        private set
+
+    lateinit var screenCapture: AndroidScreenCapture
         private set
 
     private lateinit var connectionRegistry: ConnectionRegistry
@@ -74,6 +85,13 @@ class YFRemoteForegroundService : Service() {
         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         val media = MediaStatusReader(applicationContext, audioManager)
         val appLauncher = AppLauncher(packageManager)
+        screenCapture = AndroidScreenCapture(applicationContext) {
+            handler.post {
+                if (isRunning) {
+                    startForegroundCompat(withMediaProjection = screenCapture.isActive)
+                }
+            }
+        }
         val router = RemoteActionRouter(
             audioManager = audioManager,
             accessibilityService = { YFRemoteAccessibilityService.instance },
@@ -95,6 +113,7 @@ class YFRemoteForegroundService : Service() {
             fileOffers = fileOffers,
             media = media,
             appLauncher = appLauncher,
+            screenCapture = screenCapture,
         )
     }
 
@@ -109,11 +128,38 @@ class YFRemoteForegroundService : Service() {
             if (isRunning) refreshNotification()
             return START_STICKY
         }
+        if (intent?.action == ACTION_ENABLE_SCREEN_CAPTURE) {
+            val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+            val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_RESULT_DATA)
+            }
+            if (resultCode == Activity.RESULT_OK && resultData != null) {
+                // Android 14 verlangt FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION vor getMediaProjection().
+                startForegroundCompat(withMediaProjection = true)
+                val started = screenCapture.start(resultCode, resultData)
+                if (!started) {
+                    startForegroundCompat(withMediaProjection = false)
+                }
+                server.start()
+                isRunning = true
+                return START_STICKY
+            }
+        }
+        if (intent?.action == ACTION_DISABLE_SCREEN_CAPTURE) {
+            screenCapture.stop()
+            if (isRunning) {
+                startForegroundCompat(withMediaProjection = false)
+            }
+            return START_STICKY
+        }
         // Weiter zu startForeground: aktualisiert die Benachrichtigung mit der neuen PIN und startet
         // den Server, falls Android den Dienst zwischenzeitlich beendet hatte (start() ist idempotent).
         if (intent?.action == ACTION_REGENERATE_PIN) pairing.regeneratePin()
 
-        startForeground(NOTIFICATION_ID, buildNotification())
+        startForegroundCompat(withMediaProjection = screenCapture.isActive)
         server.start()
         isRunning = true
         return START_STICKY
@@ -121,6 +167,7 @@ class YFRemoteForegroundService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(refreshRunnable)
+        screenCapture.stop()
         server.stop()
         // Direkt statt ueber onAllClosed: ob server.stop() die Verbindungen noch sauber beendet,
         // bevor der Prozess weg ist, ist nicht garantiert.
@@ -141,6 +188,20 @@ class YFRemoteForegroundService : Service() {
     fun setMediaOnly(deviceId: String, mediaOnly: Boolean) {
         if (!pairing.setMediaOnly(deviceId, mediaOnly)) return
         connectionRegistry.closeConnections(deviceId)
+    }
+
+    private fun startForegroundCompat(withMediaProjection: Boolean) {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val type = if (withMediaProjection) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+            startForeground(NOTIFICATION_ID, notification, type)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun refreshNotification() {
@@ -182,9 +243,11 @@ class YFRemoteForegroundService : Service() {
         handler.removeCallbacks(refreshRunnable)
         handler.postDelayed(refreshRunnable, Duration.between(Instant.now(), expiresAt).toMillis().coerceAtLeast(0) + 1000)
 
+        val text = getString(R.string.notification_text, pin) +
+            if (screenCapture.isActive) " · Bildschirm aktiv" else ""
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_text, pin))
+            .setContentText(text)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(contentIntent)
             .addAction(0, getString(R.string.notification_regenerate_pin), regeneratePinIntent)

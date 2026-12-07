@@ -28,6 +28,7 @@ class KtorServer(
     private val fileOffers: FileOfferRepository,
     private val media: MediaStatusReader,
     private val appLauncher: AppLauncher,
+    private val screenCapture: AndroidScreenCapture,
 ) {
     companion object {
         const val DEFAULT_PORT = 5050
@@ -68,6 +69,7 @@ class KtorServer(
                     fileOffers = fileOffers,
                     media = media,
                     appLauncher = appLauncher,
+                    screenCapture = screenCapture,
                     json = json,
                 )
             }

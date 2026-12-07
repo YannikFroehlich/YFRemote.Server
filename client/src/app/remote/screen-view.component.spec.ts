@@ -72,7 +72,7 @@ describe('ScreenViewComponent', () => {
     const sendFiles = vi.fn(async (_names: readonly string[]) => ({ success: true }));
     const sendFile = vi.fn(async (file: File) => ({ success: true, fileName: file.name }));
     const clipboardSyncSetting = signal(false);
-    const serverPlatform = signal<'windows' | 'linux'>('windows');
+    const serverPlatform = signal<'windows' | 'linux' | 'android'>('windows');
     const screenCursor = signal<string | null>(null);
     const watchScreenCursor = vi.fn((enabled: boolean) => screenCursor.set(enabled ? 'text' : null));
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:frame');
@@ -1445,6 +1445,15 @@ describe('ScreenViewComponent', () => {
     const { fixture, element } = await setup('blocked');
 
     expect(element.textContent).toContain('Sperrbildschirm');
+    fixture.destroy();
+  });
+
+  it('explains inactive screen sharing when connected to an Android server', async () => {
+    const { fixture, element, serverPlatform } = await setup('blocked');
+    serverPlatform.set('android');
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Bildschirm freigeben');
     fixture.destroy();
   });
 

@@ -3,9 +3,12 @@ package com.yfremote.android.accessibility
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityService.GestureResultCallback
 import android.accessibilityservice.GestureDescription
+import android.content.Context
 import android.graphics.Path
 import android.os.Build
+import android.util.DisplayMetrics
 import android.util.Log
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.yfremote.android.remote.ClipboardSendActivity
 import com.yfremote.android.remote.RingListenerService
@@ -40,9 +43,9 @@ class YFRemoteAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         overlay = VirtualCursorOverlay(this)
-        val metrics = resources.displayMetrics
-        cursorX = metrics.widthPixels / 2f
-        cursorY = metrics.heightPixels / 2f
+        val (w, h) = screenSize()
+        cursorX = w / 2f
+        cursorY = h / 2f
         Log.i(TAG, "Accessibility-Dienst verbunden.")
     }
 
@@ -75,14 +78,47 @@ class YFRemoteAccessibilityService : AccessibilityService() {
 
     /** Bewegt den virtuellen Cursor; setzt waehrend eines aktiven Drags die Gesture-Stroke fort. */
     fun moveCursor(deltaX: Int, deltaY: Int) {
-        val metrics = resources.displayMetrics
-        cursorX = (cursorX + deltaX).coerceIn(0f, metrics.widthPixels - 1f)
-        cursorY = (cursorY + deltaY).coerceIn(0f, metrics.heightPixels - 1f)
+        val (w, h) = screenSize()
+        cursorX = (cursorX + deltaX).coerceIn(0f, (w - 1).coerceAtLeast(0).toFloat())
+        cursorY = (cursorY + deltaY).coerceIn(0f, (h - 1).coerceAtLeast(0).toFloat())
 
         if (overlay == null) overlay = VirtualCursorOverlay(this)
         overlay?.show(cursorX, cursorY)
 
         activeStroke?.let { continueDragStroke(willContinue = true) }
+    }
+
+    /** Setzt den Cursor auf normierte Bildschirmkoordinaten (0..1, passend zu MediaProjection und dispatchGesture). */
+    fun moveCursorAbsolute(normX: Double, normY: Double) {
+        val (w, h) = screenSize()
+        cursorX = (normX.coerceIn(0.0, 1.0) * (w - 1).coerceAtLeast(0)).toFloat()
+        cursorY = (normY.coerceIn(0.0, 1.0) * (h - 1).coerceAtLeast(0)).toFloat()
+
+        if (overlay == null) overlay = VirtualCursorOverlay(this)
+        overlay?.show(cursorX, cursorY)
+
+        activeStroke?.let { continueDragStroke(willContinue = true) }
+    }
+
+    /** Tippt oder haelt direkt an normierten Bildschirmkoordinaten (Tab "Bildschirm"). */
+    fun screenClick(normX: Double, normY: Double, longPress: Boolean) {
+        val (w, h) = screenSize()
+        cursorX = (normX.coerceIn(0.0, 1.0) * (w - 1).coerceAtLeast(0)).toFloat()
+        cursorY = (normY.coerceIn(0.0, 1.0) * (h - 1).coerceAtLeast(0)).toFloat()
+        if (longPress) longPress() else tap()
+    }
+
+    private fun screenSize(): Pair<Int, Int> {
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            bounds.width().coerceAtLeast(1) to bounds.height().coerceAtLeast(1)
+        } else {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(metrics)
+            metrics.widthPixels.coerceAtLeast(1) to metrics.heightPixels.coerceAtLeast(1)
+        }
     }
 
     // Der Dienst laeuft weiter, solange er in den Einstellungen aktiv ist - ohne diesen Aufruf
@@ -131,9 +167,10 @@ class YFRemoteAccessibilityService : AccessibilityService() {
         val distance = kotlin.math.hypot(dx, dy).coerceIn(MIN_SCROLL_DISTANCE_PX, MAX_SCROLL_DISTANCE_PX)
         if (distance <= 0f) return
 
+        val (w, h) = screenSize()
         val scale = distance / kotlin.math.max(kotlin.math.hypot(dx, dy), 0.01f)
-        val endX = (cursorX + dx * scale).coerceIn(0f, resources.displayMetrics.widthPixels - 1f)
-        val endY = (cursorY + dy * scale).coerceIn(0f, resources.displayMetrics.heightPixels - 1f)
+        val endX = (cursorX + dx * scale).coerceIn(0f, (w - 1).coerceAtLeast(0).toFloat())
+        val endY = (cursorY + dy * scale).coerceIn(0f, (h - 1).coerceAtLeast(0).toFloat())
 
         val path = Path().apply {
             moveTo(cursorX, cursorY)

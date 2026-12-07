@@ -427,6 +427,59 @@ describe('App', () => {
     ]);
   });
 
+  it('hides PC-only tabs from settings on an Android server and reorders remaining tabs', async () => {
+    const pairingFetch = async (input: RequestInfo | URL): Promise<Response> => {
+      if (String(input).endsWith('/health')) {
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            service: 'YFRemote.Server',
+            platform: 'android',
+            name: 'Galaxy Tab',
+            screen: true,
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ valid: true }), { status: 200 });
+    };
+    const { fixture, sockets } = await setupApp({ autoConnect: true, pairingFetch });
+    const compiled = fixture.nativeElement as HTMLElement;
+    sockets[0].open();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    queryButton(compiled, 'Einstellungen').click();
+    fixture.detectChanges();
+    queryButtonByText(compiled, 'Tabs').click();
+    fixture.detectChanges();
+
+    const tabOrder = compiled.querySelector<HTMLElement>('.tab-order')!;
+    const rowNames = (): string[] =>
+      Array.from(tabOrder.querySelectorAll<HTMLElement>('.tab-order__name')).map(
+        (element) => element.childNodes[0]?.textContent?.trim() ?? '',
+      );
+
+    expect(rowNames()).toEqual(['Remote', 'Touchpad', 'Bildschirm', 'Tastatur', 'Folien', 'Gerät']);
+
+    // Verschieben muss trotz ausgeblendeter PC-Tabs direkt am sichtbaren Nachbarn tauschen.
+    queryButton(compiled, 'Gerät nach oben').click();
+    fixture.detectChanges();
+    expect(rowNames()).toEqual(['Remote', 'Touchpad', 'Bildschirm', 'Tastatur', 'Gerät', 'Folien']);
+
+    queryButton(compiled, 'Gerät nach oben').click();
+    fixture.detectChanges();
+    expect(rowNames()).toEqual(['Remote', 'Touchpad', 'Bildschirm', 'Gerät', 'Tastatur', 'Folien']);
+
+    queryButtonByText(compiled, 'Speichern').click();
+    fixture.detectChanges();
+
+    const mainTabs = Array.from(compiled.querySelectorAll('.view-tabs--main .view-tab')).map(
+      (tab) => tab.textContent?.trim(),
+    );
+    expect(mainTabs).toEqual(['Remote', 'Touchpad', 'Bildschirm', 'Gerät', 'Tastatur']);
+  });
+
   it('opens the tab of the matching profile for the app in front and goes back without one', async () => {
     const { fixture, sockets } = await setupApp({ autoConnect: true });
     const compiled = fixture.nativeElement as HTMLElement;

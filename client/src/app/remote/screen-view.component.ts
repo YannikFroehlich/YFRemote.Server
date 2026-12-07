@@ -169,6 +169,17 @@ export class ScreenViewComponent implements OnDestroy {
     }
   }
   protected readonly soundSupported = this.remote.audioAvailable;
+  protected readonly blockedKey = computed(() =>
+    this.remote.serverPlatform() === 'android' ? 'screen.blocked.android' : 'screen.blocked',
+  );
+  protected readonly altKey = computed(() =>
+    this.remote.serverPlatform() === 'android' ? 'screen.alt.android' : 'screen.alt',
+  );
+  protected readonly keyboardTitleKey = computed(() =>
+    this.remote.serverPlatform() === 'android'
+      ? 'screen.keyboardTitle.android'
+      : 'screen.keyboardTitle',
+  );
   protected readonly qualities = SCREEN_QUALITIES;
   protected readonly quality = this.remote.screenQuality;
   /** Aus dem Geraetefenster der Desktop-App: gleich im Vollbild beginnen. */

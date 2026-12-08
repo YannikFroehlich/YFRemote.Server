@@ -413,7 +413,8 @@ describe('RemoteService', () => {
     vi.advanceTimersByTime(1);
     await macro;
 
-    expect(sockets[0].sentMessages).toHaveLength(1);
+    // Der Ping nach 5 s Stille zaehlt nicht als Makroschritt.
+    expect(sockets[0].sentMessages.filter((m) => !m.includes('"ping"'))).toHaveLength(1);
     expect(remote.lastError()).toBe('Keine Bestätigung vom Server erhalten.');
   });
 
@@ -664,6 +665,65 @@ describe('RemoteService', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('connection check', () => {
+    const PING = JSON.stringify({ requestId: 'ping', type: 'ping' });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    it('opens a new connection when the server stays silent after a ping', () => {
+      const { remote, sockets } = setupRemoteService();
+      remote.connect();
+      sockets[0].open();
+
+      vi.advanceTimersByTime(5000);
+      expect(sockets[0].sentMessages).toEqual([PING]);
+      vi.advanceTimersByTime(7999);
+      expect(remote.status()).toBe('connected');
+      vi.advanceTimersByTime(1);
+
+      expect(sockets[0].closed).toBe(true);
+      expect(sockets.length).toBe(2);
+      expect(remote.status()).toBe('connecting');
+    });
+
+    it('keeps the connection while the server answers, even if it does not know the ping', () => {
+      const { remote, sockets } = setupRemoteService();
+      remote.connect();
+      sockets[0].open();
+
+      for (let i = 0; i < 5; i++) {
+        vi.advanceTimersByTime(5000);
+        sockets[0].receive(
+          JSON.stringify({ success: false, error: 'Unsupported action type.', requestId: 'ping' }),
+        );
+      }
+
+      expect(sockets[0].sentMessages.length).toBe(5);
+      expect(sockets.length).toBe(1);
+      expect(remote.lastError()).toBeNull();
+    });
+
+    it('pauses in the background and checks at once on return', () => {
+      const { remote, sockets } = setupRemoteService();
+      const visibility = vi.spyOn(document, 'visibilityState', 'get');
+      remote.connect();
+      sockets[0].open();
+
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(60000);
+      expect(sockets[0].sentMessages).toEqual([]);
+
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(sockets[0].sentMessages).toEqual([PING]);
+      expect(sockets.length).toBe(1);
+    });
   });
 
   it('watches the app in front only after the profile switch is turned on', async () => {

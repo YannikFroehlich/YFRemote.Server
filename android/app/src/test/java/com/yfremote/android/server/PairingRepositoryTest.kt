@@ -82,6 +82,43 @@ class PairingRepositoryTest {
     }
 
     @Test
+    fun `an expired lockout starts counting from zero`() {
+        var now = Instant.parse("2026-01-01T00:00:00Z")
+        val repository = PairingRepository(tempDir, clock = { now })
+        val pin = repository.getCurrentPin().first
+        val wrongPin = if (pin == "000000") "000001" else "000000"
+        repeat(5) { repository.tryPair(wrongPin, "x", "10.0.0.5") }
+        assertFalse(repository.tryPair(pin, "x", "10.0.0.5").success)
+
+        now = now.plusSeconds(61)
+        repository.tryPair(wrongPin, "x", "10.0.0.5")
+
+        assertTrue(repository.tryPair(pin, "x", "10.0.0.5").success)
+    }
+
+    @Test
+    fun `damaged or missing device list is restored from the copy`() {
+        val token = requireNotNull(repository.tryPair(repository.getCurrentPin().first, "Test-Handy", "127.0.0.1").token)
+        val file = File(tempDir, "devices.json")
+
+        file.writeText("{ kaputt")
+        assertTrue(PairingRepository(tempDir).isValidToken(token))
+
+        file.delete()
+        assertTrue(PairingRepository(tempDir).isValidToken(token))
+    }
+
+    @Test
+    fun `an unpaired device does not come back with the copy`() {
+        val token = requireNotNull(repository.tryPair(repository.getCurrentPin().first, "Test-Handy", "127.0.0.1").token)
+        assertTrue(repository.removeDevice(repository.getPairedDevices().single().id))
+
+        File(tempDir, "devices.json").writeText("")
+
+        assertFalse(PairingRepository(tempDir).isValidToken(token))
+    }
+
+    @Test
     fun `removing a device invalidates its token`() {
         val pin = repository.getCurrentPin().first
         val token = requireNotNull(repository.tryPair(pin, "Test-Handy", "127.0.0.1").token)

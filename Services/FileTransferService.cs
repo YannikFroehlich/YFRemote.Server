@@ -38,11 +38,12 @@ public sealed class FileTransferService(FileTransferOptions options, ILogger<Fil
     {
         Directory.CreateDirectory(options.TargetDirectory);
 
-        var targetPath = ResolveUniquePath(SanitizeFileName(requestedFileName));
+        var output = CreateUniqueFile(SanitizeFileName(requestedFileName));
+        var targetPath = output.Name;
 
         try
         {
-            await using (var output = File.Create(targetPath))
+            await using (output)
             {
                 await CopyWithLimitAsync(content, output, options.MaxFileSizeBytes, cancellationToken);
             }
@@ -85,23 +86,23 @@ public sealed class FileTransferService(FileTransferOptions options, ILogger<Fil
         return fileName;
     }
 
-    private string ResolveUniquePath(string fileName)
+    // CreateNew prueft und legt in einem Schritt an: zwei gleichzeitige Uploads mit demselben Namen
+    // bekommen so nie dieselbe Datei.
+    private FileStream CreateUniqueFile(string fileName)
     {
-        var candidatePath = Path.Combine(options.TargetDirectory, fileName);
-        if (!File.Exists(candidatePath))
-        {
-            return candidatePath;
-        }
-
         var nameWithoutExtension = Path.GetFileNameWithoutExtension(fileName);
         var extension = Path.GetExtension(fileName);
+        var candidatePath = Path.Combine(options.TargetDirectory, fileName);
 
         for (var suffix = 2; ; suffix++)
         {
-            candidatePath = Path.Combine(options.TargetDirectory, $"{nameWithoutExtension} ({suffix}){extension}");
-            if (!File.Exists(candidatePath))
+            try
             {
-                return candidatePath;
+                return new FileStream(candidatePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+            catch (IOException) when (File.Exists(candidatePath))
+            {
+                candidatePath = Path.Combine(options.TargetDirectory, $"{nameWithoutExtension} ({suffix}){extension}");
             }
         }
     }

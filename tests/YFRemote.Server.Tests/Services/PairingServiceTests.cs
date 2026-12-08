@@ -373,6 +373,26 @@ public sealed class PairingServiceTests
     }
 
     [TestMethod]
+    public void TryPair_AfterTheLockoutExpired_CountsFromTheStart()
+    {
+        var service = CreateService();
+        var validPin = service.GetCurrentPin().Pin;
+        var invalidPin = validPin == "000000" ? "000001" : "000000";
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Pair(service, invalidPin, clientIp: "192.0.2.10");
+        }
+
+        timeProvider.Advance(TimeSpan.FromSeconds(60));
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.AreEqual("PIN ungültig.", Pair(service, invalidPin, clientIp: "192.0.2.10").Error);
+        }
+
+        StringAssert.Contains(Pair(service, validPin, clientIp: "192.0.2.10").Error!, "Zu viele Fehlversuche");
+    }
+
+    [TestMethod]
     public void TryPair_LockoutSurvivesServiceRestart()
     {
         var service = CreateService();

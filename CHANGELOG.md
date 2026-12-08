@@ -27,6 +27,11 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   profiles, buttons and macros through the PC. Off by default, full access only. If both sides
   changed, the app asks which layouts to keep.
 
+### Security
+
+- Clipboard sync no longer sends content that a password manager marked as confidential (Windows,
+  Linux and the Android app). Fetching the clipboard by hand ("Vom PC holen") still works.
+
 ## [2.79.0] - 2026-12-08
 
 ### Added

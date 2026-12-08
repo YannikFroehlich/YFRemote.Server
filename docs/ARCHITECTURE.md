@@ -427,7 +427,12 @@ Until v2.68.1 it was 1 s everywhere. Media is
 subscribed for every connection and announces the current state on subscribe; the clipboard
 broadcaster is subscribed only after the device sends `{"type":"clipboardSync","enabled":true}`
 (kept in the connection's `RemoteActionSession`), and it never sends content that was already in
-the clipboard when sync started. `ClipboardReadNotifier.NotifySyncEnabled` shows a tray balloon
+the clipboard when sync started. Nor does it send content the source app marked as confidential
+(`IClipboardService.IsSensitiveAsync`, checked before and after reading): on Windows
+`ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, or a 0 in
+`CanIncludeInClipboardHistory`/`CanUploadToCloudClipboard`, on Linux `x-kde-passwordManagerHint`. The
+Android app checks `EXTRA_IS_SENSITIVE` before sending. `GET /clipboard/*` still returns such content,
+because the user asks for it on the device. `ClipboardReadNotifier.NotifySyncEnabled` shows a tray balloon
 once per device and run. Windows notifications work the same way (`{"type":"notifications","enabled"}`,
 Client setting "Windows-Benachrichtigungen anzeigen", Windows server only, own balloon via
 `NotifyNotificationsEnabled`): `WindowsNotificationReader` polls `UserNotificationListener` and

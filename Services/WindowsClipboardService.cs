@@ -54,6 +54,23 @@ public sealed class WindowsClipboardService : IClipboardService, IDisposable
         ? GetClipboardSequenceNumber().ToString(CultureInfo.InvariantCulture)
         : null);
 
+    public Task<bool> IsSensitiveAsync() =>
+        RunOnStaThread(() => Clipboard.GetDataObject() is { } data && IsSensitive(data));
+
+    // Dieselben Markierungen beachten der Windows-Zwischenablageverlauf und die Cloud-Zwischenablage;
+    // "Clipboard Viewer Ignore" ist die aeltere Absprache unter Passwortmanagern. Bei den ersten beiden
+    // zaehlt, dass es sie gibt, bei den anderen der DWORD 0 ("nicht erlaubt").
+    internal static bool IsSensitive(IDataObject data) =>
+        data.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing", autoConvert: false)
+        || data.GetDataPresent("Clipboard Viewer Ignore", autoConvert: false)
+        || IsDenied(data, "CanIncludeInClipboardHistory")
+        || IsDenied(data, "CanUploadToCloudClipboard");
+
+    private static bool IsDenied(IDataObject data, string format) =>
+        data.GetDataPresent(format, autoConvert: false)
+        && data.GetData(format, autoConvert: false) is MemoryStream { Length: >= sizeof(int) } value
+        && BitConverter.ToInt32(value.ToArray()) == 0;
+
     public Task SetFilesAsync(IReadOnlyList<string> paths) => RunOnStaThread(() =>
     {
         var files = new StringCollection();

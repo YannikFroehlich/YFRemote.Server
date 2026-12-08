@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android app: the permanent "Verbunden mit ..." notification has a "Stoppen" button. It turns the
+  background connection to the PC off, like "Verbindung ausschalten" in the settings. It stays off
+  until you turn it on again there.
+
 ## [2.80.0] - 2026-12-08
 
 ### Added

@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.82.0] - 2026-12-08
+
 ### Added
 
 - Android app: quick settings tile "PC-Verbindung" turns the background connection to the PC on and

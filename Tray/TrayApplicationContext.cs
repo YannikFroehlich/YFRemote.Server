@@ -23,6 +23,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly FileTransferService fileTransferService;
     private readonly FileOfferService fileOfferService;
     private readonly ClipboardReadNotifier clipboardReadNotifier;
+    private readonly PhoneReplies phoneReplies;
     private readonly PhoneToasts phoneToasts;
     private readonly ScreenViewNotifier screenViewNotifier;
     private readonly IGamepadService gamepadService;
@@ -76,6 +77,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         fileTransferService = app.Services.GetRequiredService<FileTransferService>();
         fileOfferService = app.Services.GetRequiredService<FileOfferService>();
         clipboardReadNotifier = app.Services.GetRequiredService<ClipboardReadNotifier>();
+        phoneReplies = app.Services.GetRequiredService<PhoneReplies>();
         screenViewNotifier = app.Services.GetRequiredService<ScreenViewNotifier>();
         gamepadService = app.Services.GetRequiredService<IGamepadService>();
         virtualDisplayService = app.Services.GetService<IVirtualDisplayService>();
@@ -103,8 +105,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         clipboardReadNotifier.PhoneNotificationReceived += OnPhoneNotification;
         clipboardReadNotifier.PhoneNotificationRemoved += OnPhoneNotificationRemoved;
         // Am PC weggeklickt: das Handy entfernt sie auch.
-        phoneToasts = new PhoneToasts((deviceId, id) =>
-            connectionRegistry.Push(deviceId, new DismissPhoneNotificationMessage(id)));
+        phoneToasts = new PhoneToasts(
+            (deviceId, id) => connectionRegistry.Push(deviceId, new DismissPhoneNotificationMessage(id)),
+            OnPhoneReply);
         screenViewNotifier.Started += OnScreenViewStarted;
         screenViewNotifier.AudioStarted += OnScreenAudioStarted;
         shutdownTimer.Changed += OnShutdownTimerChanged;
@@ -557,6 +560,26 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 notification.Title.Length > 0 ? notification.Title : notification.App,
                 notification.Text.Length > 0 ? $"{notification.Text}\n{source}" : source);
         });
+
+    // Der Text steht in der Meldung, damit er nicht verloren ist.
+    private async void OnPhoneReply(PhoneNotification notification, string text)
+    {
+        if (notification is not { DeviceId: { } deviceId, Id: { } id } || await phoneReplies.SendAsync(deviceId, id, text))
+        {
+            return;
+        }
+
+        logger.LogWarning("The phone did not confirm a reply to a notification.");
+        if (!exiting)
+        {
+            uiDispatcher.BeginInvoke(() =>
+                notifyIcon.ShowBalloonTip(
+                    4000,
+                    "Antwort wohl nicht gesendet",
+                    $"\"{notification.DeviceName}\" hat sie nicht bestätigt: {(text.Length > 150 ? text[..150] + "…" : text)}",
+                    ToolTipIcon.Warning));
+        }
+    }
 
     private void OnPhoneNotificationRemoved(Guid deviceId, string id) => phoneToasts.Remove(deviceId, id);
 

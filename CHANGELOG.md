@@ -25,6 +25,10 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 - Android app: quick settings tile "PC-Verbindung" turns the background connection to the PC on and
   off and shows its state. Press and hold it to open the settings.
+- Reply to phone messages on the PC: if the phone app allows a reply in its notification (WhatsApp,
+  SMS and others), the Windows notification has a text field and "Senden". It also works later from
+  the notification center while YFRemote is running. If the phone does not confirm the reply,
+  YFRemote says so. Needs the new version on the PC and the phone, and Windows 10 1903 or newer.
 - Custom buttons and macros have a new step type "PC": switch the audio output, display mode,
   brightness of all displays, power mode and microphone mute, lock the PC or turn the display off.
   On Linux only the audio output and locking.

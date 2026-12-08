@@ -454,7 +454,11 @@ Showing and `History.Remove` under that ID were checked on the dev PC on 2026-11
 device id, tag the phone's `id` (hex, at most 16 characters): `phoneNotificationRemoved` removes it,
 and dismissing it on the PC (`ToastDismissalReason.UserCanceled`) pushes
 `{"type":"dismissPhoneNotification","id"}` to that device via `WebSocketConnectionRegistry.Push`
-(which also carries "ring"). A dev run without the shortcut falls back to a balloon. Clearing it
+(which also carries "ring"). With `canReply` the toast has a text field: `PhoneReplies` pushes
+`replyPhoneNotification` and waits 10 s for the phone's `phoneReplyResult`, otherwise the tray reports
+the reply as not sent. `Activated` also fires from the notification center as long as the process runs
+and holds the `ToastNotification` (checked on the dev PC on 2026-12-08).
+A dev run without the shortcut falls back to a balloon. Clearing it
 later from the notification center raises no event and stays on the phone. `phoneStatus`
 (`batteryLevel` 0-100, `charging`, allowed for "Nur Medien") is kept per device in the registry
 while it is connected and shown in the device table ("Verbunden · Akku 80 %, lädt") and the tray

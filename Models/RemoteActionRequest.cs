@@ -15,6 +15,12 @@ public sealed record RemoteActionRequest
 
     public string? Icon { get; init; }
 
+    // phoneNotification: das Handy kann eine Antwort an die App weitergeben.
+    public bool? CanReply { get; init; }
+
+    // phoneReplyResult: die Antwort mit der Kennung Id ging an die App.
+    public bool? Sent { get; init; }
+
     // phoneStatus: Akkustand des Handys in Prozent und ob es laedt.
     public int? BatteryLevel { get; init; }
 

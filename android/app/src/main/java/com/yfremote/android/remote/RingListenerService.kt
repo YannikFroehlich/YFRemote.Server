@@ -87,6 +87,8 @@ class RingListenerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // "Stoppen" in der Benachrichtigung: wie "Verbindung ausschalten" in der App, bleibt also auch nach einem Neustart aus.
+        if (intent?.action == ACTION_STOP) setEnabled(this, false)
         if (!isEnabled(this)) {
             updateStatus(Status(ConnectionState.DISABLED))
             stopSelf()
@@ -308,6 +310,12 @@ class RingListenerService : Service() {
             openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val stop = PendingIntent.getService(
+            this,
+            NOTIFICATION_ID,
+            Intent(this, RingListenerService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val title = when (status.state) {
             ConnectionState.CONNECTED -> getString(R.string.listener_title_connected, status.deviceName.orEmpty())
             ConnectionState.CONNECTING -> getString(R.string.listener_title_connecting, status.deviceName.orEmpty())
@@ -319,6 +327,7 @@ class RingListenerService : Service() {
             .setContentTitle(title)
             .setContentText(notificationSubtitle(status.state, forwardsNotifications(this), syncsClipboard(this)))
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, getString(R.string.notification_stop), stop).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
@@ -338,6 +347,7 @@ class RingListenerService : Service() {
     }
 
     companion object {
+        private const val ACTION_STOP = "com.yfremote.android.action.STOP_LISTENER"
         private const val NOTIFICATION_ID = 5
         private const val LEGACY_CHANNEL_ID = "yfremote_listener"
         private const val CHANNEL_ID = "yfremote_connection"

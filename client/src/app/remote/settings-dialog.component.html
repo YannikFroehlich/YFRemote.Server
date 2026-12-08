@@ -499,13 +499,16 @@
 
               <label class="field" for="layout-profile">
                 <span>{{ i18n.t('settings.profiles.active.label') }}</span>
-                <select
-                  id="layout-profile"
-                  [value]="layout.activeProfileId()"
-                  (change)="selectProfile($event)"
-                >
+                <select id="layout-profile" (change)="selectProfile($event)">
+                  <!-- [selected] statt [value] am select: der setzt sich, bevor ein neues Profil in der
+                       Liste steht. -->
                   @for (profile of layout.profiles(); track profile.id) {
-                    <option [value]="profile.id">{{ profile.name }}</option>
+                    <option
+                      [value]="profile.id"
+                      [selected]="profile.id === layout.activeProfileId()"
+                    >
+                      {{ profile.name }}
+                    </option>
                   }
                 </select>
               </label>
@@ -559,6 +562,49 @@
                   </div>
                 }
                 <p class="settings-hint">{{ i18n.t('settings.profiles.apps.hint') }}</p>
+              }
+
+              <button
+                class="snap-switch"
+                type="button"
+                role="switch"
+                [attr.aria-checked]="layoutSync.enabled()"
+                [disabled]="!layoutSync.supported() && !layoutSync.enabled()"
+                (click)="layoutSync.setEnabled(!layoutSync.enabled())"
+              >
+                <span class="switch-indicator" aria-hidden="true"></span>
+                <span>{{ i18n.t('settings.profiles.sync') }}</span>
+              </button>
+              @if (layoutSync.conflict()) {
+                <div class="confirm-row" role="alert">
+                  <span>{{ i18n.t('layoutSync.conflict.text') }}</span>
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    (click)="layoutSync.usePcLayouts()"
+                  >
+                    {{ i18n.t('layoutSync.conflict.usePc') }}
+                  </button>
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    (click)="layoutSync.useDeviceLayouts()"
+                  >
+                    {{ i18n.t('layoutSync.conflict.useDevice') }}
+                  </button>
+                </div>
+              } @else {
+                <p class="settings-hint">
+                  {{
+                    i18n.t(
+                      !layoutSync.supported()
+                        ? 'settings.profiles.sync.unsupported'
+                        : layoutSync.failed()
+                          ? 'settings.profiles.sync.failed'
+                          : 'settings.profiles.sync.hint'
+                    )
+                  }}
+                </p>
               }
 
               <div class="profile-create-row">

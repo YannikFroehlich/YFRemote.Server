@@ -27,6 +27,7 @@ import { HOME_SCREEN_HINT_STORAGE_KEY } from './server-config';
 import { SettingsDialogComponent } from './settings-dialog.component';
 import { SystemStatsComponent } from './system-stats.component';
 import { TouchpadComponent } from './touchpad/touchpad.component';
+import { LayoutSyncService } from './layout-sync.service';
 import { TranslationService } from './translation.service';
 import { MixerComponent } from './mixer.component';
 import { ObsComponent } from './obs.component';
@@ -130,6 +131,7 @@ export class RemoteControlComponent {
   });
   // Lebt, solange die Fernbedienung offen ist - sonst haette niemand die Zwischenablage im Blick.
   private readonly clipboardSync = inject(ClipboardSyncService);
+  protected readonly layoutSync = inject(LayoutSyncService);
   // Media-Benachrichtigung der Android-App; ausserhalb der App tut der Dienst nichts.
   private readonly mediaBridge = inject(MediaBridgeService);
   protected dismissHomeScreenHint(): void {

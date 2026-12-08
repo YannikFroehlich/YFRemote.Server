@@ -584,6 +584,7 @@ internal static class Program
             .GetSection(PairingStorageOptions.SectionName)
             .Get<PairingStorageOptions>() ?? new PairingStorageOptions();
         builder.Services.AddSingleton(pairingStorageOptions);
+        builder.Services.AddSingleton<LayoutStore>();
         builder.Services.AddSingleton<PairingService>();
         builder.Services.AddHostedService<NetworkDiscoveryResponder>();
 
@@ -648,6 +649,7 @@ internal static class Program
         app.MapPairingEndpoints();
         app.MapFileEndpoints();
         app.MapClipboardEndpoints();
+        app.MapLayoutEndpoints();
         app.MapMediaEndpoints();
         app.MapLaunchEndpoints();
         app.MapWindowEndpoints();

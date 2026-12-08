@@ -652,6 +652,7 @@ public sealed class RemoteActionHandlerTests
     [DataRow("screenCursor", null, DevicePermissions.Screen)]
     [DataRow("clipboardSync", null, DevicePermissions.Clipboard)]
     [DataRow("phoneNotification", null, DevicePermissions.Notifications)]
+    [DataRow("phoneReplyResult", null, DevicePermissions.Notifications)]
     [DataRow("launch", null, DevicePermissions.System)]
     [DataRow("obsStream", null, DevicePermissions.System)]
     [DataRow("unbekannt", null, DevicePermissions.All)]
@@ -772,9 +773,14 @@ public sealed class RemoteActionHandlerTests
             new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "1a2b", Title = "T" }, session).Success);
         Assert.AreEqual(deviceId, received?.DeviceId);
         Assert.AreEqual("1a2b", received?.Id);
+        Assert.IsFalse(received?.CanReply);
         Assert.IsTrue(handler.Handle(
-            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "not hex!" }, session).Success);
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "1a2b", CanReply = true }, session).Success);
+        Assert.IsTrue(received?.CanReply);
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "not hex!", CanReply = true }, session).Success);
         Assert.IsNull(received?.Id);
+        Assert.IsFalse(received?.CanReply);
 
         var fakePng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x02 };
         Assert.IsTrue(handler.Handle(

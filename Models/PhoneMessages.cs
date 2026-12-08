@@ -8,3 +8,9 @@ public sealed record DismissPhoneNotificationMessage(string Id)
 {
     public string Type => "dismissPhoneNotification";
 }
+
+// Am PC getippte Antwort auf die Handy-Benachrichtigung Id; die App bestaetigt mit "phoneReplyResult" und ReplyId.
+public sealed record ReplyPhoneNotificationMessage(string Id, string ReplyId, string Text)
+{
+    public string Type => "replyPhoneNotification";
+}

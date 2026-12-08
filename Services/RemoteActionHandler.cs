@@ -32,7 +32,8 @@ public sealed partial class RemoteActionHandler(
     IObsService? obs = null,
     PollingBroadcaster<ObsMessage>? obsStatus = null,
     PollingBroadcaster<ScreenCursorMessage>? screenCursor = null,
-    WebSocketConnectionRegistry? connectionRegistry = null)
+    WebSocketConnectionRegistry? connectionRegistry = null,
+    PhoneReplies? phoneReplies = null)
 {
     private const int MaxShutdownTimerMinutes = 24 * 60;
     private const double MaxSeekSeconds = 24 * 60 * 60;
@@ -102,6 +103,7 @@ public sealed partial class RemoteActionHandler(
                 "notifications" => HandleNotifications(request, session),
                 "phonenotification" => HandlePhoneNotification(request, session),
                 "phonenotificationremoved" => HandlePhoneNotificationRemoved(request, session),
+                "phonereplyresult" => HandlePhoneReplyResult(request, session),
                 "phonestatus" => HandlePhoneStatus(request, session),
                 "systemstats" => HandleSystemStats(request, session),
                 "voicemeeter" => HandleVoicemeeterWatch(request, session),
@@ -189,6 +191,7 @@ public sealed partial class RemoteActionHandler(
             "screencursor" => DevicePermissions.Screen,
             "clipboardsync" => DevicePermissions.Clipboard,
             "notifications" or "dismissnotification" or "phonenotification" or "phonenotificationremoved"
+                or "phonereplyresult"
                 => DevicePermissions.Notifications,
             "shutdown" or "restart" or "sleep" or "lock" or "displayoff" or "shutdowntimer" or "launch" or "focuswindow"
                 or "minimizewindow" or "closewindow" or "killwindow" or "killprocess" or "micmute" or "displaymode"
@@ -863,7 +866,8 @@ public sealed partial class RemoteActionHandler(
                 request.Text?.Trim() ?? "",
                 session.DeviceId,
                 id,
-                iconPng));
+                iconPng,
+                request.CanReply == true && id is not null && session.DeviceId is not null));
         return RemoteActionResponse.Ok();
     }
 
@@ -903,6 +907,22 @@ public sealed partial class RemoteActionHandler(
         }
 
         clipboardReadNotifier.NotifyPhoneNotificationRemoved(deviceId, request.Id!);
+        return RemoteActionResponse.Ok();
+    }
+
+    private RemoteActionResponse HandlePhoneReplyResult(RemoteActionRequest request, RemoteActionSession? session)
+    {
+        if (phoneReplies is null || session?.DeviceId is not { } deviceId)
+        {
+            return Fail("Phone notifications are not supported.");
+        }
+
+        if (request.Id is not { } replyId || request.Sent is not { } sent)
+        {
+            return Fail("Action 'phoneReplyResult' requires id and sent.");
+        }
+
+        phoneReplies.Complete(deviceId, replyId, sent);
         return RemoteActionResponse.Ok();
     }
 

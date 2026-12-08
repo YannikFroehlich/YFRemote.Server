@@ -107,7 +107,10 @@ shows the live connection state ("YFRemote – Verbunden mit <PC>", "Verbinde mi
   (`MediaAccessListener.idOf`). On Windows, `PhoneToasts` caches the validated PNG by hash in
   `%LOCALAPPDATA%\YFRemote\toast-icons\` and displays it via `appLogoOverride` in the toast. Removing it on the phone sends `phoneNotificationRemoved` with that
   id; a `dismissPhoneNotification` push from the PC (dismissed there) makes the listener
-  `cancelNotification` it. "Apps auswählen" lists every app that has posted one since
+  `cancelNotification` it. `canReply: true` marks a notification with a free-form `RemoteInput`; the push
+  `{"type":"replyPhoneNotification","id","replyId","text"}` hands the text to that action and is answered
+  with `{"type":"phoneReplyResult","id":replyId,"sent"}`. The app's own update that repeats the reply is
+  not forwarded. "Apps auswählen" lists every app that has posted one since
   (`seenApps`) with a checkbox; unticked ones (`mutedApps`) are not sent, new apps are. The PC shows
   them as Windows notifications, see ARCHITECTURE.md.
 - The service also reports the battery (`ACTION_BATTERY_CHANGED`, only on a new level or charging

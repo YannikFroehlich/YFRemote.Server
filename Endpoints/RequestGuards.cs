@@ -1,3 +1,5 @@
+using System.Net;
+using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 
 namespace YFRemote.Server.Endpoints;
@@ -17,6 +19,12 @@ internal static class RequestGuards
         var expectedOrigin = $"{request.Scheme}://{request.Host}";
         return string.Equals(origin, expectedOrigin, StringComparison.OrdinalIgnoreCase);
     }
+
+    // Durch den ADB-Tunnel kommt ein USB-Geraet lokal und mit seinem festen Port im Host an.
+    internal static bool IsUsbTunnel(HttpContext context) =>
+        context.Connection.RemoteIpAddress is { } remoteIp
+        && IPAddress.IsLoopback(remoteIp)
+        && context.Request.Host.Port == IUsbBridgeState.UsbDevicePort;
 
     internal static string? GetBearerToken(HttpRequest request)
     {
@@ -41,12 +49,12 @@ internal static class RequestGuards
     // Gemeinsamer Einlass der Bearer-Token-Endpunkte (/files, /clipboard/*): 403 ohne passenden
     // Origin, 401 ohne gueltiges Token. Liefert die Geraete-ID, oder null, wenn die Ablehnung schon
     // geschrieben ist. originOptional erlaubt einen fehlenden Origin (Same-Origin-GET), nie einen
-    // fremden. Ein Geraet mit "Nur Medien" bekommt 403, ausser bei mediaOnlyAllowed.
+    // fremden. 403 auch, wenn dem Geraet das Recht dafuer fehlt.
     // /ws und DELETE /pair pruefen bewusst selbst (Token-Quelle, Logs, Antworttexte).
     internal static async Task<Guid?> AuthorizePairedDeviceAsync(
         HttpContext context,
-        bool originOptional = false,
-        bool mediaOnlyAllowed = false)
+        DevicePermissions required,
+        bool originOptional = false)
     {
         var originPresent = context.Request.Headers.Origin.Count > 0;
         if ((originPresent || !originOptional) && !IsAllowedOrigin(context.Request))
@@ -56,16 +64,16 @@ internal static class RequestGuards
         }
 
         var pairingService = context.RequestServices.GetRequiredService<PairingService>();
-        if (!pairingService.TryValidateToken(GetBearerToken(context.Request), out var deviceId, out var mediaOnly))
+        if (!pairingService.TryValidateToken(GetBearerToken(context.Request), out var deviceId, out var permissions))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return null;
         }
 
-        if (mediaOnly && !mediaOnlyAllowed)
+        if (!permissions.HasFlag(required))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsync(RemoteActionHandler.MediaOnlyError);
+            await context.Response.WriteAsync(RemoteActionHandler.NotAllowedError);
             return null;
         }
 

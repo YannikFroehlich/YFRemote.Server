@@ -169,7 +169,12 @@
       }
     }
 
-    @if (connectionStuck() && activeView() !== 'gamepad') {
+    @if (noAccess()) {
+      <div class="update-banner file-offer" role="alert">
+        <span class="file-offer__title">{{ i18n.t('noAccess.title') }}</span>
+        <span class="pc-notification__text">{{ i18n.t('noAccess.text') }}</span>
+      </div>
+    } @else if (connectionStuck() && activeView() !== 'gamepad') {
       <div class="update-banner file-offer" role="alert">
         <span class="file-offer__title">{{ i18n.t('connection.stuck.title') }}</span>
         <span class="pc-notification__text">{{ i18n.t('connection.stuck.text') }}</span>

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Tests.Integration;
 
@@ -106,7 +107,7 @@ public sealed class MediaEndpointTests
     {
         var token = await PairAndGetTokenAsync();
         var pairing = app.Services.GetRequiredService<PairingService>();
-        Assert.IsTrue(pairing.SetMediaOnly(pairing.GetPairedDevices()[0].Id, mediaOnly: true));
+        Assert.IsTrue(pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media));
         media.Cover = new MediaCover([0xFF, 0xD8, 0xFF], "image/jpeg", "abc");
         using var request = new HttpRequestMessage(HttpMethod.Get, "/launch/apps");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -199,6 +200,28 @@ public sealed class MediaEndpointTests
     }
 
     [TestMethod]
+    [DataRow("/screen/video")]
+    [DataRow("/screen/audio")]
+    public async Task ScreenStreams_EndWhenTheDeviceIsUnpaired(string path)
+    {
+        screen.Endless = true;
+        var token = await PairAndGetTokenAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+
+        using var unpair = new HttpRequestMessage(HttpMethod.Delete, "/pair");
+        unpair.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        unpair.Headers.Add("Origin", baseUrl);
+        using var unpaired = await httpClient.SendAsync(unpair);
+
+        Assert.AreEqual(HttpStatusCode.NoContent, unpaired.StatusCode);
+        await response.Content.ReadAsByteArrayAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(0, app.Services.GetRequiredService<WebSocketConnectionRegistry>().ConnectedDeviceCount);
+    }
+
+    [TestMethod]
     public async Task Screen_IsUnavailableOnSecureDesktopAndForMediaOnlyDevices()
     {
         var token = await PairAndGetTokenAsync();
@@ -206,7 +229,7 @@ public sealed class MediaEndpointTests
 
         var blocked = await GetScreenAsync(token, "/screen");
         var pairing = app.Services.GetRequiredService<PairingService>();
-        Assert.IsTrue(pairing.SetMediaOnly(pairing.GetPairedDevices()[0].Id, mediaOnly: true));
+        Assert.IsTrue(pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media));
         var mediaOnly = await GetScreenAsync(token, "/screen");
 
         Assert.AreEqual(HttpStatusCode.ServiceUnavailable, blocked.StatusCode);
@@ -240,7 +263,7 @@ public sealed class MediaEndpointTests
         var response = await GetScreenAsync(token, "/screen/monitors");
         var json = await response.Content.ReadAsStringAsync();
         var pairing = app.Services.GetRequiredService<PairingService>();
-        Assert.IsTrue(pairing.SetMediaOnly(pairing.GetPairedDevices()[0].Id, mediaOnly: true));
+        Assert.IsTrue(pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media));
         var mediaOnly = await GetScreenAsync(token, "/screen/monitors");
 
         Assert.AreEqual(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
@@ -356,6 +379,8 @@ public sealed class MediaEndpointTests
 
         public bool VideoSupported { get; set; } = true;
 
+        public bool Endless { get; set; }
+
         public int LastBitrate { get; private set; }
 
         public async Task StreamVideoAsync(int maxWidth, int bitrateKbps, string? monitor, Action<string> onStart, Func<byte[], Task> onFragment, CancellationToken cancellationToken)
@@ -376,6 +401,10 @@ public sealed class MediaEndpointTests
             onStart("avc1.4d0028");
             await onFragment(Fragment);
             await onFragment(Fragment);
+            if (Endless)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
         }
     }
 

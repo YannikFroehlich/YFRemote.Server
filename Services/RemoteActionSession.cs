@@ -18,8 +18,8 @@ public sealed class RemoteActionSession(
 {
     public string DeviceName { get; init; } = "Unbekanntes Gerät";
 
-    // Im Tray auf "Nur Medien" gestellt; gilt fuer die ganze Verbindung, das Umstellen trennt sie.
-    public bool MediaOnly { get; init; }
+    // Gelten fuer die ganze Verbindung, das Umstellen im YFRemote-Fenster trennt sie.
+    public DevicePermissions Permissions { get; init; } = DevicePermissions.All;
 
     // Gekoppeltes Geraet der Verbindung; Ziel von Rueckmeldungen wie "dismissPhoneNotification".
     public Guid? DeviceId { get; init; }

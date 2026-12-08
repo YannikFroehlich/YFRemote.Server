@@ -102,7 +102,7 @@ fun Route.installRoutes(
 
         // Ein gepairtes Geraet gilt bereits als vertrauenswuerdig; das Limit schuetzt nur vor
         // einer durchgehenden Flut (siehe YFRemoteWebSocketHandler.cs).
-        val rateLimiter = FixedWindowRateLimiter(limit = 120, windowMillis = 1000)
+        val rateLimiter = FixedWindowRateLimiter(limit = 300, windowMillis = 1000)
         val registration = connectionRegistry.register(device.id, this, device.mediaOnly)
         val session = RemoteActionSession(device.mediaOnly)
 
@@ -321,12 +321,12 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        if (!call.authorizePairedDevice(pairing)) return@get
+        val device = call.authorizedDevice(pairing) ?: return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         val width = (call.request.queryParameters["width"]?.toIntOrNull() ?: 1280).coerceIn(320, 3840)
         val quality = (call.request.queryParameters["quality"]?.toIntOrNull() ?: 70).coerceIn(30, 95)
-        val jpeg = withContext(Dispatchers.IO) { screenCapture.captureJpeg(width, quality) }
+        val jpeg = withContext(Dispatchers.IO) { screenCapture.captureJpeg(width, quality, device.id) }
         if (jpeg == null) {
             call.respond(HttpStatusCode.ServiceUnavailable)
         } else {
@@ -339,7 +339,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        if (!call.authorizePairedDevice(pairing)) return@get
+        val device = call.authorizedDevice(pairing) ?: return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         val width = (call.request.queryParameters["width"]?.toIntOrNull() ?: 1280).coerceIn(320, 3840)
@@ -347,7 +347,7 @@ fun Route.installRoutes(
         val fps = (call.request.queryParameters["fps"]?.toIntOrNull() ?: 30).coerceIn(15, 60)
 
         val stream = try {
-            withContext(Dispatchers.IO) { screenCapture.openVideoStream(width, bitrate, fps) }
+            withContext(Dispatchers.IO) { screenCapture.openVideoStream(width, bitrate, fps, device.id) }
         } catch (_: ScreenCaptureInactiveException) {
             call.respond(HttpStatusCode.ServiceUnavailable)
             return@get
@@ -362,7 +362,8 @@ fun Route.installRoutes(
             call.respondOutputStream(ContentType.Video.MP4) {
                 write(stream.firstFragment)
                 flush()
-                while (true) {
+                // Pro Bild wie pro /ws-Nachricht: Entkoppeln oder "Nur Medien" beendet auch das laufende Video.
+                while (pairing.validateToken(call.bearerToken())?.mediaOnly == false) {
                     val fragment = stream.nextFragment() ?: break
                     write(fragment)
                     flush()
@@ -514,7 +515,13 @@ private suspend fun handleActionMessage(
 ): RemoteActionResponse {
     return try {
         val request = json.decodeFromString(RemoteActionRequest.serializer(), text)
-        if (rateLimited) RemoteActionResponse.fail(RATE_LIMIT_ERROR).copy(requestId = request.requestId) else router.handle(request, session)
+        // Loslassen gilt auch ueber dem Limit, sonst zoege die Geste endlos weiter.
+        val isRelease = request.type?.trim().equals("mouseUp", ignoreCase = true)
+        if (rateLimited && !isRelease) {
+            RemoteActionResponse.fail(RATE_LIMIT_ERROR).copy(requestId = request.requestId)
+        } else {
+            router.handle(request, session)
+        }
     } catch (e: SerializationException) {
         RemoteActionResponse.fail(if (rateLimited) RATE_LIMIT_ERROR else "Invalid JSON.")
     }

@@ -2,7 +2,7 @@ using YFRemote.Server.Models;
 
 namespace YFRemote.Server.WebSockets;
 
-// Erlaubt es, offene /ws-Verbindungen eines Geräts gezielt zu beenden (z.B. beim Entkoppeln
+// Erlaubt es, offene /ws-Verbindungen und Bildschirm-Streams eines Geräts gezielt zu beenden (z.B. beim Entkoppeln
 // im Tray), ohne dass der Client selbst die Verbindung schließt. Der Tray zeigt darüber auch an,
 // welche Geräte gerade verbunden sind.
 public sealed class WebSocketConnectionRegistry

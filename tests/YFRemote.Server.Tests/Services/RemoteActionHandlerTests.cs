@@ -79,7 +79,7 @@ public sealed class RemoteActionHandlerTests
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "touch", Points = [new TouchPoint(2, 0, 0), new TouchPoint(2, 1, 1)] }).Success);
         Assert.IsFalse(handler.Handle(
             new RemoteActionRequest { Type = "touch", Points = [new TouchPoint(0, 0, 0)] },
-            new RemoteActionSession { MediaOnly = true }).Success);
+            new RemoteActionSession { Permissions = DevicePermissions.Media }).Success);
         Assert.IsEmpty(touch.Calls);
 
         var unsupported = new RemoteActionHandler(new RecordingInputService(), new RecordingMouseService(), new RecordingPowerService(), NullLogger<RemoteActionHandler>.Instance);
@@ -126,7 +126,7 @@ public sealed class RemoteActionHandlerTests
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "pen", Pen = new PenState(0, 0, TiltX: 91) }).Success);
         Assert.IsFalse(handler.Handle(
             new RemoteActionRequest { Type = "pen", Pen = new PenState(0, 0) },
-            new RemoteActionSession { MediaOnly = true }).Success);
+            new RemoteActionSession { Permissions = DevicePermissions.Media }).Success);
         Assert.IsEmpty(touch.Calls);
 
         var unsupported = new RemoteActionHandler(new RecordingInputService(), new RecordingMouseService(), new RecordingPowerService(), NullLogger<RemoteActionHandler>.Instance);
@@ -631,6 +631,29 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    [DataRow("key", "ENTER", DevicePermissions.Input)]
+    [DataRow("key", "VOLUME_UP", DevicePermissions.Media)]
+    [DataRow("mouseMove", null, DevicePermissions.Input)]
+    [DataRow("screenCursor", null, DevicePermissions.Screen)]
+    [DataRow("clipboardSync", null, DevicePermissions.Clipboard)]
+    [DataRow("phoneNotification", null, DevicePermissions.Notifications)]
+    [DataRow("launch", null, DevicePermissions.System)]
+    [DataRow("obsStream", null, DevicePermissions.System)]
+    [DataRow("unbekannt", null, DevicePermissions.All)]
+    public void Handle_NeedsExactlyThePermissionOfTheAction(string type, string? key, DevicePermissions required)
+    {
+        var handler = CreateHandler();
+        var request = new RemoteActionRequest { Type = type, Keys = key is null ? null : [key], DeltaX = 1, DeltaY = 1, Enabled = true };
+        using var none = new RemoteActionSession { Permissions = DevicePermissions.None };
+        using var granted = new RemoteActionSession { Permissions = required };
+        using var others = new RemoteActionSession { Permissions = DevicePermissions.All & ~required };
+
+        Assert.AreEqual(RemoteActionHandler.NotAllowedError, handler.Handle(request, none).Error);
+        Assert.AreEqual(RemoteActionHandler.NotAllowedError, handler.Handle(request, others).Error);
+        Assert.AreNotEqual(RemoteActionHandler.NotAllowedError, handler.Handle(request, granted).Error);
+    }
+
+    [TestMethod]
     [DataRow("key", "MEDIA_PLAY_PAUSE", true)]
     [DataRow("key", "VOLUME_UP", true)]
     [DataRow("key", "ENTER", false)]
@@ -645,7 +668,7 @@ public sealed class RemoteActionHandlerTests
         var powerService = new RecordingPowerService();
         var launcher = new RecordingAppLauncher("Spotify");
         var handler = CreateHandler(powerService: powerService, appLauncher: launcher);
-        using var session = new RemoteActionSession { MediaOnly = true };
+        using var session = new RemoteActionSession { Permissions = DevicePermissions.Media };
 
         var response = handler.Handle(
             new RemoteActionRequest
@@ -700,7 +723,7 @@ public sealed class RemoteActionHandlerTests
             session).Success);
         Assert.IsNull(received);
 
-        using var mediaOnly = new RemoteActionSession { DeviceName = "Handy", MediaOnly = true };
+        using var mediaOnly = new RemoteActionSession { DeviceName = "Handy", Permissions = DevicePermissions.Media };
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "phoneNotification", Name = "App" }, mediaOnly).Success);
         Assert.IsNull(received);
     }
@@ -957,6 +980,17 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    public void Handle_Ping_AnswersEvenWithoutAnyPermission()
+    {
+        using var session = new RemoteActionSession { Permissions = DevicePermissions.None };
+
+        var response = CreateHandler().Handle(new RemoteActionRequest { Type = "ping", RequestId = "ping" }, session);
+
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual("ping", response.RequestId);
+    }
+
+    [TestMethod]
     public void Handle_Obs_NotAllowedForMediaOnlyAndReportsObsErrors()
     {
         var obs = new RecordingObsService();
@@ -964,11 +998,11 @@ public sealed class RemoteActionHandlerTests
 
         var mediaOnly = handler.Handle(
             new RemoteActionRequest { Type = "obsStream", Mode = "start" },
-            new RemoteActionSession { MediaOnly = true });
+            new RemoteActionSession { Permissions = DevicePermissions.Media });
         obs.Error = "OBS is not reachable.";
         var unreachable = handler.Handle(new RemoteActionRequest { Type = "obsRecord" });
 
-        Assert.AreEqual(RemoteActionHandler.MediaOnlyError, mediaOnly.Error);
+        Assert.AreEqual(RemoteActionHandler.NotAllowedError, mediaOnly.Error);
         Assert.AreEqual("OBS is not reachable.", unreachable.Error);
         Assert.IsEmpty(obs.Requests);
         Assert.IsFalse(CreateHandler().Handle(new RemoteActionRequest { Type = "obsStream" }).Success);
@@ -1213,7 +1247,7 @@ public sealed class RemoteActionHandlerTests
         Assert.AreEqual(42, processes.Killed);
         Assert.IsFalse(handler.Handle(
             new RemoteActionRequest { Type = "killProcess", Id = "42", Name = "notepad" },
-            new RemoteActionSession { MediaOnly = true }).Success);
+            new RemoteActionSession { Permissions = DevicePermissions.Media }).Success);
         Assert.IsFalse(CreateHandler().Handle(
             new RemoteActionRequest { Type = "killProcess", Id = "42", Name = "notepad" }).Success);
     }
@@ -1231,7 +1265,7 @@ public sealed class RemoteActionHandlerTests
         Assert.IsFalse(CreateHandler().Handle(new RemoteActionRequest { Type = "micMute", Muted = true }).Success);
         Assert.IsFalse(handler.Handle(
             new RemoteActionRequest { Type = "micMute", Muted = false },
-            new RemoteActionSession { MediaOnly = true }).Success);
+            new RemoteActionSession { Permissions = DevicePermissions.Media }).Success);
     }
 
     [TestMethod]

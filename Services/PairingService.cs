@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using YFRemote.Server.Configuration;
 using YFRemote.Server.Models;
 using YFRemote.Server.WebSockets;
@@ -12,6 +13,7 @@ public sealed class PairingService
     private const int PinLength = 6;
     private const int MaxFailedAttempts = 5;
     private const int MaxDeviceNameLength = 60;
+    internal const int MaxWaitingUsbDevices = 5;
     private const string DefaultDeviceName = "Unbekanntes Gerät";
 
     private readonly ILogger<PairingService> logger;
@@ -28,6 +30,9 @@ public sealed class PairingService
     private (string Pin, DateTimeOffset ExpiresAtUtc) pinState;
     private DateTimeOffset nextLastSeenPersistenceUtc;
     private bool primaryFileIsValid;
+
+    // Ein per USB gekoppeltes Geraet wartet auf Rechte; kommt ausserhalb der Sperre.
+    public event Action<string>? UsbDeviceWaiting;
 
     public PairingService(
         ILogger<PairingService> logger,
@@ -132,20 +137,39 @@ public sealed class PairingService
     }
 
     // Kopplung ohne PIN fuer ein physisch per USB (ADB-Tunnel auf 127.0.0.1:15050) verbundenes Geraet.
-    // Die laufende WLAN-PIN bleibt davon unberuehrt.
+    // Die laufende WLAN-PIN bleibt davon unberuehrt. Jede App auf dem Handy erreicht den Tunnel, deshalb
+    // hat das Geraet erst dann Zugriff, wenn ihm jemand am PC Rechte gibt.
     public PairResponse PairViaUsb(string? rawDeviceName, string clientIp)
+    {
+        var deviceName = NormalizeDeviceName(rawDeviceName);
+        var response = AddUsbDevice(deviceName, clientIp);
+        if (response.Success)
+        {
+            UsbDeviceWaiting?.Invoke(deviceName);
+        }
+
+        return response;
+    }
+
+    private PairResponse AddUsbDevice(string deviceName, string clientIp)
     {
         lock (syncRoot)
         {
+            // Sonst koennte eine App die Geraeteliste beliebig fuellen.
+            if (devices.Count(device => device.ViaUsb && device.Access == DevicePermissions.None) >= MaxWaitingUsbDevices)
+            {
+                return PairResponse.Fail("Es warten bereits zu viele USB-Geräte auf Freigabe am PC.");
+            }
+
             var now = UtcNow;
             var token = GenerateDeviceToken();
-            var deviceName = NormalizeDeviceName(rawDeviceName);
             var device = new PairedDeviceRecord(
                 Guid.NewGuid(),
                 deviceName,
                 HashToken(token),
                 now,
-                now);
+                now,
+                ViaUsb: true).WithAccess(DevicePermissions.None);
 
             devices.Add(device);
             if (!TryPersistDevices())
@@ -170,10 +194,10 @@ public sealed class PairingService
     public bool TryValidateToken(string? token, out Guid deviceId) =>
         TryValidateToken(token, out deviceId, out _);
 
-    public bool TryValidateToken(string? token, out Guid deviceId, out bool mediaOnly)
+    public bool TryValidateToken(string? token, out Guid deviceId, out DevicePermissions permissions)
     {
         deviceId = default;
-        mediaOnly = false;
+        permissions = DevicePermissions.None;
 
         if (string.IsNullOrEmpty(token))
         {
@@ -193,7 +217,7 @@ public sealed class PairingService
             }
 
             deviceId = devices[index].Id;
-            mediaOnly = devices[index].MediaOnly;
+            permissions = devices[index].Access;
             MarkSeen(index, now);
             return true;
         }
@@ -209,6 +233,20 @@ public sealed class PairingService
             if (index >= 0)
             {
                 MarkSeen(index, UtcNow);
+            }
+        }
+    }
+
+    // Ueber welchen Weg das Geraet zuletzt kam; aeltere Eintraege wissen das noch nicht.
+    public void SetConnectionType(Guid deviceId, bool viaUsb)
+    {
+        lock (syncRoot)
+        {
+            var index = devices.FindIndex(device => device.Id == deviceId);
+            if (index >= 0 && devices[index].ViaUsb != viaUsb)
+            {
+                devices[index] = devices[index] with { ViaUsb = viaUsb };
+                TryPersistDevices();
             }
         }
     }
@@ -238,13 +276,14 @@ public sealed class PairingService
                     device.Name,
                     device.PairedAtUtc,
                     device.LastSeenUtc,
-                    device.MediaOnly))
+                    device.Access,
+                    device.ViaUsb))
                 .ToList();
         }
     }
 
     // false, wenn das Geraet fehlt oder nicht gespeichert werden konnte (dann bleibt das alte Recht).
-    public bool SetMediaOnly(Guid deviceId, bool mediaOnly)
+    public bool SetPermissions(Guid deviceId, DevicePermissions permissions)
     {
         lock (syncRoot)
         {
@@ -255,7 +294,7 @@ public sealed class PairingService
             }
 
             var previous = devices[index];
-            devices[index] = previous with { MediaOnly = mediaOnly };
+            devices[index] = previous.WithAccess(permissions);
             if (!TryPersistDevices())
             {
                 devices[index] = previous;
@@ -263,10 +302,10 @@ public sealed class PairingService
             }
 
             logger.LogInformation(
-                "Device {DeviceName} ({DeviceId}) set to {Access}.",
+                "Device {DeviceName} ({DeviceId}) permissions set to {Permissions}.",
                 previous.Name,
                 previous.Id,
-                mediaOnly ? "media only" : "full access");
+                permissions);
             return true;
         }
     }
@@ -401,7 +440,12 @@ public sealed class PairingService
 
     private void RegisterFailedAttempt(string clientIp, DateTimeOffset now)
     {
-        var previousCount = failedAttemptsByIp.TryGetValue(clientIp, out var state) ? state.Count : 0;
+        // Hierher kommt ein gesperrtes Geraet erst nach Ablauf der Sperre. Dann zaehlt es wieder von vorn,
+        // sonst sperrte jeder einzelne Tippfehler sofort erneut.
+        var previousCount = failedAttemptsByIp.TryGetValue(clientIp, out var state)
+            && state.Count < MaxFailedAttempts
+                ? state.Count
+                : 0;
         var newCount = previousCount + 1;
         var lockedUntilUtc = newCount >= MaxFailedAttempts
             ? now.Add(options.LockoutDuration)
@@ -659,7 +703,21 @@ public sealed class PairingService
         string TokenHash,
         DateTimeOffset PairedAtUtc,
         DateTimeOffset LastSeenUtc,
-        bool MediaOnly = false);
+        bool MediaOnly = false,
+        DevicePermissions? Permissions = null,
+        bool ViaUsb = false)
+    {
+        [JsonIgnore]
+        public DevicePermissions Access =>
+            Permissions & DevicePermissions.All ?? (MediaOnly ? DevicePermissions.Media : DevicePermissions.All);
+
+        // Vollzugriff bleibt ohne Liste, damit er auch spaeter hinzukommende Rechte umfasst. MediaOnly wird
+        // mitgeschrieben: eine aeltere Version kennt die Liste nicht und gaebe dem Geraet sonst alles.
+        public PairedDeviceRecord WithAccess(DevicePermissions permissions) =>
+            permissions == DevicePermissions.All
+                ? this with { MediaOnly = false, Permissions = null }
+                : this with { MediaOnly = true, Permissions = permissions };
+    }
 
     private sealed record FailedAttemptState(int Count, DateTimeOffset LockedUntilUtc);
 

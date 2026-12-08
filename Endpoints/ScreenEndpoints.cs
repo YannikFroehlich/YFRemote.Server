@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using YFRemote.Server.Models;
 using YFRemote.Server.Services;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Endpoints;
 
@@ -27,7 +29,7 @@ internal static class ScreenEndpoints
         // Die Monitore fuer die Auswahl im Tab "Bildschirm"; gleiche Pruefung wie GET /screen.
         app.MapGet("/screen/monitors", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
             {
                 return;
             }
@@ -50,7 +52,7 @@ internal static class ScreenEndpoints
         // mitkommt, 501 ohne Bildschirmaufnahme (Linux), 503 auf dem sicheren Desktop.
         app.MapGet("/screen", async (HttpContext context, int? width, int? quality, string? monitor) =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -90,7 +92,7 @@ internal static class ScreenEndpoints
         // der Client wieder JPEGs. Gleiche Pruefung wie GET /screen.
         app.MapGet("/screen/video", async (HttpContext context, int? width, int? bitrate, string? monitor, int? fps) =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -105,7 +107,9 @@ internal static class ScreenEndpoints
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
             var virtualDisplay = context.RequestServices.GetService<IVirtualDisplayService>();
-            var aborted = context.RequestAborted;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var registration = RegisterStream(context, deviceId, streamCts);
+            var aborted = streamCts.Token;
             try
             {
                 await capture.StreamVideoAsync(
@@ -153,7 +157,7 @@ internal static class ScreenEndpoints
         // der Android-App (MediaCodec -> SurfaceView ohne Browser-/fMP4-Puffer).
         app.MapGet("/screen/video/raw", async (HttpContext context, int? width, int? bitrate, string? monitor, int? fps) =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -168,7 +172,9 @@ internal static class ScreenEndpoints
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
             var virtualDisplay = context.RequestServices.GetService<IVirtualDisplayService>();
-            var aborted = context.RequestAborted;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var registration = RegisterStream(context, deviceId, streamCts);
+            var aborted = streamCts.Token;
             try
             {
                 await capture.StreamRawVideoAsync(
@@ -217,7 +223,7 @@ internal static class ScreenEndpoints
         // ~1,5 MBit/s im LAN nicht stoeren. Format in den Kopfzeilen, gleiche Pruefung wie oben.
         app.MapGet("/screen/audio", async (HttpContext context) =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -231,7 +237,9 @@ internal static class ScreenEndpoints
 
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             var notifier = context.RequestServices.GetRequiredService<ScreenViewNotifier>();
-            var aborted = context.RequestAborted;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            using var registration = RegisterStream(context, deviceId, streamCts);
+            var aborted = streamCts.Token;
             try
             {
                 await capture.CaptureAsync(
@@ -261,5 +269,25 @@ internal static class ScreenEndpoints
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             }
         });
+    }
+
+    // Wie bei /ws: Entkoppeln und geaenderte Rechte beenden ueber die Registry auch laufende Streams, sonst
+    // saehe und hoerte das Geraet weiter zu, bis es selbst abbricht.
+    private static IDisposable RegisterStream(HttpContext context, Guid deviceId, CancellationTokenSource streamCts)
+    {
+        var registration = context.RequestServices
+            .GetRequiredService<WebSocketConnectionRegistry>()
+            .Register(deviceId, streamCts);
+
+        // Erneut pruefen: ein Entzug zwischen Einlass und Register hat diesen Stream noch nicht gesehen.
+        var pairing = context.RequestServices.GetRequiredService<PairingService>();
+        if (!pairing.TryValidateToken(RequestGuards.GetBearerToken(context.Request), out _, out var permissions)
+            || !permissions.HasFlag(DevicePermissions.Screen))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            streamCts.Cancel();
+        }
+
+        return registration;
     }
 }

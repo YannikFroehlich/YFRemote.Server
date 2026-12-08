@@ -96,6 +96,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         uiDispatcher.CreateControl();
         fileTransferService.FileReceived += OnFileReceived;
         fileOfferService.Downloaded += OnOfferedFileDownloaded;
+        pairingService.UsbDeviceWaiting += OnUsbDeviceWaiting;
         clipboardReadNotifier.Read += OnClipboardRead;
         clipboardReadNotifier.SyncEnabled += OnClipboardSyncEnabled;
         clipboardReadNotifier.NotificationsEnabled += OnNotificationsEnabled;
@@ -303,6 +304,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             offerPipeStop.Dispose();
             fileTransferService.FileReceived -= OnFileReceived;
             fileOfferService.Downloaded -= OnOfferedFileDownloaded;
+            pairingService.UsbDeviceWaiting -= OnUsbDeviceWaiting;
             clipboardReadNotifier.Read -= OnClipboardRead;
             clipboardReadNotifier.SyncEnabled -= OnClipboardSyncEnabled;
             clipboardReadNotifier.NotificationsEnabled -= OnNotificationsEnabled;
@@ -521,6 +523,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void OnClipboardRead(string deviceName) =>
         uiDispatcher.BeginInvoke(() =>
             Notify(TrayNotification.Clipboard, "Zwischenablage gesendet", $"Die Zwischenablage wurde an \"{deviceName}\" gesendet."));
+
+    private void OnUsbDeviceWaiting(string deviceName) =>
+        uiDispatcher.BeginInvoke(() =>
+            Notify(
+                TrayNotification.UsbDevice,
+                "Neues USB-Gerät",
+                $"\"{deviceName}\" hat noch keinen Zugriff. Berechtigungen gibst du unter \"Gekoppelte Geräte\"."));
 
     private void OnClipboardSyncEnabled(string deviceName) =>
         uiDispatcher.BeginInvoke(() =>
@@ -858,17 +867,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         Notify(TrayNotification.Confirmations, "Gerät klingelt", $"\"{device.Name}\" klingelt, bis es dort gestoppt wird.");
     }
 
-    internal void SetMediaOnly(IReadOnlyList<PairedDeviceInfo> devices, bool mediaOnly)
+    internal void SetPermissions(IReadOnlyList<PairedDeviceInfo> devices, DevicePermissions permissions)
     {
         var failed = new List<string>();
         foreach (var device in devices)
         {
-            if (device.MediaOnly == mediaOnly)
+            if (device.Permissions == permissions)
             {
                 continue;
             }
 
-            if (!pairingService.SetMediaOnly(device.Id, mediaOnly))
+            if (!pairingService.SetPermissions(device.Id, permissions))
             {
                 failed.Add(device.Name);
                 continue;
@@ -888,7 +897,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
-        Notify(TrayNotification.Confirmations, mediaOnly ? "Nur Medien" : "Vollzugriff", string.Join(", ", devices.Select(device => device.Name)));
+        Notify(TrayNotification.Confirmations, DevicePermissionsDialog.Describe(permissions), string.Join(", ", devices.Select(device => device.Name)));
     }
 
     internal void UnpairDevices(IReadOnlyList<PairedDeviceInfo> devices)
@@ -1201,5 +1210,6 @@ internal enum TrayNotification
     ScreenAudio,
     ShutdownTimer,
     Confirmations,
-    PhoneNotifications
+    PhoneNotifications,
+    UsbDevice
 }

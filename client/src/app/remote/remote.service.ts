@@ -30,6 +30,8 @@ import {
   ForegroundAppMessage,
   ObsMessage,
   ScreenCursorMessage,
+  DEVICE_PERMISSIONS,
+  DevicePermission,
 } from './remote.models';
 import { MAX_MACRO_STEPS, normalizeMacroStep } from './button-layout';
 import { PAIRING_FETCH, PairingService } from './pairing.service';
@@ -74,7 +76,7 @@ import {
 import { TranslationService } from './translation.service';
 import { ProfileView } from './button-layout-profiles';
 import {
-  INPUT_VIEWS,
+  VIEW_PERMISSIONS,
   normalizeViewTabSettings,
   parseStoredViewTabSettings,
   VIEW_TABS_STORAGE_KEY,
@@ -133,6 +135,11 @@ const RECONNECT_DELAYS_MS = [2000, 4000, 6000, 8000, 10000] as const;
 // ohne jedes Ereignis haengen (WebKit-Bug 308073); ohne Frist bliebe es bei "Verbinde...".
 const CONNECT_TIMEOUT_MS = 8000;
 const STUCK_AFTER_TIMEOUTS = 2;
+// Reisst das WLAN ab, meldet der Browser das oft minutenlang nicht. Nach so langer Stille fragt der
+// Client deshalb nach; bleibt auch die Antwort aus, baut er die Verbindung neu auf.
+const PING_AFTER_SILENCE_MS = 5000;
+const PING_TIMEOUT_MS = 8000;
+const PING_REQUEST_ID = 'ping';
 const ERROR_VISIBLE_MS = 4200;
 const PC_NOTIFICATION_VISIBLE_MS = 8000;
 const CLIPBOARD_HISTORY_SIZE = 10;
@@ -145,8 +152,8 @@ const INPUT_BLOCKED_ERROR = 'Input is blocked by a secure desktop (UAC prompt or
  *  Admin-Fenster, ohne den Dienst fuer Sperrbildschirm und UAC kommt dort nichts an. */
 const ELEVATED_WINDOW_ERROR =
   'Input to an administrator window needs the lock screen and UAC service.';
-/** Wortgleich mit RemoteActionHandler.MediaOnlyError: das Geraet steht im Tray auf "Nur Medien". */
-const MEDIA_ONLY_ERROR = 'Not allowed for this device.';
+/** Wortgleich mit RemoteActionHandler.NotAllowedError: dem Geraet fehlt am PC das Recht dafuer. */
+const NOT_ALLOWED_ERROR = 'Not allowed for this device.';
 // Nur für einzelne Tipp-Aktionen vibrieren, nicht für den Strom aus Bewegungen, Scrollen und
 // Text (die Handy-Tastatur gibt beim Tippen schon selbst Rückmeldung).
 const HAPTIC_ACTION_TYPES: ReadonlySet<RemoteAction['type']> = new Set([
@@ -206,7 +213,7 @@ export class RemoteService implements OnDestroy {
   private readonly manualDisconnectSignal = signal(false);
   private readonly serverPlatformSignal = signal<ServerPlatform | null>(null);
   private readonly gamepadAvailableSignal = signal(false);
-  private readonly mediaOnlySignal = signal(false);
+  private readonly permissionsSignal = signal<readonly string[]>(DEVICE_PERMISSIONS);
   private readonly gamepadRumbleSignal = signal(0);
   private readonly fileOfferSignal = signal<FileOfferMessage | null>(null);
   private readonly ringingSignal = signal(false);
@@ -275,6 +282,8 @@ export class RemoteService implements OnDestroy {
   private errorTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
+  // Wartet erst auf den naechsten Ping, danach auf dessen Antwort.
+  private pingTimer: ReturnType<typeof setTimeout> | undefined;
   // Nur Aufbauten ohne jedes Ereignis zaehlen. Ein ausgeschalteter PC antwortet mit close und ist
   // kein Fall fuers Neuladen.
   private connectTimeouts = 0;
@@ -283,11 +292,17 @@ export class RemoteService implements OnDestroy {
   // Zurueck in der App: nicht erst die laufende Wartezeit abwarten. iOS hat den Socket im
   // Hintergrund ohnehin geschlossen.
   private readonly onVisibilityChange = (): void => {
-    if (
-      this.document.visibilityState === 'visible' &&
-      !this.manualDisconnectSignal() &&
-      this.statusSignal() !== 'connected'
-    ) {
+    if (this.statusSignal() === 'connected') {
+      // Im Hintergrund drosselt der Browser Timer und Netz, eine Frist waere dort wertlos.
+      if (this.document.visibilityState === 'visible') {
+        this.sendPing();
+      } else {
+        clearTimeout(this.pingTimer);
+      }
+      return;
+    }
+
+    if (this.document.visibilityState === 'visible' && !this.manualDisconnectSignal()) {
       this.reconnectAttempt = 0;
       this.openFreshSocket();
     }
@@ -315,9 +330,9 @@ export class RemoteService implements OnDestroy {
   readonly serverPlatform = this.serverPlatformSignal.asReadonly();
   /** Ob die Gegenstelle virtuelle Xbox-Controller anlegen kann (Windows mit ViGEmBus-Treiber). */
   readonly gamepadAvailable = this.gamepadAvailableSignal.asReadonly();
-  /** Ob der PC dieses Geraet auf "Nur Medien" gestellt hat. Bleibt ueber Verbindungsabbrueche
-   *  stehen, damit die Tabs beim Neuverbinden nicht kurz aufblitzen; jedes Verbinden meldet es neu. */
-  readonly mediaOnly = this.mediaOnlySignal.asReadonly();
+  /** Rechte dieses Geraets am PC. Bleiben ueber Verbindungsabbrueche
+   *  stehen, damit die Tabs beim Neuverbinden nicht kurz aufblitzen; jedes Verbinden meldet sie neu. */
+  readonly permissions = this.permissionsSignal.asReadonly();
   /** Staerkerer der beiden Vibrationsmotoren (0-255), wie ihn das Spiel zuletzt gesetzt hat. */
   readonly gamepadRumble = this.gamepadRumbleSignal.asReadonly();
   /** Datei, die der PC gerade anbietet; `null`, solange keine angeboten ist. */
@@ -576,10 +591,16 @@ export class RemoteService implements OnDestroy {
     this.storage?.setItem(VIEW_TABS_STORAGE_KEY, JSON.stringify(normalized));
   }
 
+  isAllowed(permission: DevicePermission): boolean {
+    return this.permissions().includes(permission);
+  }
+
   /** Ob dieser Server den Tab hat; ausgeblendete Tabs zaehlen hier mit. */
   viewAvailable(view: ProfileView): boolean {
+    const permission = VIEW_PERMISSIONS[view];
     return !(
-      (this.mediaOnly() && INPUT_VIEWS.has(view)) ||
+      (permission !== undefined && !this.isAllowed(permission)) ||
+      (view === 'system' && this.permissions().length === 0) ||
       (view === 'gamepad' && !this.gamepadAvailable()) ||
       (view === 'system' && !this.systemStatsSupported()) ||
       (view === 'mixer' && !this.mixerSupported()) ||
@@ -1297,6 +1318,7 @@ export class RemoteService implements OnDestroy {
       this.connectTimeouts = 0;
       this.connectionStuckSignal.set(false);
       this.statusSignal.set('connected');
+      this.schedulePing();
       this.clearError();
       void this.detectServerPlatform();
     };
@@ -1306,6 +1328,8 @@ export class RemoteService implements OnDestroy {
         return;
       }
 
+      // Jede Nachricht ist ein Lebenszeichen, nicht nur die Antwort auf den Ping.
+      this.schedulePing();
       this.handleResponse(event.data);
     };
 
@@ -1323,6 +1347,7 @@ export class RemoteService implements OnDestroy {
       }
 
       this.socket = null;
+      clearTimeout(this.pingTimer);
       // Eine Antwort, wenn auch eine Absage: der Aufbau haengt nicht.
       this.connectTimeouts = 0;
       this.connectionStuckSignal.set(false);
@@ -1343,6 +1368,19 @@ export class RemoteService implements OnDestroy {
     };
   }
 
+  private schedulePing(): void {
+    clearTimeout(this.pingTimer);
+    if (this.document.visibilityState === 'visible') {
+      this.pingTimer = setTimeout(() => this.sendPing(), PING_AFTER_SILENCE_MS);
+    }
+  }
+
+  private sendPing(): void {
+    clearTimeout(this.pingTimer);
+    this.pingTimer = setTimeout(() => this.openFreshSocket(), PING_TIMEOUT_MS);
+    this.socket?.send(JSON.stringify({ requestId: PING_REQUEST_ID, type: 'ping' }));
+  }
+
   /** Ein serverseitig entkoppeltes Geraet verbindet sich sonst endlos mit einem
    *  ungueltigen Token neu, ohne dass der Nutzer je wieder zur PIN-Eingabe kommt.
    *  Ein Verbindungsabbruch ist daher der Anlass, das Token gegenzupruefen -
@@ -1358,8 +1396,15 @@ export class RemoteService implements OnDestroy {
   private handleResponse(rawMessage: string): void {
     const message = parseJson(rawMessage);
 
+    // Auch die Absage eines aelteren Servers beweist, dass die Verbindung steht.
+    if ((message as { requestId?: unknown } | null)?.requestId === PING_REQUEST_ID) {
+      return;
+    }
+
     if (isAccessMessage(message)) {
-      this.mediaOnlySignal.set(message.mediaOnly);
+      this.permissionsSignal.set(
+        message.permissions ?? (message.mediaOnly ? ['media'] : DEVICE_PERMISSIONS),
+      );
       return;
     }
 
@@ -1479,8 +1524,8 @@ export class RemoteService implements OnDestroy {
         ? this.i18n.t('remoteService.error.inputBlocked')
         : error === ELEVATED_WINDOW_ERROR
           ? this.i18n.t('remoteService.error.elevatedWindow')
-          : error === MEDIA_ONLY_ERROR
-            ? this.i18n.t('remoteService.error.mediaOnly')
+          : error === NOT_ALLOWED_ERROR
+            ? this.i18n.t('remoteService.error.notAllowed')
             : error || this.i18n.t('remoteService.error.actionRejected'),
     );
   }
@@ -1697,6 +1742,7 @@ export class RemoteService implements OnDestroy {
 
   private closeActiveSocket(): void {
     this.clearConnectTimer();
+    clearTimeout(this.pingTimer);
     this.failPendingActions();
     this.gamepadRumbleSignal.set(0);
     // Ein noch gueltiges Angebot kommt beim naechsten Verbinden wieder, ein abgelaufenes nicht.
@@ -1881,7 +1927,11 @@ async function toDataUrl(response: Response): Promise<string> {
 
 function isAccessMessage(value: unknown): value is AccessMessage {
   const message = value as Partial<AccessMessage> | null;
-  return message?.type === 'access' && typeof message.mediaOnly === 'boolean';
+  return (
+    message?.type === 'access' &&
+    typeof message.mediaOnly === 'boolean' &&
+    (message.permissions === undefined || Array.isArray(message.permissions))
+  );
 }
 
 function isShutdownTimerMessage(value: unknown): value is ShutdownTimerMessage {

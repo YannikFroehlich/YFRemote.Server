@@ -1,3 +1,4 @@
+using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 
 namespace YFRemote.Server.Endpoints;
@@ -12,7 +13,7 @@ internal static class VirtualDisplayEndpoints
     {
         app.MapGet("/display/virtual", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
             {
                 return;
             }
@@ -29,7 +30,7 @@ internal static class VirtualDisplayEndpoints
 
         app.MapPost("/display/virtual", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -83,7 +84,7 @@ internal static class VirtualDisplayEndpoints
 
         app.MapPost("/display/virtual/heartbeat", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is not { } deviceId)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -102,7 +103,7 @@ internal static class VirtualDisplayEndpoints
 
         app.MapPost("/display/virtual/configure-120hz", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
             {
                 return;
             }
@@ -135,7 +136,7 @@ internal static class VirtualDisplayEndpoints
 
         app.MapDelete("/display/virtual", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
             {
                 return;
             }

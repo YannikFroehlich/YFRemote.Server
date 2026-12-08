@@ -3,6 +3,7 @@ package com.yfremote.android.server
 import com.yfremote.android.server.models.PairedDeviceInfo
 import com.yfremote.android.server.models.PairResponse
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -27,6 +28,7 @@ class PairingRepository(
     private val filesDir: File,
     private val deviceExpiry: Duration = Duration.ofDays(90),
     private val isConnected: (String) -> Boolean = { false },
+    private val clock: () -> Instant = Instant::now,
     private val onPinChanged: () -> Unit = {},
 ) {
 
@@ -58,6 +60,7 @@ class PairingRepository(
     }
 
     private val devicesFile = File(filesDir, "devices.json")
+    private val backupFile = File(filesDir, "devices.json.bak")
     private val lock = Any()
     private val random = SecureRandom()
     private val devices = mutableListOf<PairedDevice>()
@@ -69,7 +72,7 @@ class PairingRepository(
 
     init {
         loadDevices()
-        val now = Instant.now()
+        val now = clock()
         removeExpiredDevices(now)
         val generated = generateNewPin(now)
         pin = generated.first
@@ -78,12 +81,12 @@ class PairingRepository(
     }
 
     fun getCurrentPin(): Pair<String, Instant> = synchronized(lock) {
-        ensurePinValid(Instant.now())
+        ensurePinValid(clock())
         pin to pinExpiresAtUtc
     }
 
     fun regeneratePin(): Pair<String, Instant> = synchronized(lock) {
-        val generated = generateNewPin(Instant.now())
+        val generated = generateNewPin(clock())
         pin = generated.first
         pinExpiresAtUtc = generated.second
         onPinChanged()
@@ -97,7 +100,7 @@ class PairingRepository(
         }
 
         synchronized(lock) {
-            val now = Instant.now()
+            val now = clock()
             val lockedUntil = failedAttemptsByIp[clientIp]?.takeIf {
                 it.count >= MAX_FAILED_ATTEMPTS && now.isBefore(it.lockedUntilUtc)
             }?.lockedUntilUtc
@@ -151,7 +154,7 @@ class PairingRepository(
         val tokenHash = hashToken(token)
 
         synchronized(lock) {
-            val now = Instant.now()
+            val now = clock()
             removeExpiredDevices(now)
             val device = devices.firstOrNull { it.tokenHash == tokenHash } ?: return null
             markSeen(device, now)
@@ -163,7 +166,7 @@ class PairingRepository(
     // dem Ende der Verbindung zaehlt.
     fun markSeen(deviceId: String) {
         synchronized(lock) {
-            devices.firstOrNull { it.id == deviceId }?.let { markSeen(it, Instant.now()) }
+            devices.firstOrNull { it.id == deviceId }?.let { markSeen(it, clock()) }
         }
     }
 
@@ -176,7 +179,7 @@ class PairingRepository(
     }
 
     fun getPairedDevices(): List<PairedDeviceInfo> = synchronized(lock) {
-        removeExpiredDevices(Instant.now())
+        removeExpiredDevices(clock())
         devices.map { it.toInfo() }
     }
 
@@ -218,7 +221,7 @@ class PairingRepository(
 
         // Neue PIN, damit ein gerade entferntes Geraet sich nicht mit der noch angezeigten
         // alten PIN sofort wieder koppeln kann - daher auch nie zufaellig dieselbe PIN.
-        val now = Instant.now()
+        val now = clock()
         var generated: Pair<String, Instant>
         do generated = generateNewPin(now) while (generated.first == pin)
         pin = generated.first
@@ -252,6 +255,9 @@ class PairingRepository(
 
     private fun registerFailedAttempt(clientIp: String, now: Instant) {
         val state = failedAttemptsByIp.getOrPut(clientIp) { FailedAttemptState(0, Instant.MIN) }
+        // Die Sperre ist hier schon abgelaufen (siehe tryPair): wieder von vorn zaehlen, sonst
+        // sperrte jeder einzelne Tippfehler sofort erneut.
+        if (state.count >= MAX_FAILED_ATTEMPTS) state.count = 0
         state.count++
         if (state.count >= MAX_FAILED_ATTEMPTS) {
             state.lockedUntilUtc = now.plus(LOCKOUT_DURATION)
@@ -284,30 +290,31 @@ class PairingRepository(
         return if (trimmed.length > MAX_DEVICE_NAME_LENGTH) trimmed.substring(0, MAX_DEVICE_NAME_LENGTH) else trimmed
     }
 
+    // Ist devices.json beschaedigt oder weg, gilt die Kopie; sind es beide, faengt die Liste leer an.
     private fun loadDevices() {
-        if (!devicesFile.exists()) return
+        devices.addAll(readDevices(devicesFile) ?: readDevices(backupFile) ?: emptyList())
+    }
 
-        try {
-            val json = JSONObject(devicesFile.readText())
+    private fun readDevices(file: File): List<PairedDevice>? {
+        if (!file.exists()) return null
+
+        return try {
+            val json = JSONObject(file.readText())
             val array = json.optJSONArray("devices") ?: JSONArray()
-            for (i in 0 until array.length()) {
+            List(array.length()) { i ->
                 val entry = array.getJSONObject(i)
-                devices.add(
-                    PairedDevice(
-                        id = entry.getString("id"),
-                        name = entry.getString("name"),
-                        tokenHash = entry.getString("tokenHash"),
-                        pairedAtUtc = Instant.parse(entry.getString("pairedAtUtc")),
-                        lastSeenUtc = Instant.parse(entry.getString("lastSeenUtc")),
-                        // Aeltere devices.json ohne das Feld behalten Vollzugriff.
-                        mediaOnly = entry.optBoolean("mediaOnly", false),
-                    ),
+                PairedDevice(
+                    id = entry.getString("id"),
+                    name = entry.getString("name"),
+                    tokenHash = entry.getString("tokenHash"),
+                    pairedAtUtc = Instant.parse(entry.getString("pairedAtUtc")),
+                    lastSeenUtc = Instant.parse(entry.getString("lastSeenUtc")),
+                    // Aeltere devices.json ohne das Feld behalten Vollzugriff.
+                    mediaOnly = entry.optBoolean("mediaOnly", false),
                 )
             }
         } catch (e: Exception) {
-            // Beschaedigte Datei: mit leerer Geraeteliste weitermachen statt abzustuerzen -
-            // kein .bak-Recovery wie im .NET-Server (siehe PLAN.md, "Persistenz").
-            devices.clear()
+            null
         }
     }
 
@@ -326,20 +333,39 @@ class PairingRepository(
                         .put("mediaOnly", device.mediaOnly),
                 )
             }
-            val json = JSONObject().put("devices", array)
+            val json = JSONObject().put("devices", array).toString()
 
             filesDir.mkdirs()
-            val tempFile = File(filesDir, ".devices.json.${UUID.randomUUID()}.tmp")
-            tempFile.writeText(json.toString(), StandardCharsets.UTF_8)
-            Files.move(
-                tempFile.toPath(),
-                devicesFile.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING,
-            )
+            writeAtomically(devicesFile, json)
+            // Die Kopie hat denselben Stand, nicht wie am PC den vorigen: sonst kaeme ein entkoppeltes
+            // Geraet mit ihr zurueck. Deshalb auch lieber keine Kopie als eine veraltete.
+            try {
+                writeAtomically(backupFile, json)
+            } catch (e: Exception) {
+                backupFile.delete()
+            }
             true
         } catch (e: Exception) {
             false
+        }
+    }
+
+    private fun writeAtomically(file: File, text: String) {
+        val tempFile = File(filesDir, ".${file.name}.${UUID.randomUUID()}.tmp")
+        try {
+            FileOutputStream(tempFile).use {
+                it.write(text.toByteArray(StandardCharsets.UTF_8))
+                // Erst auf den Speicher, dann umbenennen: sonst kann die Datei nach einem Absturz leer sein.
+                it.fd.sync()
+            }
+            Files.move(
+                tempFile.toPath(),
+                file.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } finally {
+            tempFile.delete()
         }
     }
 }

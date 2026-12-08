@@ -26,7 +26,7 @@ describe('SystemStatsComponent', () => {
     const remote = {
       systemStats: signal(stats),
       serverPlatform: signal(platform),
-      mediaOnly: signal(mediaOnly),
+      isAllowed: (permission: string) => !mediaOnly || permission === 'media',
       watchSystemStats: vi.fn(),
       readWindows: vi.fn(() => Promise.resolve(windows)),
       readBrightness: vi.fn(() => Promise.resolve(brightness)),

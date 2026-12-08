@@ -55,6 +55,21 @@ public sealed class FileTransferServiceTests
     }
 
     [TestMethod]
+    public async Task SaveFileAsync_SameNameAtTheSameTime_KeepsEveryFile()
+    {
+        var service = CreateService();
+
+        var names = await Task.WhenAll(Enumerable.Range(0, 20).Select(i =>
+            Task.Run(() => SaveText(service, "foto.jpg", $"Bild {i}"))));
+
+        Assert.AreEqual(20, names.Distinct().Count());
+        for (var i = 0; i < names.Length; i++)
+        {
+            Assert.AreEqual($"Bild {i}", await File.ReadAllTextAsync(Path.Combine(testDirectory, names[i])));
+        }
+    }
+
+    [TestMethod]
     public async Task SaveFileAsync_WithPathTraversalFileName_KeepsOnlyTheFileNamePart()
     {
         var service = CreateService();

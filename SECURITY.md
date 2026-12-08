@@ -48,7 +48,8 @@ In scope, for example:
 - sending input or using any `Bearer`-token endpoint without being paired, or with a revoked or
   expired token,
 - bypassing the PIN lockout, guessing or leaking PINs or device tokens,
-- a "Nur Medien" device performing an action outside the media allowlist,
+- a device performing an action it has no permission for, or a device paired over USB doing anything
+  before it was given permissions on the PC,
 - bypassing the `Origin` checks (e.g. a website in the device's browser driving the server),
 - path traversal or overwriting files through `POST /files` or `GET /files/{id}`,
 - the `launch` action starting anything other than a listed app or an `http`/`https` URL,

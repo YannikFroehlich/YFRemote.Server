@@ -201,7 +201,7 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
             Ok -> null
             Unreachable -> "$deviceName ist nicht erreichbar."
             NotPaired -> "Nicht mehr mit $deviceName gekoppelt - bitte in der App neu koppeln."
-            MediaOnly -> "$deviceName erlaubt diesem Gerät nur Medien."
+            MediaOnly -> "$deviceName erlaubt das diesem Gerät nicht. Berechtigungen dort unter \"Gekoppelte Geräte\" ändern."
             TooLarge -> "Die Datei ist für $deviceName zu groß."
             is Failed -> "$deviceName hat abgelehnt" + (error?.let { ": $it" } ?: ".")
         }
@@ -225,10 +225,10 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
             }
         }
 
-        // RemoteActionHandler.MediaOnlyError - dieselbe Ablehnung bei /ws und den Bearer-Endpunkten.
+        // RemoteActionHandler.NotAllowedError - dieselbe Ablehnung bei /ws und den Bearer-Endpunkten.
         private const val MEDIA_ONLY_ERROR = "Not allowed for this device."
 
-        /** Statuscode einer abgelehnten Anfrage -> Ergebnis; der Text von 403 unterscheidet "Nur Medien". */
+        /** Statuscode einer abgelehnten Anfrage -> Ergebnis; der Text von 403 unterscheidet ein fehlendes Recht. */
         fun failure(code: Int, body: String?): Result = when {
             code == 401 -> Result.NotPaired
             code == 413 -> Result.TooLarge

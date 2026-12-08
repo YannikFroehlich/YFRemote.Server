@@ -105,19 +105,19 @@ export class SystemStatsComponent implements OnDestroy {
   );
 
   // Fensterwechsel gibt es nur unter Windows; Wayland hat keinen desktopuebergreifenden Weg.
-  // Bei "Nur Medien" lehnt der PC ihn ab.
+  // Ohne das Recht "PC und Programme" lehnt der PC ihn ab.
   protected readonly windowsSupported = computed(
-    () => this.remote.serverPlatform() === 'windows' && !this.remote.mediaOnly(),
+    () => this.remote.serverPlatform() === 'windows' && this.remote.isAllowed('system'),
   );
-  // Nur wenn der PC einen umschaltbaren Energiemodus meldet; "Nur Medien" darf ihn nicht stellen.
+  // Nur wenn der PC einen umschaltbaren Energiemodus meldet und dieses Geraet ihn stellen darf.
   protected readonly powerMode = computed(() =>
-    this.remote.mediaOnly() ? undefined : this.remote.systemStats()?.powerMode,
+    this.remote.isAllowed('system') ? this.remote.systemStats()?.powerMode : undefined,
   );
   protected readonly powerModes: readonly PowerMode[] = ['efficiency', 'balanced', 'performance'];
 
-  // Wie der Energiemodus: nur wenn der PC ihn meldet, nie fuer "Nur Medien".
+  // Wie der Energiemodus: nur wenn der PC ihn meldet und dieses Geraet darf.
   protected readonly displayMode = computed(() =>
-    this.remote.mediaOnly() ? undefined : this.remote.systemStats()?.displayMode,
+    this.remote.isAllowed('system') ? this.remote.systemStats()?.displayMode : undefined,
   );
   protected readonly displayModes: readonly DisplayMode[] = [
     'internal',
@@ -126,11 +126,11 @@ export class SystemStatsComponent implements OnDestroy {
     'external',
   ];
   protected readonly micMuted = computed(() =>
-    this.remote.mediaOnly() ? undefined : this.remote.systemStats()?.micMuted,
+    this.remote.isAllowed('system') ? this.remote.systemStats()?.micMuted : undefined,
   );
   // Den Empfangsordner hat nur der PC-Server; die Android-App legt Dateien in "Downloads" ab.
   protected readonly folderSupported = computed(
-    () => this.remote.serverPlatform() !== 'android' && !this.remote.mediaOnly(),
+    () => this.remote.serverPlatform() !== 'android' && this.remote.isAllowed('files'),
   );
   /** null = der PC liefert keine Liste (aelterer Server) - dann fehlt der Abschnitt. */
   protected readonly folder = signal<readonly FolderFile[] | null>(null);

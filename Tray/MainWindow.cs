@@ -29,6 +29,7 @@ internal sealed class MainWindow : Form
     private readonly PictureBox pinQrCode;
     private readonly ListView deviceList;
     private readonly PillButton ringButton;
+    private readonly PillButton permissionsButton;
     private readonly PillButton mediaOnlyButton;
     private readonly PillButton fullAccessButton;
     private readonly PillButton unpairButton;
@@ -164,7 +165,8 @@ internal sealed class MainWindow : Form
         };
         // Spaltenbreiten skaliert WinForms nicht mit - ohne LogicalToDeviceUnits waren sie bei 300 %
         // ein Drittel so breit wie gedacht.
-        deviceList.Columns.Add("GERÄT", deviceList.LogicalToDeviceUnits(240));
+        deviceList.Columns.Add("GERÄT", deviceList.LogicalToDeviceUnits(220));
+        deviceList.Columns.Add("ÜBER", deviceList.LogicalToDeviceUnits(70));
         deviceList.Columns.Add("STATUS", deviceList.LogicalToDeviceUnits(190));
         deviceList.Columns.Add("ZUGRIFF", deviceList.LogicalToDeviceUnits(100));
         // Selbst gezeichnet: Kopfzeile und Auswahl blieben sonst hell bzw. Windows-blau.
@@ -184,8 +186,9 @@ internal sealed class MainWindow : Form
         deviceList.Resize += (_, _) => deviceList.Columns[^1].Width = -2;
 
         ringButton = new PillButton("Klingeln", ButtonKind.Secondary, () => SelectedDevices().ForEach(tray.RingDevice));
-        mediaOnlyButton = new PillButton("Nur Medien", ButtonKind.Secondary, () => ChangeDevices(devices => tray.SetMediaOnly(devices, true)));
-        fullAccessButton = new PillButton("Vollzugriff", ButtonKind.Secondary, () => ChangeDevices(devices => tray.SetMediaOnly(devices, false)));
+        permissionsButton = new PillButton("Berechtigungen...", ButtonKind.Primary, EditPermissions);
+        mediaOnlyButton = new PillButton("Nur Medien", ButtonKind.Secondary, () => ChangeDevices(devices => tray.SetPermissions(devices, DevicePermissions.Media)));
+        fullAccessButton = new PillButton("Vollzugriff", ButtonKind.Secondary, () => ChangeDevices(devices => tray.SetPermissions(devices, DevicePermissions.All)));
         unpairButton = new PillButton("Entkoppeln", ButtonKind.Danger, UnpairSelected);
 
         // Einstellungen
@@ -248,10 +251,10 @@ internal sealed class MainWindow : Form
                     new PillButton("Neue PIN", ButtonKind.Secondary, () => { tray.RegeneratePin(); RefreshState(); }),
                     new PillButton("QR-Code vergrößern", ButtonKind.Secondary, () => { tray.ShowPairingQrCode(); RefreshState(); }))),
             new Card("Gekoppelte Geräte",
-                Theme.Hint("\"Nur Medien\" erlaubt nur Wiedergabe, Lautstärke und Mixer - kein Tippen, keine Maus, "
-                    + "kein Ausschalten, keine Dateien und keine Zwischenablage. Mehrere Geräte mit Strg auswählen.", 640),
+                Theme.Hint("Ein neu per USB verbundenes Gerät hat erst Zugriff, wenn du ihm hier Berechtigungen gibst. "
+                    + "Mehrere Geräte mit Strg auswählen.", 640),
                 deviceList,
-                Row(ringButton, mediaOnlyButton, fullAccessButton, unpairButton)),
+                Row(permissionsButton, ringButton, mediaOnlyButton, fullAccessButton, unpairButton)),
             new Card("Dateien",
                 Theme.Hint("Die Datei steht danach 10 Minuten lang auf den gekoppelten Geräten zum Laden bereit.", 640),
                 Row(new PillButton("Datei an Geräte senden...", ButtonKind.Secondary, tray.OfferFile)))));
@@ -441,6 +444,9 @@ internal sealed class MainWindow : Form
                     Rectangle.FromLTRB(cell.Left, middle + 2, cell.Right, cell.Bottom), Theme.Muted, flags & ~TextFormatFlags.VerticalCenter);
                 break;
             case 1:
+                TextRenderer.DrawText(g, DevicePermissionsDialog.DescribeConnection(device), Font, cell, Theme.Text, flags);
+                break;
+            case 2:
                 var dot = LogicalToDeviceUnits(8);
                 using (var brush = new SolidBrush(connected ? Theme.Success : Theme.Disabled))
                 {
@@ -456,8 +462,13 @@ internal sealed class MainWindow : Form
                     connected ? Theme.Success : Theme.Muted, flags);
                 break;
             default:
-                var label = device.MediaOnly ? "Nur Medien" : "Vollzugriff";
-                var color = device.MediaOnly ? Theme.Warning : Theme.Accent;
+                var label = DevicePermissionsDialog.Describe(device.Permissions);
+                var color = device.Permissions switch
+                {
+                    DevicePermissions.None => Theme.Danger,
+                    DevicePermissions.All => Theme.Accent,
+                    _ => Theme.Warning
+                };
                 var size = TextRenderer.MeasureText(label, badgeFont);
                 var badge = new RectangleF(cell.X, cell.Y + (cell.Height - size.Height - 6) / 2F, size.Width + 14, size.Height + 6);
                 using (var path = Theme.RoundedRectangle(badge, badge.Height / 2))
@@ -549,14 +560,15 @@ internal sealed class MainWindow : Form
         var rows = devices.Select(device => new[]
         {
             device.Name,
+            DevicePermissionsDialog.DescribeConnection(device),
             connectionRegistry.IsConnected(device.Id)
                 ? connectionRegistry.GetPhoneStatus(device.Id) is { } phone
                     ? $"● verbunden, {TrayApplicationContext.FormatPhoneStatus(phone)}"
                     : "● verbunden"
                 : $"zuletzt {device.LastSeenUtc.ToLocalTime():dd.MM. HH:mm}",
-            device.MediaOnly ? "Nur Medien" : "Vollzugriff"
+            DevicePermissionsDialog.Describe(device.Permissions)
         }).ToList();
-        var key = string.Join("\n", devices.Zip(rows, (device, row) => $"{device.Id}|{string.Join("|", row)}"));
+        var key = string.Join("\n", devices.Zip(rows, (device, row) => $"{device.Id}|{device.Permissions}|{string.Join("|", row)}"));
         if (key == shownDevicesKey)
         {
             return;
@@ -567,7 +579,7 @@ internal sealed class MainWindow : Form
         deviceList.Items.Clear();
         if (devices.Count == 0)
         {
-            deviceList.Items.Add(new ListViewItem(["Noch kein Gerät gekoppelt", "", ""]) { ForeColor = Theme.Muted });
+            deviceList.Items.Add(new ListViewItem(["Noch kein Gerät gekoppelt", "", "", ""]) { ForeColor = Theme.Muted });
         }
 
         foreach (var (device, row) in devices.Zip(rows))
@@ -609,10 +621,26 @@ internal sealed class MainWindow : Form
     {
         var selected = SelectedDevices();
         ringButton.Enabled = selected.Any(device => connectionRegistry.IsConnected(device.Id));
-        mediaOnlyButton.Enabled = selected.Any(device => !device.MediaOnly);
-        fullAccessButton.Enabled = selected.Any(device => device.MediaOnly);
+        permissionsButton.Enabled = selected.Count == 1;
+        mediaOnlyButton.Enabled = selected.Any(device => device.Permissions != DevicePermissions.Media);
+        fullAccessButton.Enabled = selected.Any(device => device.Permissions != DevicePermissions.All);
         unpairButton.Enabled = selected.Count > 0;
         deviceList.Invalidate();
+    }
+
+    private void EditPermissions()
+    {
+        if (SelectedDevices() is not [var device])
+        {
+            return;
+        }
+
+        using var dialog = new DevicePermissionsDialog(device);
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            tray.SetPermissions([device], dialog.Permissions);
+            RefreshState();
+        }
     }
 
     private void ChangeDevices(Action<IReadOnlyList<PairedDeviceInfo>> change)
@@ -647,6 +675,7 @@ internal sealed class MainWindow : Form
     [
         (TrayNotification.Started, "YFRemote gestartet", "Mit der Adresse, unter der der Server erreichbar ist."),
         (TrayNotification.Update, "Update verfügbar", "Wenn die automatische Suche eine neue Version findet."),
+        (TrayNotification.UsbDevice, "Neues USB-Gerät", "Ein per USB verbundenes Gerät wartet auf Berechtigungen."),
         (TrayNotification.FileReceived, "Datei empfangen", "Ein Gerät hat eine Datei an diesen PC geschickt."),
         (TrayNotification.FileSent, "Datei gesendet", "Ein Gerät hat eine angebotene Datei geladen."),
         (TrayNotification.Clipboard, "Zwischenablage", "Ein Gerät liest die Zwischenablage oder gleicht sie ab."),

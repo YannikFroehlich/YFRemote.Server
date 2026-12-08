@@ -39,7 +39,10 @@ device without video, the Android server supports the Client's "Bildschirm" tab 
 `GET /screen`, plus `GET /screen/monitors`), and `screenClick`/`screenMove` dispatch direct taps,
 long-presses, and drags through `YFRemoteAccessibilityService`. While screen sharing is off, the
 screen endpoints return `503` and the Client shows a prompt to enable it on the Android device.
-Not yet checked on a device.
+Android 14+ allows only one `createVirtualDisplay()` per consent, so video and JPEG share one
+`VirtualDisplay` and swap its surface: the newest request of a device takes over, other devices get
+`503` while a video runs. Reconnect, rotation, screenshot and unpairing are checked on the Android 15
+emulator, not yet on a phone.
 
 **The app is also a controller.** `SetupActivity`'s "Steuern" section lists devices
 this phone controls (`remote/RemoteDevices`, in `SharedPreferences`) with an online dot from

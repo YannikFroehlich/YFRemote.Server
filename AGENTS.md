@@ -32,6 +32,8 @@ into the publish output.
   after the Server confirms the removal (or reports that the token is already invalid).
 - WebSocket actions may include a `requestId`; every parsed action response echoes it
   so the Client can wait for the exact server acknowledgement before advancing a macro.
+- The visible Client sends `ping` after 5 s without any message and reconnects if nothing
+  arrives within another 8 s. Every device may send `ping`, whatever its permissions.
 - The default server binding is `http://0.0.0.0:5050`.
 - The Client uses the exact HTTP(S) origin that served the page for pairing and
   WebSocket connections, mapping `http` to `ws` and `https` to `wss`. Changing

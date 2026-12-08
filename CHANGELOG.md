@@ -23,6 +23,40 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Permissions per device: the YFRemote window on the PC ("Dieser PC" → "Gekoppelte Geräte" →
+  "Berechtigungen...") now grants media, mouse and keyboard, screen, files, clipboard, notifications
+  and "PC und Programme" separately. "Nur Medien" and "Vollzugriff" stay as shortcuts. The list also
+  shows whether a device last connected over USB or WLAN. The web client only shows permitted tabs.
+
+### Security
+
+- A device newly paired over the USB cable no longer gets full access without a PIN: any app on the
+  phone could request that. It now starts without any access, says so on its screen, and waits for
+  permissions from the PC, which shows a notification. At most five such devices can wait at a time.
+  Devices that are already paired keep their access.
+- Android emulators and devices connected through wireless debugging no longer count as USB devices.
+
+### Fixed
+
+- Android screen mirroring on Android 14+: sharing stopped as soon as a second stream was opened
+  (reconnect, rotation, quality change, screenshot). Video and JPEG now share one `VirtualDisplay`.
+  While one device watches the video, other devices get `503` instead of a second picture.
+- Unpairing a device or setting it to "Nur Medien" now also ends its running screen video and audio
+  streams (Windows and Android), not only its `/ws` connection.
+- The web client notices a dead connection (for example lost WLAN) after about 13 seconds and
+  reconnects. Before, it could keep showing "verbunden" for minutes.
+- After a PIN lockout has expired, a device has five attempts again. Before, every further typo
+  locked it again at once (Windows, Linux and Android).
+- Android: the list of paired devices is also kept as `devices.json.bak`, so a damaged
+  `devices.json` no longer loses all pairings.
+- Two simultaneous uploads with the same file name no longer fail or delete each other's file.
+- Mouse button stuck after dragging on 120 Hz displays: the limit per connection is now 300 instead
+  of 120 messages per second, and releases (`mouseUp`, lifted touch or pen) are never dropped.
+
+## [2.78.0] - 2026-12-07
+
+### Added
+
 - Android server screen mirroring ("Bildschirm" tab when controlling an Android device): opt-in
   "Bildschirm freigeben" toggle under **Freigeben** using `MediaProjection` (`FOREGROUND_SERVICE_MEDIA_PROJECTION`),
   serving hardware-encoded H.264 fMP4 over `GET /screen/video` (`Fmp4Writer.kt`), JPEG fallback/screenshots

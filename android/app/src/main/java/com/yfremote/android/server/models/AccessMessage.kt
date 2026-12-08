@@ -8,4 +8,5 @@ import kotlinx.serialization.Serializable
 data class AccessMessage(
     val type: String,
     val mediaOnly: Boolean,
+    val permissions: List<String>,
 )

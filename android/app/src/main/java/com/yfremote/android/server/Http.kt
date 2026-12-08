@@ -34,16 +34,16 @@ fun ApplicationCall.bearerToken(): String? {
 
 fun ApplicationCall.clientIp(): String = request.origin.remoteHost
 
-// Wie RequestGuards.AuthorizePairedDeviceAsync: 401 ohne gueltiges Token, 403 fuer ein Geraet mit
-// "Nur Medien", ausser bei mediaOnlyAllowed (nur GET /media/cover).
-suspend fun ApplicationCall.authorizePairedDevice(pairing: PairingRepository, mediaOnlyAllowed: Boolean = false): Boolean =
-    authorizedDevice(pairing, mediaOnlyAllowed) != null
+// Wie RequestGuards.AuthorizePairedDeviceAsync: 401 ohne gueltiges Token, 403, wenn dem Geraet
+// das Recht fehlt.
+suspend fun ApplicationCall.authorizePairedDevice(pairing: PairingRepository, required: DevicePermission): Boolean =
+    authorizedDevice(pairing, required) != null
 
-suspend fun ApplicationCall.authorizedDevice(pairing: PairingRepository, mediaOnlyAllowed: Boolean = false): PairedDeviceInfo? {
+suspend fun ApplicationCall.authorizedDevice(pairing: PairingRepository, required: DevicePermission): PairedDeviceInfo? {
     val device = pairing.validateToken(bearerToken())
     when {
         device == null -> respond(HttpStatusCode.Unauthorized)
-        device.mediaOnly && !mediaOnlyAllowed -> respondText(MEDIA_ONLY_ERROR, status = HttpStatusCode.Forbidden)
+        required !in device.permissions -> respondText(NOT_ALLOWED_ERROR, status = HttpStatusCode.Forbidden)
         else -> return device
     }
     return null

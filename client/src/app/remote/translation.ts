@@ -545,6 +545,10 @@ export const TRANSLATIONS = {
     de: 'Dieses Gerät ist gekoppelt, darf am PC aber noch nichts. Öffne am PC YFRemote und gib ihm unter „Dieser PC“ → „Gekoppelte Geräte“ Berechtigungen.',
     en: 'This device is paired but not allowed to do anything on the PC yet. Open YFRemote on the PC and grant it permissions under "Dieser PC" → "Gekoppelte Geräte".',
   },
+  'noAccess.text.android': {
+    de: 'Dieses Gerät ist gekoppelt, darf am Android-Gerät aber noch nichts. Öffne dort YFRemote und gib ihm unter „Gekoppelte Geräte“ → „Rechte“ Berechtigungen.',
+    en: 'This device is paired but not allowed to do anything on the Android device yet. Open YFRemote there and grant it permissions under "Gekoppelte Geräte" → "Rechte".',
+  },
   'layoutSync.conflict.title': { de: 'Unterschiedliche Layouts', en: 'Different layouts' },
   'layoutSync.conflict.text': {
     de: 'Am PC sind andere Layouts gespeichert als auf diesem Gerät. Welche sollen gelten? Die anderen werden ersetzt.',

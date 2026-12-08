@@ -101,8 +101,8 @@ connected over the USB cable pairs without a PIN but has no access until it is
 given permissions on the PC. Devices that have not connected for 90 days are unpaired
 automatically (`PairingStorage:DeviceExpiry` in
 `%LOCALAPPDATA%\YFRemote\settings.json`, `00:00:00` turns this off). The
-Android app offers "Nur Medien" in its paired-devices list and expires devices
-after 90 days as well. In the
+Android app offers the same permissions, except notifications, under "Rechte" in
+its paired-devices list and expires devices after 90 days as well. In the
 client, the current device can also revoke its own
 token server-side via "Unpair this device" in settings.
 

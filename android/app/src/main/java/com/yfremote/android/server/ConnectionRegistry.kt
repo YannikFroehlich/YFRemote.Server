@@ -12,19 +12,23 @@ import kotlinx.coroutines.launch
 class ConnectionRegistry(private val onAllClosed: () -> Unit = {}) {
     private val lock = Any()
     private val connectionsByDeviceId = mutableMapOf<String, MutableList<DefaultWebSocketServerSession>>()
-    private val mediaOnlySessions = mutableSetOf<DefaultWebSocketServerSession>()
+    private val permissionsBySession = mutableMapOf<DefaultWebSocketServerSession, Set<DevicePermission>>()
 
-    // mediaOnly gilt fuer die ganze Verbindung - eine Aenderung schliesst sie (siehe setMediaOnly).
-    fun register(deviceId: String, session: DefaultWebSocketServerSession, mediaOnly: Boolean = false): AutoCloseable {
+    // permissions gilt fuer die ganze Verbindung - eine Aenderung schliesst sie (siehe setPermissions).
+    fun register(
+        deviceId: String,
+        session: DefaultWebSocketServerSession,
+        permissions: Set<DevicePermission>,
+    ): AutoCloseable {
         synchronized(lock) {
             connectionsByDeviceId.getOrPut(deviceId) { mutableListOf() }.add(session)
-            if (mediaOnly) mediaOnlySessions.add(session)
+            permissionsBySession[session] = permissions
         }
         return AutoCloseable {
             val allClosed = synchronized(lock) {
                 val sessions = connectionsByDeviceId[deviceId] ?: return@synchronized false
                 if (!sessions.remove(session)) return@synchronized false
-                mediaOnlySessions.remove(session)
+                permissionsBySession.remove(session)
                 if (sessions.isEmpty()) connectionsByDeviceId.remove(deviceId)
                 connectionsByDeviceId.isEmpty()
             }
@@ -45,11 +49,11 @@ class ConnectionRegistry(private val onAllClosed: () -> Unit = {}) {
         }
     }
 
-    // Ungefragte Server-Nachricht (z.B. ein Datei-Angebot) an alle offenen Verbindungen. send()
+    // Ungefragte Server-Nachricht (z.B. ein Datei-Angebot) an alle Verbindungen mit dem Recht. send()
     // geht in den Ausgangs-Channel der Session und darf deshalb parallel zur Antwortschleife laufen.
-    fun broadcast(text: String, includeMediaOnly: Boolean) {
+    fun broadcast(text: String, required: DevicePermission) {
         val sessions = synchronized(lock) {
-            connectionsByDeviceId.values.flatten().filter { includeMediaOnly || it !in mediaOnlySessions }
+            connectionsByDeviceId.values.flatten().filter { required in permissionsBySession[it].orEmpty() }
         }
         sessions.forEach { session ->
             session.launch { runCatching { session.send(Frame.Text(text)) } }

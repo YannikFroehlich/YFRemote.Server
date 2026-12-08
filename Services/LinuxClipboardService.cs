@@ -43,6 +43,11 @@ public sealed class LinuxClipboardService : IClipboardService
     // erst ergaenzen, wenn ihn dort jemand braucht.
     public Task<string?> GetImageIdAsync() => Task.FromResult<string?>(null);
 
+    // KeePassXC, KDE und "wl-copy --sensitive" kennzeichnen Passwoerter so.
+    public async Task<bool> IsSensitiveAsync() =>
+        await ReadAsync("x-kde-passwordManagerHint") is { } hint
+        && Encoding.UTF8.GetString(hint).Trim() == "secret";
+
     public Task SetFilesAsync(IReadOnlyList<string> paths) =>
         Task.FromException(new NotSupportedException("Copying files to the clipboard is not supported on Linux."));
 

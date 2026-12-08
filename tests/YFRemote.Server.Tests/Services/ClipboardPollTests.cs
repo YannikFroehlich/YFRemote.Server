@@ -23,6 +23,25 @@ public sealed class ClipboardPollTests
     }
 
     [TestMethod]
+    [DataRow(true, false, DisplayName = "Vertraulich beim Pruefen vor dem Lesen")]
+    [DataRow(false, true, DisplayName = "Erst waehrend des Lesens vertraulich geworden")]
+    public async Task Poll_SensitiveContent_IsNotReported(bool before, bool after)
+    {
+        var clipboard = new FakeClipboardService { ChangeCount = 1, TextToReturn = "geheim" };
+        clipboard.Sensitive.Enqueue(before);
+        clipboard.Sensitive.Enqueue(after);
+        var poll = ClipboardPoll.Create(clipboard, maxTextLength: 10);
+
+        Assert.IsNull(await poll());
+        Assert.IsNull(await poll());
+
+        clipboard.Sensitive.Clear();
+        clipboard.ChangeCount = 2;
+        clipboard.TextToReturn = "normal";
+        Assert.AreEqual(new ClipboardMessage("normal"), await poll());
+    }
+
+    [TestMethod]
     public async Task Poll_WithoutChangeCount_ReadsEveryTime()
     {
         var clipboard = new FakeClipboardService { TextToReturn = "viel zu langer Text", ImageIdToReturn = "7" };

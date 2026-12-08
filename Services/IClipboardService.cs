@@ -15,6 +15,10 @@ public interface IClipboardService
     // jedes Mal ein PNG zu erzeugen.
     Task<string?> GetImageIdAsync();
 
+    // Die Quell-App (meist ein Passwortmanager) hat den Inhalt als vertraulich markiert; der Abgleich
+    // laesst ihn dann aus.
+    Task<bool> IsSensitiveAsync();
+
     // Wie "Kopieren" im Explorer: Strg+V fuegt die Dateien danach in einen Ordner oder Chat ein.
     Task SetFilesAsync(IReadOnlyList<string> paths);
 

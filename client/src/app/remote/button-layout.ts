@@ -7,7 +7,14 @@ import {
 } from './remote-actions';
 import { REMOTE_ICONS } from './remote-icons';
 import { keysToAction } from './keyboard-keys';
-import { MacroStep, RemoteAction, RemoteButtonConfig, RemoteIcon } from './remote.models';
+import {
+  DISPLAY_MODES,
+  MacroStep,
+  POWER_MODES,
+  RemoteAction,
+  RemoteButtonConfig,
+  RemoteIcon,
+} from './remote.models';
 
 export const BUTTON_LAYOUT_STORAGE_KEY = 'yfremote.buttonLayout';
 export const BUTTON_LAYOUT_VERSION = 1;
@@ -30,6 +37,7 @@ export const VOICEMEETER_PARAMETER_PATTERN =
 export const VOICEMEETER_MIN_GAIN = -60;
 export const VOICEMEETER_MAX_GAIN = 12;
 export const MAX_APP_NAME_LENGTH = 100;
+export const MAX_AUDIO_OUTPUT_NAME_LENGTH = 256;
 /** Laenge von Szenen- und Quellennamen in OBS, wie die Pruefung im Server. */
 export const MAX_OBS_NAME_LENGTH = 256;
 const OBS_OUTPUT_MODES: ReadonlySet<unknown> = new Set(['start', 'stop', 'toggle']);
@@ -417,6 +425,48 @@ function normalizeRemoteAction(candidate: unknown): RemoteAction | null {
         return { type: 'obsMute', name };
       }
       return typeof muted === 'boolean' ? { type: 'obsMute', name, muted } : null;
+    }
+
+    // PC-Schritte wie im Tab "PC". Ausgabegeraete per Name wie Apps, Helligkeit fuer alle Bildschirme.
+    // Herunterfahren, Neustart und Ruhemodus fehlen absichtlich: ein Makro fragt nicht nach.
+    case 'lock':
+    case 'displayOff':
+      return { type: value.type };
+
+    case 'audioOutput': {
+      const name = (candidate as { readonly name?: unknown }).name;
+      const trimmed = typeof name === 'string' ? name.trim() : '';
+      return trimmed.length > 0 && trimmed.length <= MAX_AUDIO_OUTPUT_NAME_LENGTH
+        ? { type: 'audioOutput', name: trimmed }
+        : null;
+    }
+
+    case 'displayMode': {
+      const mode = DISPLAY_MODES.find((known) => known === (candidate as { mode?: unknown }).mode);
+      return mode === undefined ? null : { type: 'displayMode', mode };
+    }
+
+    case 'powerMode': {
+      const mode = POWER_MODES.find((known) => known === (candidate as { mode?: unknown }).mode);
+      return mode === undefined ? null : { type: 'powerMode', mode };
+    }
+
+    case 'brightness': {
+      const percent = (candidate as { readonly value?: unknown }).value;
+      return typeof percent === 'number' &&
+        Number.isInteger(percent) &&
+        percent >= 0 &&
+        percent <= 100
+        ? { type: 'brightness', value: percent }
+        : null;
+    }
+
+    case 'micMute': {
+      const muted = (candidate as { readonly muted?: unknown }).muted;
+      if (muted === undefined) {
+        return { type: 'micMute' };
+      }
+      return typeof muted === 'boolean' ? { type: 'micMute', muted } : null;
     }
 
     default:

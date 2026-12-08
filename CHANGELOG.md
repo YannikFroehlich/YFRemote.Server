@@ -23,6 +23,14 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Android app: the permanent "Verbunden mit ..." notification has a "Stoppen" button. It turns the
+  background connection to the PC off, like "Verbindung ausschalten" in the settings. It stays off
+  until you turn it on again there.
+
+## [2.80.0] - 2026-12-08
+
+### Added
+
 - Layout sync: with "Layouts mit diesem PC abgleichen" (settings, "Layouts") on, devices share their
   profiles, buttons and macros through the PC. Off by default, full access only. If both sides
   changed, the app asks which layouts to keep.

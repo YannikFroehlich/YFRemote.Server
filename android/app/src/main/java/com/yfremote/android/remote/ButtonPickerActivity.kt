@@ -9,6 +9,7 @@ import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.TextView
 import com.yfremote.android.R
+import com.yfremote.android.SetupActivity
 
 // Waehlt den eigenen Button fuer ein ButtonWidget (beim Ablegen) oder eine Schnellkachel (beim ersten
 // Tippen oder lange druecken). Zur Auswahl stehen die Buttons, die RemoteWebActivity aus den
@@ -23,7 +24,12 @@ class ButtonPickerActivity : Activity() {
         val key = when {
             widgetId != AppWidgetManager.INVALID_APPWIDGET_ID -> ButtonTargets.widgetKey(widgetId)
             tileSlot != null -> ButtonTargets.tileKey(tileSlot)
-            else -> return finish()
+            else -> {
+                if (isConnectionTile(intent)) {
+                    startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_OPEN_SETTINGS, true))
+                }
+                return finish()
+            }
         }
 
         val devices = RemoteDevices(this)
@@ -62,11 +68,15 @@ class ButtonPickerActivity : Activity() {
 
     private fun tileSlot(intent: Intent): Int? {
         if (intent.hasExtra(EXTRA_TILE_SLOT)) return intent.getIntExtra(EXTRA_TILE_SLOT, 1)
-        // Langes Druecken auf die Kachel (ACTION_QS_TILE_PREFERENCES) nennt nur deren Klasse.
-        @Suppress("DEPRECATION")
-        val component = intent.getParcelableExtra<ComponentName>(Intent.EXTRA_COMPONENT_NAME) ?: return null
-        return ButtonTileService.slotOf(component.className)
+        return tileClass(intent)?.let { ButtonTileService.slotOf(it) }
     }
+
+    private fun isConnectionTile(intent: Intent) = tileClass(intent) == ConnectionTileService::class.java.name
+
+    // Langes Druecken auf eine Kachel (ACTION_QS_TILE_PREFERENCES) nennt nur deren Klasse.
+    @Suppress("DEPRECATION")
+    private fun tileClass(intent: Intent): String? =
+        intent.getParcelableExtra<ComponentName>(Intent.EXTRA_COMPONENT_NAME)?.className
 
     companion object {
         const val EXTRA_TILE_SLOT = "tileSlot"

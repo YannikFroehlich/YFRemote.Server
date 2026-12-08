@@ -38,7 +38,7 @@ class PairingRepository(
         val tokenHash: String,
         val pairedAtUtc: Instant,
         var lastSeenUtc: Instant,
-        var mediaOnly: Boolean = false,
+        var permissions: Set<DevicePermission> = DevicePermission.ALL,
     )
 
     private data class FailedAttemptState(var count: Int, var lockedUntilUtc: Instant)
@@ -184,12 +184,12 @@ class PairingRepository(
     }
 
     // false, wenn das Geraet fehlt oder nicht gespeichert werden konnte (dann bleibt das alte Recht).
-    fun setMediaOnly(deviceId: String, mediaOnly: Boolean): Boolean = synchronized(lock) {
+    fun setPermissions(deviceId: String, permissions: Set<DevicePermission>): Boolean = synchronized(lock) {
         val device = devices.firstOrNull { it.id == deviceId } ?: return false
-        val previous = device.mediaOnly
-        device.mediaOnly = mediaOnly
+        val previous = device.permissions
+        device.permissions = permissions
         if (!persistDevices()) {
-            device.mediaOnly = previous
+            device.permissions = previous
             return false
         }
         true
@@ -242,7 +242,7 @@ class PairingRepository(
     }
 
     private fun PairedDevice.toInfo() =
-        PairedDeviceInfo(id, name, pairedAtUtc.toString(), lastSeenUtc.toString(), mediaOnly)
+        PairedDeviceInfo(id, name, pairedAtUtc.toString(), lastSeenUtc.toString(), permissions)
 
     private fun ensurePinValid(now: Instant) {
         if (!now.isBefore(pinExpiresAtUtc)) {
@@ -309,8 +309,7 @@ class PairingRepository(
                     tokenHash = entry.getString("tokenHash"),
                     pairedAtUtc = Instant.parse(entry.getString("pairedAtUtc")),
                     lastSeenUtc = Instant.parse(entry.getString("lastSeenUtc")),
-                    // Aeltere devices.json ohne das Feld behalten Vollzugriff.
-                    mediaOnly = entry.optBoolean("mediaOnly", false),
+                    permissions = readPermissions(entry),
                 )
             }
         } catch (e: Exception) {
@@ -330,7 +329,14 @@ class PairingRepository(
                         .put("tokenHash", device.tokenHash)
                         .put("pairedAtUtc", device.pairedAtUtc.toString())
                         .put("lastSeenUtc", device.lastSeenUtc.toString())
-                        .put("mediaOnly", device.mediaOnly),
+                        // Wie am PC: eine aeltere App liest nur mediaOnly und gibt so nie mehr frei. Bei
+                        // Vollzugriff steht keine Liste da, damit spaetere Rechte automatisch dazugehoeren.
+                        .put("mediaOnly", device.permissions != DevicePermission.ALL)
+                        .put(
+                            "permissions",
+                            device.permissions.takeIf { it != DevicePermission.ALL }
+                                ?.let { permissions -> JSONArray(permissions.map { it.wireName }) },
+                        ),
                 )
             }
             val json = JSONObject().put("devices", array).toString()
@@ -348,6 +354,13 @@ class PairingRepository(
         } catch (e: Exception) {
             false
         }
+    }
+
+    // Ohne Liste gilt mediaOnly aus einer aelteren Datei, ohne beides Vollzugriff.
+    private fun readPermissions(entry: JSONObject): Set<DevicePermission> {
+        if (!entry.optBoolean("mediaOnly", false)) return DevicePermission.ALL
+        val names = entry.optJSONArray("permissions") ?: return setOf(DevicePermission.MEDIA)
+        return DevicePermission.parse(List(names.length()) { names.optString(it) })
     }
 
     private fun writeAtomically(file: File, text: String) {

@@ -1,5 +1,6 @@
 package com.yfremote.android.server.models
 
+import com.yfremote.android.server.DevicePermission
 import kotlinx.serialization.Serializable
 
 // Spiegelt Models/PairRequest.cs, PairResponse.cs, PairStatusResponse.cs, PairedDeviceInfo.cs -
@@ -33,5 +34,5 @@ data class PairedDeviceInfo(
     val name: String,
     val pairedAtUtc: String,
     val lastSeenUtc: String,
-    val mediaOnly: Boolean = false,
+    val permissions: Set<DevicePermission> = DevicePermission.ALL,
 )

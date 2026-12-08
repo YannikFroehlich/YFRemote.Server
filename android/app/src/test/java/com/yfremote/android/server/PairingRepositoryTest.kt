@@ -164,17 +164,31 @@ class PairingRepositoryTest {
     }
 
     @Test
-    fun `media only is persisted and reported with the token`() {
+    fun `permissions are persisted and reported with the token`() {
         val token = requireNotNull(repository.tryPair(repository.getCurrentPin().first, "Test-Handy", "127.0.0.1").token)
         val deviceId = repository.getPairedDevices().single().id
-        assertFalse(repository.validateToken(token)!!.mediaOnly)
+        assertEquals(DevicePermission.ALL, repository.validateToken(token)!!.permissions)
 
-        assertTrue(repository.setMediaOnly(deviceId, true))
-        assertFalse(repository.setMediaOnly("unknown", true))
+        for (permissions in listOf(setOf(DevicePermission.FILES, DevicePermission.SCREEN), emptySet(), DevicePermission.ALL)) {
+            assertTrue(repository.setPermissions(deviceId, permissions))
+            assertEquals(permissions, repository.validateToken(token)!!.permissions)
+            assertEquals(permissions, PairingRepository(tempDir).validateToken(token)!!.permissions)
+        }
+        assertFalse(repository.setPermissions("unknown", emptySet()))
+    }
 
-        val reloaded = PairingRepository(tempDir)
-        assertTrue(reloaded.getPairedDevices().single().mediaOnly)
-        assertTrue(reloaded.validateToken(token)!!.mediaOnly)
+    @Test
+    fun `device lists of older versions keep their access`() {
+        val token = requireNotNull(repository.tryPair(repository.getCurrentPin().first, "Test-Handy", "127.0.0.1").token)
+        val file = File(tempDir, "devices.json")
+        val current = file.readText()
+        assertTrue(current.contains("\"mediaOnly\":false"))
+
+        file.writeText(current.replace("\"mediaOnly\":false", "\"mediaOnly\":true"))
+        assertEquals(setOf(DevicePermission.MEDIA), PairingRepository(tempDir).validateToken(token)!!.permissions)
+
+        file.writeText(current.replace(Regex(",?\"mediaOnly\":false"), "").replace("{,", "{"))
+        assertEquals(DevicePermission.ALL, PairingRepository(tempDir).validateToken(token)!!.permissions)
     }
 
     @Test

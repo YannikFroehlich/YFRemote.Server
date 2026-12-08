@@ -21,6 +21,17 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android as the target: permissions per device, like on the PC. "Gekoppelte Geräte" → "Rechte" grants
+  media, mouse and keyboard, screen, files, clipboard and "Gerät und Apps" separately. Devices with
+  "Nur Medien" or full access keep it.
+
+### Fixed
+
+- Android as the target: after unpairing a device or changing its permissions, the server left the
+  connection half open until the other side gave up. It now closes at once.
+
 ## [2.79.0] - 2026-12-08
 
 ### Added

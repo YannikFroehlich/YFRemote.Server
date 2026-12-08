@@ -545,6 +545,10 @@ export const TRANSLATIONS = {
     de: 'Dieses Gerät ist gekoppelt, darf am PC aber noch nichts. Öffne am PC YFRemote und gib ihm unter „Dieser PC“ → „Gekoppelte Geräte“ Berechtigungen.',
     en: 'This device is paired but not allowed to do anything on the PC yet. Open YFRemote on the PC and grant it permissions under "Dieser PC" → "Gekoppelte Geräte".',
   },
+  'noAccess.text.android': {
+    de: 'Dieses Gerät ist gekoppelt, darf am Android-Gerät aber noch nichts. Öffne dort YFRemote und gib ihm unter „Gekoppelte Geräte“ → „Rechte“ Berechtigungen.',
+    en: 'This device is paired but not allowed to do anything on the Android device yet. Open YFRemote there and grant it permissions under "Gekoppelte Geräte" → "Rechte".',
+  },
   'connection.stuck.title': { de: 'Verbindung hängt', en: 'Connection is stuck' },
   'connection.stuck.text': {
     de: 'Der PC antwortet beim Verbinden gar nicht. Auf dem iPhone hilft dann meist nur Neuladen.',

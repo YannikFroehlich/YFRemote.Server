@@ -53,6 +53,7 @@ import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -79,7 +80,7 @@ fun Route.installRoutes(
 ) {
     val systemStats = SystemStatsReader(context)
     fileOffers.onOffered = { offer ->
-        connectionRegistry.broadcast(json.encodeToString(FileOfferMessage.serializer(), offer), includeMediaOnly = false)
+        connectionRegistry.broadcast(json.encodeToString(FileOfferMessage.serializer(), offer), DevicePermission.FILES)
     }
 
     get("/health") {
@@ -103,24 +104,30 @@ fun Route.installRoutes(
         // Ein gepairtes Geraet gilt bereits als vertrauenswuerdig; das Limit schuetzt nur vor
         // einer durchgehenden Flut (siehe YFRemoteWebSocketHandler.cs).
         val rateLimiter = FixedWindowRateLimiter(limit = 300, windowMillis = 1000)
-        val registration = connectionRegistry.register(device.id, this, device.mediaOnly)
-        val session = RemoteActionSession(device.mediaOnly)
+        val registration = connectionRegistry.register(device.id, this, device.permissions)
+        val session = RemoteActionSession(device.permissions)
+        // Ktor schliesst den Socket erst, wenn auch die Push-Schleifen enden; finally bricht sie ab.
+        val pushes = Job(coroutineContext[Job])
 
         try {
             // Wie YFRemoteWebSocketHandler.cs: zuerst die Rechte, damit der Client gesperrte Tabs
-            // ausblendet, dann das noch gueltige Datei-Angebot - nicht fuer "Nur Medien".
-            send(Frame.Text(json.encodeToString(AccessMessage.serializer(), AccessMessage("access", device.mediaOnly))))
-            if (!device.mediaOnly) {
+            // ausblendet, dann das noch gueltige Datei-Angebot.
+            val access = AccessMessage(
+                "access",
+                mediaOnly = device.permissions != DevicePermission.ALL,
+                permissions = device.permissions.map { it.wireName },
+            )
+            send(Frame.Text(json.encodeToString(AccessMessage.serializer(), access)))
+            if (DevicePermission.FILES in device.permissions) {
                 fileOffers.currentOffer?.let {
                     send(Frame.Text(json.encodeToString(FileOfferMessage.serializer(), it)))
                 }
             }
 
             // Wie der media-Push von PollingBroadcaster<T>: sekuendlich lesen, nur Aenderungen senden.
-            // Laeuft im Scope der Verbindung und endet mit ihr.
-            launch {
+            launch(pushes) {
                 var last: MediaStatusMessage? = null
-                while (isActive) {
+                while (isActive && DevicePermission.MEDIA in session.permissions) {
                     val status = media.read()
                     if (status != last) {
                         send(Frame.Text(json.encodeToString(MediaStatusMessage.serializer(), status)))
@@ -132,7 +139,7 @@ fun Route.installRoutes(
 
             // Systemanzeige nur, solange der Client sie eingeschaltet hat; nach dem Einschalten kommt
             // der erste Wert sofort, danach nur Aenderungen.
-            launch {
+            launch(pushes) {
                 var last: SystemStatsMessage? = null
                 while (isActive) {
                     if (session.systemStats) {
@@ -154,10 +161,13 @@ fun Route.installRoutes(
                 // Pro Nachricht statt nur beim Handshake: closeConnections() schickt nur einen
                 // Close-Frame, den ein Client ignorieren kann, und eine zwischen Token-Pruefung und
                 // register() entkoppelte Verbindung sieht es gar nicht.
-                if (!pairing.isValidToken(token)) {
+                // Dasselbe gilt fuer entzogene Rechte.
+                val current = pairing.validateToken(token)
+                if (current == null) {
                     close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Pairing required."))
                     return@webSocket
                 }
+                session.permissions = current.permissions
 
                 val response = handleActionMessage(
                     frame.readText(),
@@ -170,6 +180,7 @@ fun Route.installRoutes(
                 send(Frame.Text(json.encodeToString(RemoteActionResponse.serializer(), response)))
             }
         } finally {
+            pushes.cancel()
             registration.close()
             pairing.markSeen(device.id)
         }
@@ -225,7 +236,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@post
         }
-        if (!call.authorizePairedDevice(pairing)) return@post
+        if (!call.authorizePairedDevice(pairing, DevicePermission.FILES)) return@post
 
         val contentLength = call.contentLengthOrNull()
         if (contentLength != null && contentLength > fileTransferOptions.maxFileSizeBytes) {
@@ -261,7 +272,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        if (!call.authorizePairedDevice(pairing)) return@get
+        if (!call.authorizePairedDevice(pairing, DevicePermission.FILES)) return@get
 
         val file = call.parameters["id"]?.let(fileOffers::fileFor)
         if (file == null || !file.exists()) {
@@ -278,13 +289,13 @@ fun Route.installRoutes(
         showToast(context, "Datei gesendet: ${file.name}")
     }
 
-    // Wie GET /media/cover in MediaEndpoints.cs: auch fuer "Nur Medien", Origin optional, nie cachen.
+    // Wie GET /media/cover in MediaEndpoints.cs: Origin optional, nie cachen.
     get("/media/cover") {
         if (!call.isAllowedOrigin(originOptional = true)) {
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        if (!call.authorizePairedDevice(pairing, mediaOnlyAllowed = true)) return@get
+        if (!call.authorizePairedDevice(pairing, DevicePermission.MEDIA)) return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         val cover = media.cover
@@ -297,7 +308,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        if (!call.authorizePairedDevice(pairing)) return@get
+        if (!call.authorizePairedDevice(pairing, DevicePermission.SYSTEM)) return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respond(LaunchAppsResponse(appLauncher.listApps()))
@@ -310,7 +321,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        if (!call.authorizePairedDevice(pairing)) return@get
+        if (!call.authorizePairedDevice(pairing, DevicePermission.SCREEN)) return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respond(ScreenMonitorsResponse(screenCapture.listMonitors()))
@@ -321,7 +332,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        val device = call.authorizedDevice(pairing) ?: return@get
+        val device = call.authorizedDevice(pairing, DevicePermission.SCREEN) ?: return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         val width = (call.request.queryParameters["width"]?.toIntOrNull() ?: 1280).coerceIn(320, 3840)
@@ -339,7 +350,7 @@ fun Route.installRoutes(
             call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
             return@get
         }
-        val device = call.authorizedDevice(pairing) ?: return@get
+        val device = call.authorizedDevice(pairing, DevicePermission.SCREEN) ?: return@get
 
         call.response.header(HttpHeaders.CacheControl, "no-store")
         val width = (call.request.queryParameters["width"]?.toIntOrNull() ?: 1280).coerceIn(320, 3840)
@@ -362,8 +373,8 @@ fun Route.installRoutes(
             call.respondOutputStream(ContentType.Video.MP4) {
                 write(stream.firstFragment)
                 flush()
-                // Pro Bild wie pro /ws-Nachricht: Entkoppeln oder "Nur Medien" beendet auch das laufende Video.
-                while (pairing.validateToken(call.bearerToken())?.mediaOnly == false) {
+                // Pro Bild wie pro /ws-Nachricht: Entkoppeln oder Entziehen des Rechts beendet auch das laufende Video.
+                while (pairing.validateToken(call.bearerToken())?.permissions?.contains(DevicePermission.SCREEN) == true) {
                     val fragment = stream.nextFragment() ?: break
                     write(fragment)
                     flush()
@@ -383,7 +394,7 @@ fun Route.installRoutes(
                 call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
                 return@get
             }
-            if (!call.authorizePairedDevice(pairing)) return@get
+            if (!call.authorizePairedDevice(pairing, DevicePermission.CLIPBOARD)) return@get
 
             // Kann Passwoerter enthalten - nie cachen.
             call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -425,7 +436,7 @@ fun Route.installRoutes(
                 call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
                 return@post
             }
-            if (!call.authorizePairedDevice(pairing)) return@post
+            if (!call.authorizePairedDevice(pairing, DevicePermission.CLIPBOARD)) return@post
 
             val request = try {
                 call.receive<ClipboardTextRequest>()
@@ -460,7 +471,7 @@ fun Route.installRoutes(
                 call.respondText("Origin not allowed.", status = HttpStatusCode.Forbidden)
                 return@post
             }
-            if (!call.authorizePairedDevice(pairing)) return@post
+            if (!call.authorizePairedDevice(pairing, DevicePermission.CLIPBOARD)) return@post
 
             val contentLength = call.contentLengthOrNull()
             if (contentLength != null && contentLength > clipboardOptions.maxImageSizeBytes) {

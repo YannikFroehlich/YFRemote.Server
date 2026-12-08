@@ -12,9 +12,9 @@ class ConnectionRegistryTest {
 
     @Test
     fun `onAllClosed laeuft erst, wenn die letzte Verbindung aller Geraete endet`() {
-        val first = registry.register("phone", fakeSession())
-        val second = registry.register("phone", fakeSession())
-        val other = registry.register("tablet", fakeSession())
+        val first = registry.register("phone", fakeSession(), DevicePermission.ALL)
+        val second = registry.register("phone", fakeSession(), DevicePermission.ALL)
+        val other = registry.register("tablet", fakeSession(), DevicePermission.ALL)
 
         first.close()
         other.close()
@@ -26,7 +26,7 @@ class ConnectionRegistryTest {
 
     @Test
     fun `doppeltes close meldet nur einmal`() {
-        val registration = registry.register("phone", fakeSession())
+        val registration = registry.register("phone", fakeSession(), DevicePermission.ALL)
 
         registration.close()
         registration.close()

@@ -183,7 +183,7 @@ export const DEVICE_PERMISSIONS = [
 ] as const;
 export type DevicePermission = (typeof DEVICE_PERMISSIONS)[number];
 
-/** Kommt bei jedem Verbinden zuerst. Aeltere PCs und der Android-Server schicken keine `permissions`,
+/** Kommt bei jedem Verbinden zuerst. Aeltere PCs und Android-Server schicken keine `permissions`,
  *  dort gilt `mediaOnly`. */
 export interface AccessMessage {
   readonly type: 'access';

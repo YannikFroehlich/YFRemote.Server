@@ -20,14 +20,30 @@ import kotlinx.coroutines.withContext
 // Home/Back/Recents haben keine Windows-Entsprechung im Protokoll: WIN->Home, ESC->Back,
 // TAB+WIN->Recents (siehe PLAN.md, Stufe 4, "Entschieden").
 // Wortgleich mit RemoteActionHandler.NotAllowedError - der Client zeigt dafuer einen uebersetzten Hinweis.
-const val MEDIA_ONLY_ERROR = "Not allowed for this device."
+const val NOT_ALLOWED_ERROR = "Not allowed for this device."
 
-// Wie IsMediaAction in RemoteActionHandler.cs, beschraenkt auf die Aktionen, die Android kennt:
-// ein Geraet mit "Nur Medien" darf nur Medien- und Lautstaerketasten senden. Neue Medienaktionen
-// muessen hier ausdruecklich dazu.
-internal fun isMediaAction(type: String?, keys: List<String>): Boolean =
-    type == "volume" || type == "mediaseek" || type == "systemstats" ||
-        type == "key" && keys.size == 1 && (keys[0].startsWith("MEDIA_") || keys[0].startsWith("VOLUME_"))
+// Wie IsAllowed und RequiredPermission in RemoteActionHandler.cs, beschraenkt auf die Aktionen, die
+// Android kennt. Eine neue Aktion ohne Eintrag hier geht nur mit Vollzugriff. Abbestellen geht immer.
+internal fun isAllowed(
+    permissions: Set<DevicePermission>,
+    type: String?,
+    keys: List<String>,
+    enabled: Boolean? = null,
+): Boolean = when (type) {
+    // Damit prueft der Client nur, ob die Verbindung noch lebt.
+    "ping" -> true
+    "systemstats" -> enabled == false || permissions.isNotEmpty()
+    "screencursor" -> enabled == false || DevicePermission.SCREEN in permissions
+    "volume", "mediaseek" -> DevicePermission.MEDIA in permissions
+    "key" -> {
+        val media = keys.size == 1 && (keys[0].startsWith("MEDIA_") || keys[0].startsWith("VOLUME_"))
+        (if (media) DevicePermission.MEDIA else DevicePermission.INPUT) in permissions
+    }
+    "hotkey", "text", "mousemove", "mouseclick", "mousedown", "mouseup", "mousescroll", "screenmove", "screenclick",
+    -> DevicePermission.INPUT in permissions
+    "sleep", "launch", "shutdown", "restart" -> DevicePermission.SYSTEM in permissions
+    else -> permissions == DevicePermission.ALL
+}
 
 class RemoteActionRouter(
     private val audioManager: AudioManager,
@@ -53,11 +69,8 @@ class RemoteActionRouter(
         val type = request.type?.trim()?.lowercase()
         val keys = normalizeKeys(request.keys)
 
-        // Der Client prueft damit nur, ob die Verbindung noch lebt; das darf jedes Geraet.
-        if (type == "ping") return ok().copy(requestId = request.requestId)
-
-        if (session?.mediaOnly == true && !isMediaAction(type, keys)) {
-            return fail(MEDIA_ONLY_ERROR).copy(requestId = request.requestId)
+        if (session != null && !isAllowed(session.permissions, type, keys, request.enabled)) {
+            return fail(NOT_ALLOWED_ERROR).copy(requestId = request.requestId)
         }
 
         // AccessibilityService-/IME-Aufrufe muessen auf dem Main-Thread laufen (Android-UI-/
@@ -65,6 +78,7 @@ class RemoteActionRouter(
         val response = try {
             withContext(Dispatchers.Main) {
                 when (type) {
+                    "ping" -> ok()
                     "key" -> handleKey(keys)
                     "hotkey" -> handleHotkey(keys)
                     "text" -> handleText(request)

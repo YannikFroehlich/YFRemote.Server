@@ -24,6 +24,7 @@ import com.yfremote.android.server.AppLauncher
 import com.yfremote.android.server.ClipboardBridge
 import com.yfremote.android.server.ClipboardOptions
 import com.yfremote.android.server.ConnectionRegistry
+import com.yfremote.android.server.DevicePermission
 import com.yfremote.android.server.FileOfferRepository
 import com.yfremote.android.server.FileTransferBridge
 import com.yfremote.android.server.FileTransferOptions
@@ -184,10 +185,11 @@ class YFRemoteForegroundService : Service() {
         connectionRegistry.closeConnections(deviceId)
     }
 
-    // Das Recht gilt pro Verbindung - schliessen, der Client verbindet sich mit dem neuen Recht neu.
-    fun setMediaOnly(deviceId: String, mediaOnly: Boolean) {
-        if (!pairing.setMediaOnly(deviceId, mediaOnly)) return
+    // Schliessen, der Client verbindet sich mit den neuen Rechten neu. false, wenn das Speichern scheitert.
+    fun setPermissions(deviceId: String, permissions: Set<DevicePermission>): Boolean {
+        if (!pairing.setPermissions(deviceId, permissions)) return false
         connectionRegistry.closeConnections(deviceId)
+        return true
     }
 
     private fun startForegroundCompat(withMediaProjection: Boolean) {

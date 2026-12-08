@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.79.0] - 2026-12-08
+
 ### Added
 
 - Permissions per device: the YFRemote window on the PC ("Dieser PC" → "Gekoppelte Geräte" →

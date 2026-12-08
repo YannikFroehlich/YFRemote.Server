@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.81.0] - 2026-12-08
+
 ### Added
 
 - Android app: the permanent "Verbunden mit ..." notification has a "Stoppen" button. It turns the

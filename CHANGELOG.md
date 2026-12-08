@@ -21,6 +21,11 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Security
+
+- Clipboard sync no longer sends content that a password manager marked as confidential (Windows,
+  Linux and the Android app). Fetching the clipboard by hand ("Vom PC holen") still works.
+
 ## [2.79.0] - 2026-12-08
 
 ### Added

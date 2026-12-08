@@ -60,6 +60,29 @@ public sealed class WindowsClipboardServiceTests
     });
 
     [TestMethod]
+    [DataRow("ExcludeClipboardContentFromMonitorProcessing", 1, true)]
+    [DataRow("Clipboard Viewer Ignore", 1, true)]
+    [DataRow("CanIncludeInClipboardHistory", 0, true)]
+    [DataRow("CanUploadToCloudClipboard", 0, true)]
+    [DataRow("CanUploadToCloudClipboard", 1, false)]
+    [DataRow("YFRemote-Test", 0, false)]
+    public Task IsSensitiveAsync_FollowsTheMarkersOfPasswordManagers(string format, int value, bool expected) =>
+        WithRealClipboardAsync(async () =>
+        {
+            using var service = new WindowsClipboardService();
+            RunOnSta(() =>
+            {
+                var data = new DataObject();
+                data.SetText("YFRemote-Test");
+                data.SetData(format, autoConvert: false, new MemoryStream(BitConverter.GetBytes(value)));
+                Clipboard.SetDataObject(data, copy: true);
+                return true;
+            });
+
+            Assert.AreEqual(expected, await service.IsSensitiveAsync());
+        });
+
+    [TestMethod]
     public Task SetFilesAsync_PutsAFileDropListOnTheRealClipboard() => WithRealClipboardAsync(async () =>
     {
         using var service = new WindowsClipboardService();

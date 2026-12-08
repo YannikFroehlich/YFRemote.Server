@@ -21,6 +21,11 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Android app: quick settings tile "PC-Verbindung" turns the background connection to the PC on and
+  off and shows its state. Press and hold it to open the settings.
+
 ## [2.81.0] - 2026-12-08
 
 ### Added

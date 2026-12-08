@@ -341,6 +341,16 @@ export class ButtonLayoutService {
     return true;
   }
 
+  /** Uebernimmt die Profile vom PC; das aktive bleibt, solange es noch dabei ist. */
+  replaceProfiles(profiles: readonly ButtonLayoutProfile[]): void {
+    const active =
+      profiles.find((profile) => profile.id === this.activeProfileIdSignal()) ?? profiles[0];
+    this.profilesSignal.set(profiles);
+    this.activeProfileIdSignal.set(active.id);
+    this.layoutSignal.set(active.layout);
+    this.persistProfileState();
+  }
+
   setSnapToGrid(enabled: boolean): void {
     this.commit({ ...this.layoutSignal(), snapToGrid: enabled });
   }

@@ -549,6 +549,13 @@ export const TRANSLATIONS = {
     de: 'Dieses Gerät ist gekoppelt, darf am Android-Gerät aber noch nichts. Öffne dort YFRemote und gib ihm unter „Gekoppelte Geräte“ → „Rechte“ Berechtigungen.',
     en: 'This device is paired but not allowed to do anything on the Android device yet. Open YFRemote there and grant it permissions under "Gekoppelte Geräte" → "Rechte".',
   },
+  'layoutSync.conflict.title': { de: 'Unterschiedliche Layouts', en: 'Different layouts' },
+  'layoutSync.conflict.text': {
+    de: 'Am PC sind andere Layouts gespeichert als auf diesem Gerät. Welche sollen gelten? Die anderen werden ersetzt.',
+    en: 'The PC has different layouts than this device. Which ones should apply? The others are replaced.',
+  },
+  'layoutSync.conflict.usePc': { de: 'Vom PC übernehmen', en: 'Use those from the PC' },
+  'layoutSync.conflict.useDevice': { de: 'Die von hier behalten', en: 'Keep those from here' },
   'connection.stuck.title': { de: 'Verbindung hängt', en: 'Connection is stuck' },
   'connection.stuck.text': {
     de: 'Der PC antwortet beim Verbinden gar nicht. Auf dem iPhone hilft dann meist nur Neuladen.',
@@ -912,6 +919,22 @@ export const TRANSLATIONS = {
   'settings.profiles.apps.hint': {
     de: 'Mehrere mit Komma trennen. Ist keines davon vorne, kommt das vorige Profil zurück.',
     en: 'Separate several with commas. When none of them is in front, the previous profile returns.',
+  },
+  'settings.profiles.sync': {
+    de: 'Layouts mit diesem PC abgleichen',
+    en: 'Sync layouts with this PC',
+  },
+  'settings.profiles.sync.hint': {
+    de: 'Alle Geräte mit diesem Schalter haben dieselben Profile, Buttons und Makros. Sie liegen dafür unverschlüsselt auf dem PC, auch Text in Makros.',
+    en: 'All devices with this switch on share the same profiles, buttons and macros. They are stored unencrypted on the PC, including text in macros.',
+  },
+  'settings.profiles.sync.unsupported': {
+    de: 'Nur mit einem verbundenen PC, der diesem Gerät Vollzugriff gibt.',
+    en: 'Only with a connected PC that gives this device full access.',
+  },
+  'settings.profiles.sync.failed': {
+    de: 'Abgleich fehlgeschlagen. Beim nächsten Verbinden versucht YFRemote es erneut.',
+    en: 'Sync failed. YFRemote tries again on the next connection.',
   },
   'settings.profiles.new.label': { de: 'Neues Profil', en: 'New profile' },
   'settings.profiles.new.placeholder': { de: 'z. B. Präsentation', en: 'e.g. Presentation' },

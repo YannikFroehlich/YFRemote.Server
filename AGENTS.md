@@ -58,7 +58,8 @@ into the publish output.
   once every five minutes to avoid a disk write for every status check or connection.
 - Client button layouts are grouped into named browser-local profiles. The legacy single
   layout is migrated to `Standard`; JSON export/import contains every profile, custom
-  button, macro, and the active profile selection.
+  button, macro, and the active profile selection. `LayoutSyncService` (off by default) shares
+  the profiles, not the active selection, through `GET`/`PUT /layouts`.
 
 ## Linux support
 

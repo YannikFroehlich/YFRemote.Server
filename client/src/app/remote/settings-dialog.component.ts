@@ -12,6 +12,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ButtonLayoutService } from './button-layout.service';
 import { normalizeProfileView, PROFILE_VIEWS, ProfileView } from './button-layout-profiles';
 import { FILE_SAVER } from './file-transfer.service';
+import { LayoutSyncService } from './layout-sync.service';
 import { REMOTE_ICON_PATHS } from './remote-icons';
 import { ServerConfig } from './remote.models';
 import { REMOTE_CAN_VIBRATE, RemoteService } from './remote.service';
@@ -63,6 +64,7 @@ export class SettingsDialogComponent {
   protected readonly theme = inject(ThemeService);
   protected readonly i18n = inject(TranslationService);
   protected readonly clipboardSync = inject(ClipboardSyncService);
+  protected readonly layoutSync = inject(LayoutSyncService);
   protected readonly canVibrate = inject(REMOTE_CAN_VIBRATE);
   private readonly location = inject(SERVER_LOCATION);
   private readonly isIos = inject(IS_IOS);

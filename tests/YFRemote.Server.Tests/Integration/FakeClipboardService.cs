@@ -25,6 +25,11 @@ public sealed class FakeClipboardService : IClipboardService
 
     public int TextReads { get; private set; }
 
+    // Je Abfrage ein Wert, danach false.
+    public Queue<bool> Sensitive { get; } = new();
+
+    public Task<bool> IsSensitiveAsync() => Task.FromResult(Sensitive.TryDequeue(out var sensitive) && sensitive);
+
     public Task<string?> GetImageIdAsync() => Task.FromResult(ImageIdToReturn);
 
     public Task SetFilesAsync(IReadOnlyList<string> paths)

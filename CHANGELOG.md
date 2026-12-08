@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.80.0] - 2026-12-08
+
 ### Added
 
 - Layout sync: with "Layouts mit diesem PC abgleichen" (settings, "Layouts") on, devices share their

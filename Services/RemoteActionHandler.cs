@@ -73,6 +73,7 @@ public sealed partial class RemoteActionHandler(
         {
             response = type switch
             {
+                "ping" => RemoteActionResponse.Ok(),
                 "key" => HandleKey(keys),
                 "hotkey" => HandleHotkey(keys),
                 "redo" => HandleRedo(),
@@ -167,7 +168,7 @@ public sealed partial class RemoteActionHandler(
         RemoteActionRequest request) =>
         type switch
         {
-            "gamepaddisconnect" => true,
+            "gamepaddisconnect" or "ping" => true,
             "clipboardsync" or "notifications" or "systemstats" or "foregroundapp" or "apps" or "voicemeeter" or "obs"
                 or "screencursor" when request.Enabled == false => true,
             "systemstats" or "foregroundapp" or "phonestatus" => permissions != DevicePermissions.None,

@@ -284,9 +284,9 @@ manuellen `adb`/Android-Studio-Schritt.
   Endpunkt, Pairing-Token vor jedem `/ws`, gehashte Tokens, keine Aktion ohne gültiges Pairing.
   Keine Abkürzung nur weil es "nur ein Prototyp" ist, da ab Stufe 1 echte Netzwerk-Endpunkte offen
   sind.
-- **Persistenz:** App-privater Speicher (`filesDir`) reicht für Geräte-/Pairing-Daten; kein
-  Backup-Mechanismus wie `devices.json.bak` nötig in den ersten Stufen (kann in Stufe 5
-  nachgezogen werden, falls gewünscht — bislang keine Anforderung dafür).
+- **Persistenz:** App-privater Speicher (`filesDir`) reicht für Geräte-/Pairing-Daten. `devices.json.bak`
+  hat denselben Stand wie `devices.json` (nicht den vorigen wie beim .NET-Server) und gilt, wenn
+  diese beschädigt ist oder fehlt.
 - **Threading:** Ktor-Routen laufen auf Coroutine-Dispatchern, nicht auf dem Main-Thread; Aufrufe
   in `AccessibilityBridge`/`ImeBridge` müssen auf den Main-Thread zurückwechseln (Android-UI-/
   Service-APIs sind nicht thread-safe) — `withContext(Dispatchers.Main)` an der Grenze zwischen

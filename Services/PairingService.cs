@@ -440,7 +440,12 @@ public sealed class PairingService
 
     private void RegisterFailedAttempt(string clientIp, DateTimeOffset now)
     {
-        var previousCount = failedAttemptsByIp.TryGetValue(clientIp, out var state) ? state.Count : 0;
+        // Hierher kommt ein gesperrtes Geraet erst nach Ablauf der Sperre. Dann zaehlt es wieder von vorn,
+        // sonst sperrte jeder einzelne Tippfehler sofort erneut.
+        var previousCount = failedAttemptsByIp.TryGetValue(clientIp, out var state)
+            && state.Count < MaxFailedAttempts
+                ? state.Count
+                : 0;
         var newCount = previousCount + 1;
         var lockedUntilUtc = newCount >= MaxFailedAttempts
             ? now.Add(options.LockoutDuration)

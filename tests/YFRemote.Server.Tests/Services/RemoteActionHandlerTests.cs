@@ -980,6 +980,17 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    public void Handle_Ping_AnswersEvenWithoutAnyPermission()
+    {
+        using var session = new RemoteActionSession { Permissions = DevicePermissions.None };
+
+        var response = CreateHandler().Handle(new RemoteActionRequest { Type = "ping", RequestId = "ping" }, session);
+
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual("ping", response.RequestId);
+    }
+
+    [TestMethod]
     public void Handle_Obs_NotAllowedForMediaOnlyAndReportsObsErrors()
     {
         var obs = new RecordingObsService();

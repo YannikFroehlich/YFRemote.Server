@@ -43,6 +43,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   While one device watches the video, other devices get `503` instead of a second picture.
 - Unpairing a device or setting it to "Nur Medien" now also ends its running screen video and audio
   streams (Windows and Android), not only its `/ws` connection.
+- The web client notices a dead connection (for example lost WLAN) after about 13 seconds and
+  reconnects. Before, it could keep showing "verbunden" for minutes.
+- After a PIN lockout has expired, a device has five attempts again. Before, every further typo
+  locked it again at once (Windows, Linux and Android).
+- Android: the list of paired devices is also kept as `devices.json.bak`, so a damaged
+  `devices.json` no longer loses all pairings.
+- Two simultaneous uploads with the same file name no longer fail or delete each other's file.
 - Mouse button stuck after dragging on 120 Hz displays: the limit per connection is now 300 instead
   of 120 messages per second, and releases (`mouseUp`, lifted touch or pen) are never dropped.
 

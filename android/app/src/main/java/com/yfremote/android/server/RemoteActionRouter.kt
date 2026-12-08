@@ -53,6 +53,9 @@ class RemoteActionRouter(
         val type = request.type?.trim()?.lowercase()
         val keys = normalizeKeys(request.keys)
 
+        // Der Client prueft damit nur, ob die Verbindung noch lebt; das darf jedes Geraet.
+        if (type == "ping") return ok().copy(requestId = request.requestId)
+
         if (session?.mediaOnly == true && !isMediaAction(type, keys)) {
             return fail(MEDIA_ONLY_ERROR).copy(requestId = request.requestId)
         }

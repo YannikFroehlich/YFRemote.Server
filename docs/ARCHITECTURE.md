@@ -103,6 +103,14 @@ feature.
   it only when `GET /clipboard/text` found no text, and never on the Android server, which has no
   such endpoint. `WindowsClipboardService` converts the bitmap to PNG; Linux asks
   `wl-paste`/`xclip` for `image/png`.
+- `GET`/`PUT /layouts` (`LayoutEndpoints`, `LayoutStore`) → the button profiles that devices share,
+  kept as the Client's export JSON in `layouts.json` next to `devices.json` (1 MB, `204` while there is
+  none). Both need every permission: macros may contain passwords, and a restricted device could
+  otherwise plant a macro on one with full access. The `ETag` is the content's hash. `PUT` names the
+  state it builds on in `If-Match` (none: nothing may be stored yet) and gets `412` if another device
+  was faster. `LayoutSyncService` syncs on connect, on return to the app and 1 s after a change,
+  remembers the last common state (`yfremote.layoutSyncBase`), and asks the user when both sides changed.
+  There is no push. The Android server has no such endpoint.
 - `GET /media/cover` (`MediaEndpoints`) → the album cover of the playing media app from
   `IMediaControl.Cover`, same `Bearer`/optional-`Origin` gate and `no-store`, `204` without one.
   The `media` push carries only its `coverId`, so the image is fetched once per track, not every

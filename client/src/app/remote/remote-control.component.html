@@ -184,6 +184,19 @@
           </button>
         </div>
       </div>
+    } @else if (layoutSync.conflict() && activeView() !== 'gamepad' && !fileOffer()) {
+      <div class="update-banner file-offer" role="alert">
+        <span class="file-offer__title">{{ i18n.t('layoutSync.conflict.title') }}</span>
+        <span class="pc-notification__text">{{ i18n.t('layoutSync.conflict.text') }}</span>
+        <div class="file-offer__actions">
+          <button class="primary-button" type="button" (click)="layoutSync.usePcLayouts()">
+            {{ i18n.t('layoutSync.conflict.usePc') }}
+          </button>
+          <button class="secondary-button" type="button" (click)="layoutSync.useDeviceLayouts()">
+            {{ i18n.t('layoutSync.conflict.useDevice') }}
+          </button>
+        </div>
+      </div>
     } @else if (
       homeScreenHint() && activeView() !== 'gamepad' && !fileOffer() && !pcNotification()
     ) {

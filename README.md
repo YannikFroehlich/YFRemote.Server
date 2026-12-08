@@ -185,7 +185,9 @@ logged.
 
 Custom buttons, macros, and their arrangement can be saved into named profiles
 and switched between directly. Settings lets you export all profiles as a JSON
-file and import them again on another device. An existing single layout is
+file and import them again on another device. Or turn on "Layouts mit diesem PC
+abgleichen" on each device: they then share their profiles through the PC. This
+needs full access. An existing single layout is
 automatically adopted as the "Default" profile on first launch.
 
 ## For developers

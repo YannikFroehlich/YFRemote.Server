@@ -8,10 +8,12 @@ import {
 } from '@angular/core';
 import { FileTransferService } from './file-transfer.service';
 import {
+  DISPLAY_MODES,
   DisplayMode,
   FolderFile,
   MonitorBrightness,
   OpenWindow,
+  POWER_MODES,
   PowerMode,
   ProcessInfo,
 } from './remote.models';
@@ -113,18 +115,13 @@ export class SystemStatsComponent implements OnDestroy {
   protected readonly powerMode = computed(() =>
     this.remote.isAllowed('system') ? this.remote.systemStats()?.powerMode : undefined,
   );
-  protected readonly powerModes: readonly PowerMode[] = ['efficiency', 'balanced', 'performance'];
+  protected readonly powerModes = POWER_MODES;
 
   // Wie der Energiemodus: nur wenn der PC ihn meldet und dieses Geraet darf.
   protected readonly displayMode = computed(() =>
     this.remote.isAllowed('system') ? this.remote.systemStats()?.displayMode : undefined,
   );
-  protected readonly displayModes: readonly DisplayMode[] = [
-    'internal',
-    'clone',
-    'extend',
-    'external',
-  ];
+  protected readonly displayModes = DISPLAY_MODES;
   protected readonly micMuted = computed(() =>
     this.remote.isAllowed('system') ? this.remote.systemStats()?.micMuted : undefined,
   );

@@ -276,7 +276,8 @@ export interface KillProcessAction {
   readonly name: string;
 }
 
-export type DisplayMode = 'internal' | 'clone' | 'extend' | 'external';
+export const DISPLAY_MODES = ['internal', 'clone', 'extend', 'external'] as const;
+export type DisplayMode = (typeof DISPLAY_MODES)[number];
 
 /** Stellt den Anzeigemodus um (Tab "PC"). */
 export interface DisplayModeAction {
@@ -284,10 +285,10 @@ export interface DisplayModeAction {
   readonly mode: DisplayMode;
 }
 
-/** Schaltet das Standard-Mikrofon des PCs stumm oder wieder ein (Tab "PC"). */
+/** Schaltet das Standard-Mikrofon des PCs stumm oder wieder ein (Tab "PC"); ohne `muted` um. */
 export interface MicMuteAction {
   readonly type: 'micMute';
-  readonly muted: boolean;
+  readonly muted?: boolean;
 }
 
 /** Eine Datei im Empfangsordner des PCs (`GET /folder`). */
@@ -296,7 +297,8 @@ export interface FolderFile {
   readonly size: number;
 }
 
-export type PowerMode = 'efficiency' | 'balanced' | 'performance';
+export const POWER_MODES = ['efficiency', 'balanced', 'performance'] as const;
+export type PowerMode = (typeof POWER_MODES)[number];
 
 /** Stellt den Windows-Energiemodus um (Tab "PC"). */
 export interface PowerModeAction {
@@ -316,10 +318,11 @@ export interface MonitorBrightness {
   readonly brightness: number;
 }
 
-/** Stellt die Helligkeit (0-100) eines Bildschirms aus `GET /brightness` (Tab "PC"). */
+/** Stellt die Helligkeit (0-100) eines Bildschirms aus `GET /brightness` (Tab "PC"); ohne `id`
+ *  (eigene Buttons) die aller Bildschirme. */
 export interface BrightnessAction {
   readonly type: 'brightness';
-  readonly id: string;
+  readonly id?: string;
   readonly value: number;
 }
 
@@ -512,10 +515,12 @@ export interface FocusWindowAction {
   readonly id: string;
 }
 
-/** Macht ein Geraet aus `AppVolumesMessage.outputs` zum Standard-Wiedergabegeraet. */
+/** Macht ein Geraet aus `AppVolumesMessage.outputs` zum Standard-Wiedergabegeraet: per `id` aus dem
+ *  Mixer oder per `name` aus einem eigenen Button. */
 export interface AudioOutputAction {
   readonly type: 'audioOutput';
-  readonly id: string;
+  readonly id?: string;
+  readonly name?: string;
 }
 
 export interface AudioOutput {

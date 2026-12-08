@@ -171,6 +171,17 @@ class RingListenerService : Service() {
                         "dismissPhoneNotification" -> message.optString("id").ifEmpty { null }?.let { id ->
                             main.post { MediaAccessListener.instance?.dismiss(id) }
                         }
+                        "replyPhoneNotification" -> main.post {
+                            val sent = forwardsNotifications(this@RingListenerService) &&
+                                MediaAccessListener.instance?.reply(message.optString("id"), message.optString("text")) == true
+                            webSocket.send(
+                                JSONObject()
+                                    .put("type", "phoneReplyResult")
+                                    .put("id", message.optString("replyId"))
+                                    .put("sent", sent)
+                                    .toString(),
+                            )
+                        }
                     }
                 }
 

@@ -14,6 +14,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import {
   isCustomButtonId,
   MAX_APP_NAME_LENGTH,
+  MAX_AUDIO_OUTPUT_NAME_LENGTH,
   MAX_LABEL_LENGTH,
   MAX_MACRO_DELAY_MS,
   MAX_MACRO_STEPS,
@@ -27,15 +28,31 @@ import { ColorPickerComponent } from './color-picker.component';
 import { ButtonLayoutService } from './button-layout.service';
 import { KEY_GROUPS, keyLabel, keysToAction, MAX_HOTKEY_KEYS } from './keyboard-keys';
 import { REMOTE_ICON_PATHS, REMOTE_ICONS } from './remote-icons';
-import { MacroStep, RemoteAction, RemoteIcon } from './remote.models';
+import {
+  DISPLAY_MODES,
+  DisplayMode,
+  MacroStep,
+  POWER_MODES,
+  PowerMode,
+  RemoteAction,
+  RemoteIcon,
+} from './remote.models';
 import { RemoteService } from './remote.service';
 import { TranslationService } from './translation.service';
 
 const MAX_TEXT_STEP_PREVIEW_LENGTH = 24;
 const DEFAULT_CUSTOM_COLOR = '#38bdf8';
 
-type StepType = 'keys' | 'text' | 'mouseClick' | 'voicemeeter' | 'app' | 'launch' | 'obs';
+type StepType = 'keys' | 'text' | 'mouseClick' | 'voicemeeter' | 'app' | 'launch' | 'obs' | 'pc';
 type SwitchMode = 'toggle' | 'on' | 'off';
+type PcCommand =
+  | 'audioOutput'
+  | 'displayMode'
+  | 'brightness'
+  | 'powerMode'
+  | 'micMute'
+  | 'lock'
+  | 'displayOff';
 type ObsCommand = 'scene' | 'stream' | 'record' | 'replay' | 'mute';
 
 @Component({
@@ -133,7 +150,26 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
   );
   private watchingObs = false;
 
-  // Stumm-Schalter von Voicemeeter, Apps und OBS teilen sich die Auswahl.
+  // PC-Schritte wie im Tab "PC"; der Linux-Server kann davon nur das Ausgabegeraet und Sperren.
+  protected readonly pcStepsSupported = this.remote.mixerSupported;
+  protected readonly pcCommands = computed<readonly PcCommand[]>(() =>
+    this.remote.serverPlatform() === 'windows'
+      ? ['audioOutput', 'displayMode', 'brightness', 'powerMode', 'micMute', 'lock', 'displayOff']
+      : ['audioOutput', 'lock'],
+  );
+  protected readonly pendingPcCommand = signal<PcCommand>('audioOutput');
+  protected readonly outputNames = computed(() => [
+    ...new Set((this.remote.apps()?.outputs ?? []).map((output) => output.name)),
+  ]);
+  protected readonly pendingOutputName = signal('');
+  protected readonly maxOutputNameLength = MAX_AUDIO_OUTPUT_NAME_LENGTH;
+  protected readonly displayModes = DISPLAY_MODES;
+  protected readonly pendingDisplayMode = signal<DisplayMode>('extend');
+  protected readonly powerModes = POWER_MODES;
+  protected readonly pendingPowerMode = signal<PowerMode>('balanced');
+  protected readonly pendingBrightness = signal(50);
+
+  // Stumm-Schalter von Voicemeeter, Apps, OBS und Mikrofon teilen sich die Auswahl.
   protected readonly pendingSwitchMode = signal<SwitchMode>('toggle');
   protected readonly switchModes: readonly SwitchMode[] = ['toggle', 'on', 'off'];
 
@@ -236,6 +272,15 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
   protected onObsNameInput(event: Event): void {
     this.pendingObsName.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onOutputNameInput(event: Event): void {
+    this.pendingOutputName.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onBrightnessInput(event: Event): void {
+    const raw = (event.target as HTMLInputElement).valueAsNumber;
+    this.pendingBrightness.set(Number.isFinite(raw) ? clamp(Math.round(raw), 0, 100) : 0);
   }
 
   protected onAppNameInput(event: Event): void {
@@ -348,6 +393,33 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
       case 'obs':
         return this.pendingObsAction();
+
+      case 'pc':
+        return this.pendingPcAction();
+    }
+  }
+
+  private pendingPcAction(): RemoteAction | null {
+    const command = this.pendingPcCommand();
+
+    switch (command) {
+      case 'audioOutput': {
+        const name = this.pendingOutputName().trim();
+        return name === '' || name.length > this.maxOutputNameLength ? null : { type: command, name };
+      }
+      case 'displayMode':
+        return { type: command, mode: this.pendingDisplayMode() };
+      case 'powerMode':
+        return { type: command, mode: this.pendingPowerMode() };
+      case 'brightness':
+        return { type: command, value: this.pendingBrightness() };
+      case 'micMute': {
+        const mode = this.pendingSwitchMode();
+        return mode === 'toggle' ? { type: command } : { type: command, muted: mode === 'on' };
+      }
+      case 'lock':
+      case 'displayOff':
+        return { type: command };
     }
   }
 
@@ -486,9 +558,32 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
               : this.switchModeLabel(outputModeOn(action.mode)),
         });
 
+      case 'lock':
+      case 'displayOff':
+        return this.i18n.t(`buttonEditor.pc.${action.type}`);
+
+      case 'audioOutput':
+        return this.describePcStep(action.type, action.name ?? action.id ?? '');
+
+      case 'displayMode':
+        return this.describePcStep(action.type, this.i18n.t(`stats.displayMode.${action.mode}`));
+
+      case 'powerMode':
+        return this.describePcStep(action.type, this.i18n.t(`stats.powerMode.${action.mode}`));
+
+      case 'brightness':
+        return this.describePcStep(action.type, `${action.value} %`);
+
+      case 'micMute':
+        return this.describePcStep(action.type, this.switchModeLabel(action.muted));
+
       default:
         return '';
     }
+  }
+
+  private describePcStep(command: PcCommand, value: string): string {
+    return `${this.i18n.t(`buttonEditor.pc.${command}`)}: ${value}`;
   }
 
   private switchModeLabel(on: boolean | undefined): string {

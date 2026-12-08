@@ -352,6 +352,43 @@ describe('ButtonEditorDialogComponent', () => {
     ]);
   });
 
+  it('adds PC steps: audio output, display mode, microphone and lock', async () => {
+    const { root, fixture } = await setupDialog(null, {
+      ...pcWithAudio(),
+      apps: signal({ type: 'apps', apps: [], outputs: [{ id: '1', name: 'TV', default: false }] }),
+    });
+    const add = () => {
+      queryButtonByText(root, 'Schritt hinzufügen').click();
+      fixture.detectChanges();
+    };
+    const choose = (chip: string) => {
+      keyChip(root, chip).click();
+      fixture.detectChanges();
+    };
+
+    queryButtonByText(root, 'PC').click();
+    fixture.detectChanges();
+    expect(queryButtonByText(root, 'Schritt hinzufügen').disabled).toBe(true);
+    expect(root.querySelector('#button-editor-output-names option')?.getAttribute('value')).toBe('TV');
+    setField(root, 'Gerät wie im Mixer', 'TV');
+    fixture.detectChanges();
+    add();
+    choose('Anzeigemodus');
+    choose('Nur zweiter Bildschirm');
+    add();
+    choose('Mikrofon stumm');
+    add();
+    choose('PC sperren');
+    add();
+
+    expect(stepSummaries(root)).toEqual([
+      'Tonausgabe: TV',
+      'Anzeigemodus: Nur zweiter Bildschirm',
+      'Mikrofon stumm: umschalten',
+      'PC sperren',
+    ]);
+  });
+
   it('offers launch steps but no app volume steps on the Android server', async () => {
     const { root, fixture } = await setupDialog(null, {
       ...pcWithAudio(),
@@ -364,6 +401,9 @@ describe('ButtonEditorDialogComponent', () => {
     expect(
       Array.from(root.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent?.trim()),
     ).not.toContain('App');
+    expect(
+      Array.from(root.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent?.trim()),
+    ).not.toContain('PC');
     queryButtonByText(root, 'Öffnen').click();
     fixture.detectChanges();
     expect(root.querySelector('#button-editor-launch-apps option')?.getAttribute('value')).toBe(

@@ -32,7 +32,8 @@ public sealed partial class RemoteActionHandler(
     IObsService? obs = null,
     PollingBroadcaster<ObsMessage>? obsStatus = null,
     PollingBroadcaster<ScreenCursorMessage>? screenCursor = null,
-    WebSocketConnectionRegistry? connectionRegistry = null)
+    WebSocketConnectionRegistry? connectionRegistry = null,
+    PhoneReplies? phoneReplies = null)
 {
     private const int MaxShutdownTimerMinutes = 24 * 60;
     private const double MaxSeekSeconds = 24 * 60 * 60;
@@ -102,6 +103,7 @@ public sealed partial class RemoteActionHandler(
                 "notifications" => HandleNotifications(request, session),
                 "phonenotification" => HandlePhoneNotification(request, session),
                 "phonenotificationremoved" => HandlePhoneNotificationRemoved(request, session),
+                "phonereplyresult" => HandlePhoneReplyResult(request, session),
                 "phonestatus" => HandlePhoneStatus(request, session),
                 "systemstats" => HandleSystemStats(request, session),
                 "voicemeeter" => HandleVoicemeeterWatch(request, session),
@@ -189,6 +191,7 @@ public sealed partial class RemoteActionHandler(
             "screencursor" => DevicePermissions.Screen,
             "clipboardsync" => DevicePermissions.Clipboard,
             "notifications" or "dismissnotification" or "phonenotification" or "phonenotificationremoved"
+                or "phonereplyresult"
                 => DevicePermissions.Notifications,
             "shutdown" or "restart" or "sleep" or "lock" or "displayoff" or "shutdowntimer" or "launch" or "focuswindow"
                 or "minimizewindow" or "closewindow" or "killwindow" or "killprocess" or "micmute" or "displaymode"
@@ -670,9 +673,10 @@ public sealed partial class RemoteActionHandler(
             return Fail("Muting the microphone is not supported.");
         }
 
-        if (request.Muted is not { } muted)
+        // Ohne muted wird umgeschaltet (eigene Buttons).
+        if ((request.Muted ?? !volumeService.MicMuted) is not { } muted)
         {
-            return Fail("Action 'micMute' requires muted.");
+            return Fail("No microphone found.");
         }
 
         volumeService.SetMicMuted(muted);
@@ -862,7 +866,8 @@ public sealed partial class RemoteActionHandler(
                 request.Text?.Trim() ?? "",
                 session.DeviceId,
                 id,
-                iconPng));
+                iconPng,
+                request.CanReply == true && id is not null && session.DeviceId is not null));
         return RemoteActionResponse.Ok();
     }
 
@@ -902,6 +907,22 @@ public sealed partial class RemoteActionHandler(
         }
 
         clipboardReadNotifier.NotifyPhoneNotificationRemoved(deviceId, request.Id!);
+        return RemoteActionResponse.Ok();
+    }
+
+    private RemoteActionResponse HandlePhoneReplyResult(RemoteActionRequest request, RemoteActionSession? session)
+    {
+        if (phoneReplies is null || session?.DeviceId is not { } deviceId)
+        {
+            return Fail("Phone notifications are not supported.");
+        }
+
+        if (request.Id is not { } replyId || request.Sent is not { } sent)
+        {
+            return Fail("Action 'phoneReplyResult' requires id and sent.");
+        }
+
+        phoneReplies.Complete(deviceId, replyId, sent);
         return RemoteActionResponse.Ok();
     }
 
@@ -1276,6 +1297,7 @@ public sealed partial class RemoteActionHandler(
     }
 
     // Nur ein Geraet aus der eigenen Liste - so erreicht nichts Fremdes pactl oder IPolicyConfig.
+    // Eigene Buttons nennen den Namen statt der id, wie bei den Apps.
     private RemoteActionResponse HandleAudioOutput(RemoteActionRequest request)
     {
         if (appVolumes is null)
@@ -1284,13 +1306,17 @@ public sealed partial class RemoteActionHandler(
         }
 
         var outputs = appVolumes.ReadAppsAsync().GetAwaiter().GetResult().Outputs ?? [];
-        if (request.Id is not { } id || !outputs.Any(output => output.Id == id))
+        var name = request.Name?.Trim();
+        var target = outputs.FirstOrDefault(output => request.Id is { } id
+            ? output.Id == id
+            : string.Equals(output.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
         {
             return Fail("Unknown audio output.");
         }
 
-        logger.LogInformation("Switching the audio output to {Id}.", id);
-        appVolumes.SetOutput(id);
+        logger.LogInformation("Switching the audio output to {Id}.", target.Id);
+        appVolumes.SetOutput(target.Id);
 
         return RemoteActionResponse.Ok();
     }
@@ -1335,6 +1361,7 @@ public sealed partial class RemoteActionHandler(
     }
 
     // id aus GET /brightness; ein unbekannter Bildschirm faellt in TrySet durch, nichts davon erreicht eine Shell.
+    // Ohne id (eigene Buttons) gilt der Wert fuer alle Bildschirme, es genuegt, wenn einer ihn annimmt.
     private RemoteActionResponse HandleBrightness(RemoteActionRequest request)
     {
         if (brightness is null)
@@ -1342,17 +1369,18 @@ public sealed partial class RemoteActionHandler(
             return Fail("Brightness is not supported.");
         }
 
-        if (string.IsNullOrEmpty(request.Id) || request.Value is not { } value || value is < 0 or > 100 || value != Math.Floor(value))
+        if (request.Id == "" || request.Value is not { } value || value is < 0 or > 100 || value != Math.Floor(value))
         {
-            return Fail("Action 'brightness' requires id and value 0-100.");
+            return Fail("Action 'brightness' requires value 0-100 and, if given, a non-empty id.");
         }
 
-        if (!brightness.TrySet(request.Id, (int)value))
+        var ids = request.Id is { } single ? [single] : brightness.List().Select(monitor => monitor.Id).ToArray();
+        if (ids.Count(id => brightness.TrySet(id, (int)value)) == 0)
         {
             return Fail("This display does not accept brightness changes.");
         }
 
-        logger.LogDebug("Brightness of {Id} set to {Value} %.", request.Id, value);
+        logger.LogDebug("Brightness of {Id} set to {Value} %.", request.Id ?? "all displays", value);
         return RemoteActionResponse.Ok();
     }
 

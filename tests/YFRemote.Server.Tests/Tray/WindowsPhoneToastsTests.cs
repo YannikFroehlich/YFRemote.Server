@@ -55,6 +55,17 @@ public sealed class WindowsPhoneToastsTests
     }
 
     [TestMethod]
+    public void BuildToastXml_HasReplyField_OnlyWhenThePhoneCanReply()
+    {
+        var notification = new PhoneNotification("Handy", "WhatsApp", "Anna", "Hallo");
+
+        Assert.IsFalse(PhoneToasts.BuildToastXml(notification, null).Contains("<input", StringComparison.Ordinal));
+        var xml = System.Xml.Linq.XDocument.Parse(PhoneToasts.BuildToastXml(notification with { CanReply = true }, null));
+        Assert.AreEqual("reply", xml.Descendants("input").Single().Attribute("id")?.Value);
+        Assert.AreEqual("reply", xml.Descendants("action").Single().Attribute("hint-inputId")?.Value);
+    }
+
+    [TestMethod]
     public void SaveIcon_DeduplicatesByContentAndPrunesOldest()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

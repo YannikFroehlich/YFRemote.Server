@@ -615,6 +615,21 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    [DataRow(" lautsprecher ", true)]
+    [DataRow("Kopfhörer", false)]
+    [DataRow("", false)]
+    public void Handle_AudioOutputByName_OnlyAcceptsListedDevice(string name, bool accepted)
+    {
+        var apps = new RecordingAppVolumeService();
+        var handler = CreateHandler(appVolumes: apps);
+
+        var response = handler.Handle(new RemoteActionRequest { Type = "audioOutput", Name = name });
+
+        Assert.AreEqual(accepted, response.Success);
+        Assert.AreEqual(accepted ? "{0.0.0.00000000}.{speakers}" : null, apps.Output);
+    }
+
+    [TestMethod]
     [DataRow(" spotify ", true)]
     [DataRow("Notepad", false)]
     [DataRow("", false)]
@@ -637,6 +652,7 @@ public sealed class RemoteActionHandlerTests
     [DataRow("screenCursor", null, DevicePermissions.Screen)]
     [DataRow("clipboardSync", null, DevicePermissions.Clipboard)]
     [DataRow("phoneNotification", null, DevicePermissions.Notifications)]
+    [DataRow("phoneReplyResult", null, DevicePermissions.Notifications)]
     [DataRow("launch", null, DevicePermissions.System)]
     [DataRow("obsStream", null, DevicePermissions.System)]
     [DataRow("unbekannt", null, DevicePermissions.All)]
@@ -757,9 +773,14 @@ public sealed class RemoteActionHandlerTests
             new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "1a2b", Title = "T" }, session).Success);
         Assert.AreEqual(deviceId, received?.DeviceId);
         Assert.AreEqual("1a2b", received?.Id);
+        Assert.IsFalse(received?.CanReply);
         Assert.IsTrue(handler.Handle(
-            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "not hex!" }, session).Success);
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "1a2b", CanReply = true }, session).Success);
+        Assert.IsTrue(received?.CanReply);
+        Assert.IsTrue(handler.Handle(
+            new RemoteActionRequest { Type = "phoneNotification", Name = "App", Id = "not hex!", CanReply = true }, session).Success);
         Assert.IsNull(received?.Id);
+        Assert.IsFalse(received?.CanReply);
 
         var fakePng = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01, 0x02 };
         Assert.IsTrue(handler.Handle(
@@ -1188,12 +1209,23 @@ public sealed class RemoteActionHandlerTests
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "brightness", Id = "internal", Value = 101 }).Success);
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "brightness", Id = "internal", Value = 12.5 }).Success);
         Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "brightness", Id = "internal" }).Success);
-        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "brightness", Value = 40 }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "brightness", Id = "", Value = 40 }).Success);
         var unknown = handler.Handle(new RemoteActionRequest { Type = "brightness", Id = @"\\.\DISPLAY9", Value = 40 });
 
         Assert.IsFalse(unknown.Success);
         Assert.AreEqual("This display does not accept brightness changes.", unknown.Error);
         CollectionAssert.AreEqual(new[] { ("internal", 40) }, brightness.Set);
+    }
+
+    [TestMethod]
+    public void Handle_Brightness_WithoutId_SetsEveryDisplay()
+    {
+        var brightness = new RecordingBrightnessService();
+
+        var response = CreateHandler(brightness: brightness).Handle(new RemoteActionRequest { Type = "brightness", Value = 30 });
+
+        Assert.IsTrue(response.Success, response.Error);
+        CollectionAssert.AreEqual(new[] { ("internal", 30) }, brightness.Set);
     }
 
     [TestMethod]
@@ -1253,7 +1285,7 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
-    public void Handle_MicMute_NeedsMutedAndAVolumeService()
+    public void Handle_MicMute_SetsOrTogglesAnExistingMicrophone()
     {
         var volume = new RecordingVolumeService();
         var handler = CreateHandler(volumeService: volume);
@@ -1262,6 +1294,8 @@ public sealed class RemoteActionHandlerTests
         Assert.IsNull(volume.MicMuted);
         Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "micMute", Muted = true }).Success);
         Assert.AreEqual(true, volume.MicMuted);
+        Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "micMute" }).Success);
+        Assert.AreEqual(false, volume.MicMuted);
         Assert.IsFalse(CreateHandler().Handle(new RemoteActionRequest { Type = "micMute", Muted = true }).Success);
         Assert.IsFalse(handler.Handle(
             new RemoteActionRequest { Type = "micMute", Muted = false },

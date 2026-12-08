@@ -226,6 +226,18 @@
                     OBS
                   </button>
                 }
+                @if (pcStepsSupported()) {
+                  <button
+                    type="button"
+                    class="view-tab"
+                    role="tab"
+                    [class.view-tab--active]="stepType() === 'pc'"
+                    [attr.aria-selected]="stepType() === 'pc'"
+                    (click)="setStepType('pc')"
+                  >
+                    PC
+                  </button>
+                }
               </div>
 
               @if (stepType() === 'keys') {
@@ -433,6 +445,87 @@
                 }
                 @if (pendingObsCommand() !== 'scene' && pendingObsCommand() !== 'replay') {
                   <ng-container *ngTemplateOutlet="switchModePicker" />
+                }
+              } @else if (stepType() === 'pc') {
+                <div class="key-group__keys">
+                  @for (command of pcCommands(); track command) {
+                    <button
+                      class="key-chip"
+                      type="button"
+                      [class.key-chip--active]="pendingPcCommand() === command"
+                      [attr.aria-pressed]="pendingPcCommand() === command"
+                      (click)="pendingPcCommand.set(command)"
+                    >
+                      {{ i18n.t('buttonEditor.pc.' + command) }}
+                    </button>
+                  }
+                </div>
+                @switch (pendingPcCommand()) {
+                  @case ('audioOutput') {
+                    <label class="field">
+                      <span>{{ i18n.t('buttonEditor.pc.outputField') }}</span>
+                      <input
+                        type="text"
+                        list="button-editor-output-names"
+                        [attr.maxlength]="maxOutputNameLength"
+                        [value]="pendingOutputName()"
+                        (input)="onOutputNameInput($event)"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <datalist id="button-editor-output-names">
+                        @for (name of outputNames(); track name) {
+                          <option [value]="name"></option>
+                        }
+                      </datalist>
+                    </label>
+                  }
+                  @case ('displayMode') {
+                    <div class="key-group__keys">
+                      @for (mode of displayModes; track mode) {
+                        <button
+                          class="key-chip"
+                          type="button"
+                          [class.key-chip--active]="pendingDisplayMode() === mode"
+                          [attr.aria-pressed]="pendingDisplayMode() === mode"
+                          (click)="pendingDisplayMode.set(mode)"
+                        >
+                          {{ i18n.t('stats.displayMode.' + mode) }}
+                        </button>
+                      }
+                    </div>
+                  }
+                  @case ('powerMode') {
+                    <div class="key-group__keys">
+                      @for (mode of powerModes; track mode) {
+                        <button
+                          class="key-chip"
+                          type="button"
+                          [class.key-chip--active]="pendingPowerMode() === mode"
+                          [attr.aria-pressed]="pendingPowerMode() === mode"
+                          (click)="pendingPowerMode.set(mode)"
+                        >
+                          {{ i18n.t('stats.powerMode.' + mode) }}
+                        </button>
+                      }
+                    </div>
+                  }
+                  @case ('brightness') {
+                    <label class="field">
+                      <span>{{ i18n.t('buttonEditor.pc.brightnessField') }}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        [value]="pendingBrightness()"
+                        (input)="onBrightnessInput($event)"
+                      />
+                    </label>
+                  }
+                  @case ('micMute') {
+                    <ng-container *ngTemplateOutlet="switchModePicker" />
+                  }
                 }
               } @else {
                 <div class="mouse-click-picker">

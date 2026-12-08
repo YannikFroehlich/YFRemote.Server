@@ -437,6 +437,40 @@ describe('button-layout', () => {
     });
   });
 
+  describe('normalizeMacroStep (PC)', () => {
+    it('keeps the PC steps as the server allows them', () => {
+      for (const action of [
+        { type: 'audioOutput', name: 'TV (NVIDIA High Definition Audio)' },
+        { type: 'displayMode', mode: 'external' },
+        { type: 'powerMode', mode: 'performance' },
+        { type: 'brightness', value: 0 },
+        { type: 'micMute' },
+        { type: 'micMute', muted: false },
+        { type: 'lock' },
+        { type: 'displayOff' },
+      ]) {
+        expect(normalizeMacroStep({ action, delayMs: 0 })).toEqual({ action, delayMs: 0 });
+      }
+    });
+
+    it('drops odd values and power actions that ask for confirmation', () => {
+      for (const action of [
+        { type: 'audioOutput', id: '{0.0.0}.{tv}' },
+        { type: 'audioOutput', name: ' ' },
+        { type: 'displayMode', mode: 'mirror' },
+        { type: 'powerMode' },
+        { type: 'brightness', value: 101 },
+        { type: 'brightness', value: 12.5 },
+        { type: 'micMute', muted: 'yes' },
+        { type: 'shutdown' },
+        { type: 'restart' },
+        { type: 'sleep' },
+      ]) {
+        expect(normalizeMacroStep({ action, delayMs: 0 })).toBeNull();
+      }
+    });
+  });
+
   describe('normalizeMacroStep (launch)', () => {
     it('keeps app names and http(s) addresses', () => {
       for (const action of [

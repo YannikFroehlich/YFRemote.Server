@@ -1192,6 +1192,18 @@ export const TRANSLATIONS = {
   'buttonEditor.obs.mute': { de: 'Stumm', en: 'Mute' },
   'buttonEditor.obs.sceneField': { de: 'Szene wie in OBS', en: 'Scene as in OBS' },
   'buttonEditor.obs.inputField': { de: 'Audioquelle wie in OBS', en: 'Audio source as in OBS' },
+  'buttonEditor.pc.audioOutput': { de: 'Tonausgabe', en: 'Audio output' },
+  'buttonEditor.pc.displayMode': { de: 'Anzeigemodus', en: 'Display mode' },
+  'buttonEditor.pc.brightness': { de: 'Helligkeit', en: 'Brightness' },
+  'buttonEditor.pc.powerMode': { de: 'Energiemodus', en: 'Power mode' },
+  'buttonEditor.pc.micMute': { de: 'Mikrofon stumm', en: 'Mute microphone' },
+  'buttonEditor.pc.lock': { de: 'PC sperren', en: 'Lock PC' },
+  'buttonEditor.pc.displayOff': { de: 'Bildschirm aus', en: 'Display off' },
+  'buttonEditor.pc.outputField': { de: 'Gerät wie im Mixer', en: 'Device as in the mixer' },
+  'buttonEditor.pc.brightnessField': {
+    de: 'Helligkeit aller Bildschirme (%)',
+    en: 'Brightness of all displays (%)',
+  },
   'buttonEditor.launch.app': { de: 'App', en: 'App' },
   'buttonEditor.launch.url': { de: 'Webseite', en: 'Website' },
   'buttonEditor.launch.name': {

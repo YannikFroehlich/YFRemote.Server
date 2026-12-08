@@ -64,4 +64,5 @@ public sealed record PhoneNotification(
     string Text,
     Guid? DeviceId = null,
     string? Id = null,
-    byte[]? IconPng = null);
+    byte[]? IconPng = null,
+    bool CanReply = false);

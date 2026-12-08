@@ -14,8 +14,9 @@ namespace YFRemote.Server.Tray;
 // Ohne Paket-Identitaet gilt die App-ID der Startmenue-Verknuepfung, die Velopack anlegt - Windows
 // leitet sie aus deren Ziel ab ("{Known-Folder-GUID}\YFRemote\YFRemote.exe", wie Get-StartApps sie
 // zeigt). Ein "dotnet run" hat keine Verknuepfung, dort bleibt es bei der Sprechblase.
-internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
+internal sealed class PhoneToasts(Action<Guid, string> onDismissed, Action<PhoneNotification, string> onReply)
 {
+    private const string ReplyInputId = "reply";
     private const int MaxCachedIcons = 50;
 
     private static readonly (Environment.SpecialFolder Folder, string Id)[] KnownFolders =
@@ -31,7 +32,8 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
 
     private readonly string? appId = ResolveAppId(AppContext.BaseDirectory, WindowsStartupService.GetLauncherPath());
 
-    // Ohne Referenz raeumte der GC das Objekt samt Dismissed-Handler weg, solange es noch angezeigt wird.
+    // Ohne Referenz raeumte der GC das Objekt samt Handlern weg, solange es noch angezeigt wird. Mit
+    // Antwortfeld bleibt es auch im Info-Center erreichbar, bis das Handy es entfernt.
     private readonly ConcurrentDictionary<(string Group, string Tag), ToastNotification> shown = new();
 
     public bool IsAvailable => appId is not null;
@@ -80,6 +82,10 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
         return launcherPath;
     }
 
+    // Den getippten Text reicht Windows erst ab 1903 durch; davor kein Antwortfeld.
+    private static bool CanReply(PhoneNotification notification) =>
+        notification.CanReply && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362);
+
     internal static string BuildToastXml(PhoneNotification notification, string? iconPath)
     {
         var iconElement = iconPath is { Length: > 0 }
@@ -90,7 +96,12 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
             $"<text>{SecurityElement.Escape(notification.Title.Length > 0 ? notification.Title : notification.App)}</text>" +
             (notification.Text.Length > 0 ? $"<text>{SecurityElement.Escape(notification.Text)}</text>" : "") +
             $"<text placement=\"attribution\">{SecurityElement.Escape($"{notification.App} · {notification.DeviceName}")}</text>" +
-            "</binding></visual></toast>";
+            "</binding></visual>" +
+            (CanReply(notification)
+                ? $"<actions><input id=\"{ReplyInputId}\" type=\"text\" placeHolderContent=\"Antworten …\" />" +
+                    $"<action content=\"Senden\" arguments=\"{ReplyInputId}\" hint-inputId=\"{ReplyInputId}\" /></actions>"
+                : "") +
+            "</toast>";
     }
 
     // Schreibt das validierte App-Icon nach Hash-Name in den lokalen Cache; dieselbe App (z. B. WhatsApp)
@@ -172,9 +183,27 @@ internal sealed class PhoneToasts(Action<Guid, string> onDismissed)
                 var key = (deviceId.ToString("N"), id);
                 toast.Group = key.Item1;
                 toast.Tag = id;
+                var entry = KeyValuePair.Create(key, toast);
+                toast.Activated += (_, args) =>
+                {
+                    shown.TryRemove(entry);
+                    if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362)
+                        && args is ToastActivatedEventArgs { Arguments: ReplyInputId } activated
+                        && activated.UserInput.TryGetValue(ReplyInputId, out var input)
+                        && input is string text
+                        && !string.IsNullOrWhiteSpace(text))
+                    {
+                        onReply(notification, text.Trim());
+                    }
+                };
                 toast.Dismissed += (_, args) =>
                 {
-                    shown.TryRemove(key, out _);
+                    // TimedOut: nur ins Info-Center gewandert, dort laesst sich noch antworten.
+                    if (args.Reason != ToastDismissalReason.TimedOut || !CanReply(notification))
+                    {
+                        shown.TryRemove(entry);
+                    }
+
                     if (args.Reason == ToastDismissalReason.UserCanceled)
                     {
                         onDismissed(deviceId, id);

@@ -33,6 +33,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.Base64
 import android.util.TypedValue
 import android.view.DragEvent
@@ -75,7 +78,9 @@ import com.yfremote.android.remote.RemoteDevices
 import com.yfremote.android.remote.RemoteWebActivity
 import com.yfremote.android.remote.RingListenerService
 import com.yfremote.android.remote.WakeOnLan
+import com.yfremote.android.server.DevicePermission
 import com.yfremote.android.server.KtorServer
+import com.yfremote.android.server.models.PairedDeviceInfo
 import com.yfremote.android.service.YFRemoteForegroundService
 import com.yfremote.android.update.AppRelease
 import com.yfremote.android.update.fetchLatestRelease
@@ -1345,6 +1350,53 @@ class SetupActivity : Activity() {
         }
     }
 
+    private fun showPermissionsDialog(device: PairedDeviceInfo) {
+        val dialog = Dialog(this)
+        val boxes = DevicePermission.entries.associateWith { permission ->
+            CheckBox(this).apply {
+                text = SpannableStringBuilder(permission.title).append("\n").append(
+                    permission.description,
+                    ForegroundColorSpan(color(R.color.brand_text_muted)),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                isChecked = permission in device.permissions
+                setTextColor(color(R.color.brand_text))
+                buttonTintList = ColorStateList.valueOf(color(R.color.brand_accent))
+                setPadding(dp(6), dp(8), 0, dp(8))
+            }
+        }
+        showDialog(
+            dialog,
+            card("Berechtigungen").apply {
+                addView(mutedText().apply { text = "Was \"${device.name}\" an diesem Gerät darf." })
+                addView(
+                    ScrollView(this@SetupActivity).apply {
+                        addView(column().apply { boxes.values.forEach(::addView) })
+                        // Schrumpft auf kleinen Displays, damit "Speichern" sichtbar bleibt.
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1f,
+                        )
+                    },
+                )
+                addView(
+                    primaryButton("Speichern") {
+                        val granted = boxes.filterValues { it.isChecked }.keys.toSet()
+                        if (granted != device.permissions &&
+                            YFRemoteForegroundService.instance?.setPermissions(device.id, granted) != true
+                        ) {
+                            Toast.makeText(this@SetupActivity, "Rechte konnten nicht gespeichert werden.", Toast.LENGTH_LONG).show()
+                        }
+                        dialog.dismiss()
+                        refreshUi()
+                    },
+                )
+                addView(secondaryButton("Abbrechen") { dialog.dismiss() })
+            },
+        )
+    }
+
     private fun showAddDeviceDialog() {
         val dialog = Dialog(this)
         val addressInput = textInput("IP-Adresse, z. B. 192.168.0.10").apply {
@@ -2151,7 +2203,7 @@ class SetupActivity : Activity() {
         val devices = service?.pairing?.getPairedDevices().orEmpty()
         // Wie bei refreshRemoteDevices nur bei einer Aenderung neu aufbauen, sonst ginge ein Tipp
         // waehrend des Neuaufbaus verloren. lastSeenUtc zeigt die Liste nicht, zaehlt also nicht.
-        val rendered = devices.map { Triple(it.id, it.name, it.mediaOnly) }
+        val rendered = devices.map { Triple(it.id, it.name, it.permissions) }
         if (rendered == renderedPairedDevices) return
         renderedPairedDevices = rendered
         devicesContainer.removeAllViews()
@@ -2169,19 +2221,22 @@ class SetupActivity : Activity() {
                     setPadding(0, dp(4), 0, dp(4))
 
                     addView(
-                        TextView(this@SetupActivity).apply {
-                            text = if (device.mediaOnly) "${device.name} - nur Medien" else device.name
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                            setTextColor(color(R.color.brand_text))
+                        column().apply {
+                            addView(
+                                TextView(this@SetupActivity).apply {
+                                    text = device.name
+                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                                    setTextColor(color(R.color.brand_text))
+                                },
+                            )
+                            addView(mutedText().apply { text = DevicePermission.describe(device.permissions) })
                             layoutParams =
                                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                                    .apply { marginEnd = dp(8) }
                         },
                     )
                     addView(
-                        secondaryButton(if (device.mediaOnly) "Vollzugriff" else "Nur Medien") {
-                            service?.setMediaOnly(device.id, !device.mediaOnly)
-                            refreshUi()
-                        }.apply {
+                        secondaryButton("Rechte") { showPermissionsDialog(device) }.apply {
                             layoutParams = LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
                                 dp(42),

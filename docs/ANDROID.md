@@ -224,13 +224,15 @@ generic HID gamepad at all.
 
 **Pairing parity with the PC server.** `PairingRepository` mirrors `PairingService`'s device
 expiry (90 days without a connection, dropped at startup, on every token check and when the setup
-screen lists devices) and the `mediaOnly` flag, which the "Gekoppelte Geräte" list in
-`SetupActivity` toggles with "Nur Medien"/"Vollzugriff" and which closes the device's open
-connections. `/ws` sends `{"type":"access","mediaOnly"}` first and gives a media-only connection
-no `fileOffer`; `isMediaAction` in `RemoteActionRouter.kt` only lets single `MEDIA_*`/`VOLUME_*`
-keys through, and every `Bearer` endpoint answers 403 `Not allowed for this device.`
-(`authorizeFullAccess` in `Http.kt`), since Android has no media endpoint. Covered by unit tests,
-**not yet checked on a device**.
+screen lists devices) and the permissions per device (`DevicePermission`: media, input, screen, files,
+clipboard, system; no notifications, the app only sends those to a PC). "Gekoppelte Geräte" → "Rechte"
+in `SetupActivity` sets them and closes the device's open connections. `devices.json` holds them as
+`permissions` next to `mediaOnly` (true for anything below full access, so an older app never grants
+more); full access has no list. `/ws` sends `{"type":"access","mediaOnly","permissions"}` first, pushes
+`media` and `fileOffer` only with the matching permission and reads the permissions again for every
+message. `isAllowed` in `RemoteActionRouter.kt` maps the actions; one without an entry needs full
+access. Every `Bearer` endpoint names its permission (`authorizedDevice` in `Http.kt`) and answers 403
+`Not allowed for this device.` without it.
 
 **Media status.** `/ws` pushes the same `media` message as the PC from `media/MediaStatusReader`,
 read once per second per connection and sent only on change, like `PollingBroadcaster`. Volume and

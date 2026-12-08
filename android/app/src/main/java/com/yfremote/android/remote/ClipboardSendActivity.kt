@@ -34,7 +34,9 @@ class ClipboardSendActivity : Activity() {
 
         val clip = (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
             ?.takeIf { it.itemCount > 0 }
-        if (clip == null) {
+        // ClipDescription.EXTRA_IS_SENSITIVE: so markieren Passwortmanager ihren Inhalt. Die Konstante gibt
+        // es erst ab Android 13, gesetzt wird der Wert auch auf aelteren Versionen.
+        if (clip == null || clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
             close()
             return
         }

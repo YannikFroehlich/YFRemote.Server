@@ -23,6 +23,27 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Layout sync: with "Layouts mit diesem PC abgleichen" (settings, "Layouts") on, devices share their
+  profiles, buttons and macros through the PC. Off by default, full access only. If both sides
+  changed, the app asks which layouts to keep.
+- Android as the target: permissions per device, like on the PC. "Gekoppelte Geräte" → "Rechte" grants
+  media, mouse and keyboard, screen, files, clipboard and "Gerät und Apps" separately. Devices with
+  "Nur Medien" or full access keep it.
+
+### Fixed
+
+- Android as the target: after unpairing a device or changing its permissions, the server left the
+  connection half open until the other side gave up. It now closes at once.
+
+### Security
+
+- Clipboard sync no longer sends content that a password manager marked as confidential (Windows,
+  Linux and the Android app). Fetching the clipboard by hand ("Vom PC holen") still works.
+
+## [2.79.0] - 2026-12-08
+
+### Added
+
 - Permissions per device: the YFRemote window on the PC ("Dieser PC" → "Gekoppelte Geräte" →
   "Berechtigungen...") now grants media, mouse and keyboard, screen, files, clipboard, notifications
   and "PC und Programme" separately. "Nur Medien" and "Vollzugriff" stay as shortcuts. The list also

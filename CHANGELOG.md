@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.83.0] - 2026-12-09
+
 ### Added
 
 - Controller: own layout per game. In edit mode, "Nur für <Programm>" keeps the current layout for

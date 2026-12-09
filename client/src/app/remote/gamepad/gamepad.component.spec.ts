@@ -7,7 +7,11 @@ import {
   rumblePattern,
   tiltToStick,
 } from './gamepad.component';
-import { GAMEPAD_LAYOUT_STORAGE_KEY, presetLayout } from './gamepad-layout';
+import {
+  GAMEPAD_APP_LAYOUTS_STORAGE_KEY,
+  GAMEPAD_LAYOUT_STORAGE_KEY,
+  presetLayout,
+} from './gamepad-layout';
 import {
   REMOTE_AUTO_CONNECT,
   REMOTE_CAN_VIBRATE,
@@ -280,6 +284,34 @@ describe('GamepadComponent', () => {
       hidden: false,
     });
     expect(pad.sent()).toEqual([]);
+  });
+
+  it('keeps an own layout per PC program and falls back to the general one', async () => {
+    const pad = await setupGamepad();
+    pad.remote.saveAutoProfile(true);
+    pad.receive({ type: 'foregroundApp', name: 'Forza' });
+    pad.button('✎').click();
+    pad.flushEffects();
+
+    pad.button('Nur für Forza').click();
+    pad.button('Raster').click();
+    pad.flushEffects();
+    const byApp = JSON.parse(pad.stored.get(GAMEPAD_APP_LAYOUTS_STORAGE_KEY)!);
+    expect(byApp.Forza.snapToGrid).toBe(false);
+    expect(pad.storedLayout()).toBeNull();
+
+    pad.receive({ type: 'foregroundApp', name: 'Notepad' });
+    pad.flushEffects();
+    expect(pad.button('Raster').getAttribute('aria-checked')).toBe('true');
+    expect(pad.button('Nur für Notepad').getAttribute('aria-checked')).toBe('false');
+
+    pad.receive({ type: 'foregroundApp', name: 'Forza' });
+    pad.flushEffects();
+    expect(pad.button('Raster').getAttribute('aria-checked')).toBe('false');
+    pad.button('Nur für Forza').click();
+    pad.flushEffects();
+    expect(pad.button('Raster').getAttribute('aria-checked')).toBe('true');
+    expect(JSON.parse(pad.stored.get(GAMEPAD_APP_LAYOUTS_STORAGE_KEY)!)).toEqual({});
   });
 
   it('snaps a dragged control to square grid cells and can switch that off', async () => {

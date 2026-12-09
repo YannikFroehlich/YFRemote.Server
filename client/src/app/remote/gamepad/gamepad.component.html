@@ -180,6 +180,17 @@
       >
         {{ i18n.t('shell.snapToGrid') }}
       </button>
+      @if (foregroundApp(); as app) {
+        <button
+          class="snap-switch"
+          type="button"
+          role="switch"
+          [attr.aria-checked]="perApp()"
+          (click)="togglePerApp()"
+        >
+          {{ i18n.t('gamepad.perApp', { app }) }}
+        </button>
+      }
       @if (resetPending()) {
         <button class="secondary-button" type="button" (click)="confirmReset()">
           {{ i18n.t('shell.confirmResetLayout') }}

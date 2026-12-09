@@ -9,6 +9,8 @@ export interface GamepadTransport {
   readonly lastError: Signal<string | null>;
   readonly gamepadRumble: Signal<number>;
   readonly haptics: Signal<boolean>;
+  /** Programm im Vordergrund am PC; fehlt ueber Bluetooth. */
+  readonly foregroundApp?: Signal<string | null>;
   sendAction(action: GamepadAction | GamepadDisconnectAction): boolean;
 }
 

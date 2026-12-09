@@ -42,7 +42,8 @@ interface PcLayouts {
 
 /** Teilt die Button-Profile ueber den PC mit dessen anderen Geraeten. Welches Profil aktiv ist, bleibt
  *  Sache jedes Geraets. Haben sich beide Seiten geaendert, entscheidet der Nutzer (`conflict`).
- *  ponytail: kein Push vom PC; geholt wird beim Verbinden und bei der Rueckkehr in die App. */
+ *  Geholt wird beim Verbinden, bei der Rueckkehr in die App und wenn der PC meldet, dass ein anderes
+ *  Geraet neue Layouts gespeichert hat. */
 @Injectable({
   providedIn: 'root',
 })
@@ -78,6 +79,11 @@ export class LayoutSyncService {
   constructor() {
     effect(() => {
       if (this.active()) {
+        untracked(() => void this.sync());
+      }
+    });
+    effect(() => {
+      if (this.remote.layoutsChanged() > 0) {
         untracked(() => void this.sync());
       }
     });

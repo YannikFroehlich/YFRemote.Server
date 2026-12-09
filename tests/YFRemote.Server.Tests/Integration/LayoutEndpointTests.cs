@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Tests.Integration;
 
@@ -95,6 +96,27 @@ public sealed class LayoutEndpointTests
         Assert.AreEqual(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, token)).StatusCode);
         Assert.AreEqual(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Put, token, "{}")).StatusCode);
         Assert.AreEqual(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "falsch")).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task Layouts_SavedLayoutsAreAnnouncedToTheOtherConnectedDevices()
+    {
+        var token = await PairAndGetTokenAsync();
+        Assert.IsTrue(app.Services.GetRequiredService<PairingService>().TryValidateToken(token, out var uploader));
+        var registry = app.Services.GetRequiredService<WebSocketConnectionRegistry>();
+        var other = Guid.NewGuid();
+        using var uploaderConnection = new CancellationTokenSource();
+        using var otherConnection = new CancellationTokenSource();
+        using var uploaderRegistration = registry.Register(uploader, uploaderConnection);
+        using var otherRegistration = registry.Register(other, otherConnection);
+        var pushed = new List<(Guid DeviceId, object Message)>();
+        registry.PushRequested += (deviceId, message) => pushed.Add((deviceId, message));
+
+        Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, token, "{\"a\":1}")).StatusCode);
+
+        Assert.HasCount(1, pushed);
+        Assert.AreEqual(other, pushed[0].DeviceId);
+        Assert.IsInstanceOfType<LayoutsChangedMessage>(pushed[0].Message);
     }
 
     [TestMethod]

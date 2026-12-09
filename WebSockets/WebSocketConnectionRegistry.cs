@@ -28,6 +28,21 @@ public sealed class WebSocketConnectionRegistry
 
     public void Push(Guid deviceId, object message) => PushRequested?.Invoke(deviceId, message);
 
+    // An jedes verbundene Geraet ausser dem, von dem die Aenderung kam.
+    public void PushToOthers(Guid exceptDeviceId, object message)
+    {
+        List<Guid> deviceIds;
+        lock (syncRoot)
+        {
+            deviceIds = [.. connectionsByDeviceId.Keys.Where(id => id != exceptDeviceId)];
+        }
+
+        foreach (var deviceId in deviceIds)
+        {
+            Push(deviceId, message);
+        }
+    }
+
     public bool IsConnected(Guid deviceId)
     {
         lock (syncRoot)

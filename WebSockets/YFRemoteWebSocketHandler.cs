@@ -42,6 +42,7 @@ public sealed class YFRemoteWebSocketHandler(
         bool background = false)
     {
         logger.LogInformation("WebSocket client connected: {Client}", client);
+        var connectedAtUtc = timeProvider.GetUtcNow();
 
         var rateLimiter = new FixedWindowRateLimiter(timeProvider, MaxMessagesPerRateLimitWindow, RateLimitWindow);
         // Vibrationsmeldungen kommen auf einem Treiber-Thread, parallel zu den Antworten - ein
@@ -157,6 +158,13 @@ public sealed class YFRemoteWebSocketHandler(
             if (shutdownTimer is not null)
             {
                 shutdownTimer.Changed -= OnShutdownTimerChanged;
+            }
+            // Die Hintergrundverbindung der Android-App laeuft den ganzen Tag und benutzt nichts.
+            if (deviceId is { } id && !background)
+            {
+                connectionRegistry?.RecordActivity(
+                    id,
+                    new DeviceActivity(connectedAtUtc, timeProvider.GetUtcNow(), session.UsedPermissions));
             }
             logger.LogInformation("WebSocket client disconnected: {Client}", client);
         }

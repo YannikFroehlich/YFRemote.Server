@@ -1670,4 +1670,21 @@ public sealed class RemoteActionHandlerTests
             LastHorizontalScrollDelta = delta;
         }
     }
+
+    [TestMethod]
+    public void Handle_MarksOnlyPermissionsTheSessionUsedSuccessfully()
+    {
+        var handler = new RemoteActionHandler(
+            new RecordingInputService(),
+            new RecordingMouseService(),
+            new RecordingPowerService(),
+            NullLogger<RemoteActionHandler>.Instance);
+        var session = new RemoteActionSession { Permissions = DevicePermissions.Input | DevicePermissions.Media };
+
+        Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "mouseMove", DeltaX = 1, DeltaY = 1 }, session).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "lock" }, session).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "volume", Volume = 500 }, session).Success);
+
+        Assert.AreEqual(DevicePermissions.Input, session.UsedPermissions);
+    }
 }

@@ -24,6 +24,11 @@ public sealed class RemoteActionSession(
     // Gekoppeltes Geraet der Verbindung; Ziel von Rueckmeldungen wie "dismissPhoneNotification".
     public Guid? DeviceId { get; init; }
 
+    // Rechte, die die Verbindung erfolgreich benutzt hat; fuer den Verlauf im YFRemote-Fenster.
+    public DevicePermissions UsedPermissions { get; private set; }
+
+    internal void MarkUsed(DevicePermissions permission) => UsedPermissions |= permission;
+
     // Noch gedrueckte Maustasten samt ihrem Loslassen: reisst die Verbindung mitten im Ziehen ab,
     // kommt kein mouseUp mehr, und die Taste bliebe am PC gedrueckt.
     private readonly Dictionary<string, Action> heldMouseButtons = [];

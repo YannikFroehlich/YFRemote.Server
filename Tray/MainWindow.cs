@@ -30,6 +30,7 @@ internal sealed class MainWindow : Form
     private readonly ListView deviceList;
     private readonly PillButton ringButton;
     private readonly PillButton permissionsButton;
+    private readonly PillButton historyButton;
     private readonly PillButton mediaOnlyButton;
     private readonly PillButton fullAccessButton;
     private readonly PillButton unpairButton;
@@ -187,6 +188,7 @@ internal sealed class MainWindow : Form
 
         ringButton = new PillButton("Klingeln", ButtonKind.Secondary, () => SelectedDevices().ForEach(tray.RingDevice));
         permissionsButton = new PillButton("Berechtigungen...", ButtonKind.Primary, EditPermissions);
+        historyButton = new PillButton("Verlauf...", ButtonKind.Secondary, ShowHistory);
         mediaOnlyButton = new PillButton("Nur Medien", ButtonKind.Secondary, () => ChangeDevices(devices => tray.SetPermissions(devices, DevicePermissions.Media)));
         fullAccessButton = new PillButton("Vollzugriff", ButtonKind.Secondary, () => ChangeDevices(devices => tray.SetPermissions(devices, DevicePermissions.All)));
         unpairButton = new PillButton("Entkoppeln", ButtonKind.Danger, UnpairSelected);
@@ -254,7 +256,7 @@ internal sealed class MainWindow : Form
                 Theme.Hint("Ein neu per USB verbundenes Gerät hat erst Zugriff, wenn du ihm hier Berechtigungen gibst. "
                     + "Mehrere Geräte mit Strg auswählen.", 640),
                 deviceList,
-                Row(permissionsButton, ringButton, mediaOnlyButton, fullAccessButton, unpairButton)),
+                Row(permissionsButton, historyButton, ringButton, mediaOnlyButton, fullAccessButton, unpairButton)),
             new Card("Dateien",
                 Theme.Hint("Die Datei steht danach 10 Minuten lang auf den gekoppelten Geräten zum Laden bereit.", 640),
                 Row(new PillButton("Datei an Geräte senden...", ButtonKind.Secondary, tray.OfferFile)))));
@@ -622,6 +624,7 @@ internal sealed class MainWindow : Form
         var selected = SelectedDevices();
         ringButton.Enabled = selected.Any(device => connectionRegistry.IsConnected(device.Id));
         permissionsButton.Enabled = selected.Count == 1;
+        historyButton.Enabled = selected.Count == 1;
         mediaOnlyButton.Enabled = selected.Any(device => device.Permissions != DevicePermissions.Media);
         fullAccessButton.Enabled = selected.Any(device => device.Permissions != DevicePermissions.All);
         unpairButton.Enabled = selected.Count > 0;
@@ -641,6 +644,36 @@ internal sealed class MainWindow : Form
             tray.SetPermissions([device], dialog.Permissions);
             RefreshState();
         }
+    }
+
+    private void ShowHistory()
+    {
+        if (SelectedDevices() is not [var device])
+        {
+            return;
+        }
+
+        MessageDialog.Show(this, DescribeHistory(connectionRegistry.GetActivity(device.Id)), $"Verlauf: {device.Name}");
+    }
+
+    internal static string DescribeHistory(IReadOnlyList<DeviceActivity> activities)
+    {
+        if (activities.Count == 0)
+        {
+            return "Seit dem Start von YFRemote war dieses Gerät nicht verbunden.";
+        }
+
+        var lines = activities.Select(activity =>
+        {
+            var from = activity.ConnectedAtUtc.ToLocalTime();
+            var to = activity.DisconnectedAtUtc.ToLocalTime();
+            var used = DevicePermissionsDialog.Entries
+                .Where(entry => activity.Used.HasFlag(entry.Permission))
+                .Select(entry => entry.Title)
+                .DefaultIfEmpty("nichts benutzt");
+            return $"{from:dd.MM. HH:mm}–{to:HH:mm}  {string.Join(", ", used)}";
+        });
+        return "Letzte Verbindungen seit dem Start von YFRemote, neueste zuerst:\n\n" + string.Join("\n", lines);
     }
 
     private void ChangeDevices(Action<IReadOnlyList<PairedDeviceInfo>> change)

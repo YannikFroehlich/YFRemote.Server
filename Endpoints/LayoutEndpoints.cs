@@ -1,6 +1,7 @@
 using System.Text.Json;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
+using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Endpoints;
 
@@ -36,7 +37,7 @@ internal static class LayoutEndpoints
         // sein. 412, wenn ein anderes Geraet schneller war.
         app.MapPut("/layouts", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.All) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.All) is not { } deviceId)
             {
                 return;
             }
@@ -73,6 +74,8 @@ internal static class LayoutEndpoints
 
             context.Response.Headers.ETag = etag;
             context.Response.StatusCode = StatusCodes.Status204NoContent;
+            context.RequestServices.GetService<WebSocketConnectionRegistry>()
+                ?.PushToOthers(deviceId, new LayoutsChangedMessage());
         });
     }
 

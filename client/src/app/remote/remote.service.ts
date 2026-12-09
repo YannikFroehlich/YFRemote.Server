@@ -217,6 +217,7 @@ export class RemoteService implements OnDestroy {
   private readonly gamepadRumbleSignal = signal(0);
   private readonly fileOfferSignal = signal<FileOfferMessage | null>(null);
   private readonly ringingSignal = signal(false);
+  private readonly layoutsChangedSignal = signal(0);
   private readonly mediaStatusSignal = signal<MediaStatusMessage | null>(null);
   private readonly mediaCoverSignal = signal<string | null>(null);
   private mediaCoverId: string | null = null;
@@ -340,6 +341,8 @@ export class RemoteService implements OnDestroy {
   /** "Gerät klingeln lassen" im Tray des PCs. Bleibt auch bei einem Verbindungsabbruch an - wer
    *  das Handy sucht, soll es weiter hoeren -, bis `stopRinging` es ausschaltet. */
   readonly ringing = this.ringingSignal.asReadonly();
+  /** Zaehlt hoch, wenn ein anderes Geraet neue Layouts am PC gespeichert hat. */
+  readonly layoutsChanged = this.layoutsChangedSignal.asReadonly();
   /** Lautstaerke und laufendes Medium am PC; `null`, solange die Gegenstelle keine meldet. */
   readonly mediaStatus = this.mediaStatusSignal.asReadonly();
   /** Albumcover des laufenden Mediums als Data-URL; `null` ohne Cover oder solange es laedt. */
@@ -1415,6 +1418,11 @@ export class RemoteService implements OnDestroy {
 
     if ((message as { type?: unknown } | null)?.type === 'ring') {
       this.ringingSignal.set(true);
+      return;
+    }
+
+    if ((message as { type?: unknown } | null)?.type === 'layoutsChanged') {
+      this.layoutsChangedSignal.update((count) => count + 1);
       return;
     }
 

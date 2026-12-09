@@ -660,7 +660,7 @@ internal sealed class MainWindow : Form
     {
         if (activities.Count == 0)
         {
-            return "Seit dem Start von YFRemote war dieses Gerät nicht verbunden.";
+            return "Dieses Gerät war noch nicht verbunden.";
         }
 
         var lines = activities.Select(activity =>
@@ -673,7 +673,7 @@ internal sealed class MainWindow : Form
                 .DefaultIfEmpty("nichts benutzt");
             return $"{from:dd.MM. HH:mm}–{to:HH:mm}  {string.Join(", ", used)}";
         });
-        return "Letzte Verbindungen seit dem Start von YFRemote, neueste zuerst:\n\n" + string.Join("\n", lines);
+        return "Letzte Verbindungen, neueste zuerst:\n\n" + string.Join("\n", lines);
     }
 
     private void ChangeDevices(Action<IReadOnlyList<PairedDeviceInfo>> change)

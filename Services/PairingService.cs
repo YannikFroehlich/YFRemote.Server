@@ -56,6 +56,7 @@ public sealed class PairingService
 
         var now = UtcNow;
         RemoveExpiredDevices(now);
+        connections?.KeepActivityOf(devices.Select(device => device.Id));
         pinState = GenerateNewPin(now);
         nextLastSeenPersistenceUtc = now.Add(options.LastSeenPersistenceInterval);
     }

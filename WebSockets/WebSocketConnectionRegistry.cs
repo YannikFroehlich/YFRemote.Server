@@ -10,6 +10,12 @@ public sealed class WebSocketConnectionRegistry
     private readonly object syncRoot = new();
     private readonly Dictionary<Guid, List<CancellationTokenSource>> connectionsByDeviceId = new();
     private readonly Dictionary<Guid, PhoneStatus> phoneStatusByDeviceId = new();
+    // ponytail: nur im Speicher, nach einem Neustart von YFRemote leer. Neben devices.json speichern,
+    // falls der Verlauf Neustarts ueberleben soll. Entkoppelte Geraete zeigt das Fenster nicht mehr, ihr
+    // Rest (hoechstens MaxActivitiesPerDevice Eintraege) bleibt bis zum Neustart liegen.
+    private readonly Dictionary<Guid, List<DeviceActivity>> activityByDeviceId = new();
+
+    internal const int MaxActivitiesPerDevice = 20;
 
     // Kommt auf dem Thread der Verbindung, ausserhalb der Sperre.
     public event Action? ConnectionsChanged;
@@ -63,6 +69,33 @@ public sealed class WebSocketConnectionRegistry
         }
 
         ConnectionsChanged?.Invoke();
+    }
+
+    // Eine beendete Verbindung fuer den Verlauf im YFRemote-Fenster, neueste zuerst.
+    public void RecordActivity(Guid deviceId, DeviceActivity activity)
+    {
+        lock (syncRoot)
+        {
+            if (!activityByDeviceId.TryGetValue(deviceId, out var activities))
+            {
+                activities = [];
+                activityByDeviceId[deviceId] = activities;
+            }
+
+            activities.Insert(0, activity);
+            if (activities.Count > MaxActivitiesPerDevice)
+            {
+                activities.RemoveAt(activities.Count - 1);
+            }
+        }
+    }
+
+    public IReadOnlyList<DeviceActivity> GetActivity(Guid deviceId)
+    {
+        lock (syncRoot)
+        {
+            return activityByDeviceId.TryGetValue(deviceId, out var activities) ? [.. activities] : [];
+        }
     }
 
     public IDisposable Register(Guid deviceId, CancellationTokenSource connectionCts)

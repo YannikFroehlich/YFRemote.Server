@@ -26,6 +26,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 - Controller: own layout per game. In edit mode, "Nur für <Programm>" keeps the current layout for
   the program in front on the PC; other programs keep the general layout. Needs the automatic
   profile switch (Windows).
+- Connection history per device: "Dieser PC" → "Gekoppelte Geräte" → "Verlauf..." lists the last 20
+  connections since YFRemote started, with time and what the device used (media, mouse and keyboard,
+  screen, ...). Kept in memory only. The background connection of the Android app is not listed.
 
 ## [2.82.0] - 2026-12-08
 

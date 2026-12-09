@@ -1,3 +1,4 @@
+using YFRemote.Server.Models;
 using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Tests.WebSockets;
@@ -94,5 +95,26 @@ public sealed class WebSocketConnectionRegistryTests
         disposedConnection.Dispose();
 
         registry.CloseConnections(deviceId);
+    }
+
+    [TestMethod]
+    public void RecordActivity_KeepsTheNewestEntriesPerDevice()
+    {
+        var registry = new WebSocketConnectionRegistry();
+        var deviceId = Guid.NewGuid();
+        var start = new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.Zero);
+
+        for (var i = 0; i <= WebSocketConnectionRegistry.MaxActivitiesPerDevice; i++)
+        {
+            registry.RecordActivity(
+                deviceId,
+                new DeviceActivity(start.AddMinutes(i), start.AddMinutes(i + 1), DevicePermissions.Media));
+        }
+
+        var activities = registry.GetActivity(deviceId);
+        Assert.HasCount(WebSocketConnectionRegistry.MaxActivitiesPerDevice, activities);
+        Assert.AreEqual(start.AddMinutes(WebSocketConnectionRegistry.MaxActivitiesPerDevice), activities[0].ConnectedAtUtc);
+        Assert.AreEqual(start.AddMinutes(1), activities[^1].ConnectedAtUtc);
+        Assert.IsEmpty(registry.GetActivity(Guid.NewGuid()));
     }
 }

@@ -4,7 +4,7 @@ namespace YFRemote.Server.Tray;
 
 internal sealed class DevicePermissionsDialog : Form
 {
-    private static readonly (DevicePermissions Permission, string Title, string Description)[] Entries =
+    internal static readonly (DevicePermissions Permission, string Title, string Description)[] Entries =
     [
         (DevicePermissions.Media, "Medien", "Wiedergabe, Lautstärke und Mixer."),
         (DevicePermissions.Input, "Maus und Tastatur", "Auch Controller, Touch und Stift. Damit lässt sich der PC voll bedienen."),

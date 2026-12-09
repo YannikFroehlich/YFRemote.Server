@@ -159,6 +159,12 @@ public sealed partial class RemoteActionHandler(
             response = Fail("Action failed.");
         }
 
+        if (session is not null && response.Success && RequiredPermission(type, keys) is var used
+            && used != DevicePermissions.All)
+        {
+            session.MarkUsed(used);
+        }
+
         return response with { RequestId = request.RequestId };
     }
 

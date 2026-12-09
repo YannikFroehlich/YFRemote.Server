@@ -1,4 +1,7 @@
 export const GAMEPAD_LAYOUT_STORAGE_KEY = 'yfremote.gamepadLayout';
+/** Eigene Belegungen pro Programm am PC (Name wie beim automatischen Profilwechsel). */
+export const GAMEPAD_APP_LAYOUTS_STORAGE_KEY = 'yfremote.gamepadLayoutsByApp';
+export const MAX_GAMEPAD_APP_LAYOUTS = 50;
 
 export const GAMEPAD_PRESET_IDS = ['xbox', 'playstation', 'nintendo', 'retro'] as const;
 export type GamepadPresetId = (typeof GAMEPAD_PRESET_IDS)[number];
@@ -210,6 +213,29 @@ export function presetLayout(preset: GamepadPresetId, snapToGrid = true): Gamepa
 }
 
 export const DEFAULT_GAMEPAD_LAYOUT = presetLayout('xbox');
+
+/** Liest die Belegungen pro Programm; Unbrauchbares faellt weg. */
+export function parseStoredGamepadAppLayouts(
+  rawValue: string | null,
+): Readonly<Record<string, GamepadLayout>> {
+  let parsed: unknown;
+  try {
+    parsed = rawValue === null ? null : JSON.parse(rawValue);
+  } catch {
+    return {};
+  }
+
+  if (!isRecord(parsed)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(parsed)
+      .filter(([app, layout]) => app.trim().length > 0 && app.length <= 100 && isRecord(layout))
+      .slice(0, MAX_GAMEPAD_APP_LAYOUTS)
+      .map(([app, layout]) => [app, parseStoredGamepadLayout(JSON.stringify(layout))]),
+  );
+}
 
 /** Liest ein gespeichertes Layout; Unbrauchbares faellt pro Element auf die Vorlage zurueck. */
 export function parseStoredGamepadLayout(rawValue: string | null): GamepadLayout {

@@ -36,7 +36,10 @@ characters). `TypeText` sends characters as a `KEY_*` code plus Shift instead of
 has no equivalent to Windows' `KEYEVENTF_UNICODE` — using a US-layout mapping; on a different
 active keyboard layout on the target machine, the wrong character (or nothing) arrives for
 non-ASCII input. This is a property of the technique (`ydotool` has the same limitation), not a
-bug in the mapping table. Operationally the target machine needs the `uinput` kernel module loaded
+bug in the mapping table. Text that contains such characters (umlauts, `ß`, `€`, emoji) therefore goes
+through the clipboard instead: the server copies it with `wl-copy`/`xclip`, presses Ctrl+V and
+restores the previous clipboard text 400 ms later. Terminals paste only with Ctrl+Shift+V, so
+there those characters still go missing; without a clipboard tool the server types what it can. Operationally the target machine needs the `uinput` kernel module loaded
 (`modprobe uinput`, persist via `/etc/modules-load.d/`) and a udev rule granting the service user
 access without running as root — see `packaging/linux/99-yfremote-uinput.rules`.
 

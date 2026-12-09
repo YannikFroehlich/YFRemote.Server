@@ -1,3 +1,4 @@
+using YFRemote.Server.Models;
 using YFRemote.Server.WebSockets;
 
 namespace YFRemote.Server.Tests.WebSockets;
@@ -94,5 +95,61 @@ public sealed class WebSocketConnectionRegistryTests
         disposedConnection.Dispose();
 
         registry.CloseConnections(deviceId);
+    }
+
+    [TestMethod]
+    public void RecordActivity_KeepsTheNewestEntriesPerDevice()
+    {
+        var registry = new WebSocketConnectionRegistry();
+        var deviceId = Guid.NewGuid();
+        var start = new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.Zero);
+
+        for (var i = 0; i <= WebSocketConnectionRegistry.MaxActivitiesPerDevice; i++)
+        {
+            registry.RecordActivity(
+                deviceId,
+                new DeviceActivity(start.AddMinutes(i), start.AddMinutes(i + 1), DevicePermissions.Media));
+        }
+
+        var activities = registry.GetActivity(deviceId);
+        Assert.HasCount(WebSocketConnectionRegistry.MaxActivitiesPerDevice, activities);
+        Assert.AreEqual(start.AddMinutes(WebSocketConnectionRegistry.MaxActivitiesPerDevice), activities[0].ConnectedAtUtc);
+        Assert.AreEqual(start.AddMinutes(1), activities[^1].ConnectedAtUtc);
+        Assert.IsEmpty(registry.GetActivity(Guid.NewGuid()));
+    }
+
+    [TestMethod]
+    public void Activity_SurvivesARestartAndForgetsDevicesThatAreGone()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "YFRemote.Server.Tests", Guid.NewGuid().ToString("N"));
+        var filePath = Path.Combine(directory, "history.json");
+        var kept = Guid.NewGuid();
+        var gone = Guid.NewGuid();
+        var start = new DateTimeOffset(2026, 12, 9, 18, 0, 0, TimeSpan.Zero);
+        try
+        {
+            var registry = new WebSocketConnectionRegistry(filePath);
+            registry.RecordActivity(kept, new DeviceActivity(start, start.AddHours(1), DevicePermissions.Media | DevicePermissions.Input));
+            registry.RecordActivity(gone, new DeviceActivity(start, start.AddHours(2), DevicePermissions.None));
+
+            var restarted = new WebSocketConnectionRegistry(filePath);
+            restarted.KeepActivityOf([kept]);
+
+            Assert.AreEqual(
+                new DeviceActivity(start, start.AddHours(1), DevicePermissions.Media | DevicePermissions.Input),
+                restarted.GetActivity(kept).Single());
+            Assert.IsEmpty(restarted.GetActivity(gone));
+            Assert.IsEmpty(new WebSocketConnectionRegistry(filePath).GetActivity(gone));
+
+            File.WriteAllText(filePath, "{kaputt");
+            Assert.IsEmpty(new WebSocketConnectionRegistry(filePath).GetActivity(kept));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 }

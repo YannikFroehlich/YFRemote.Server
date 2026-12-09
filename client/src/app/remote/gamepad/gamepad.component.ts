@@ -21,7 +21,10 @@ import {
   clampPlacement,
   GAMEPAD_CONTROL_IDS,
   GAMEPAD_ICON_PATHS,
+  GAMEPAD_APP_LAYOUTS_STORAGE_KEY,
   GAMEPAD_LAYOUT_STORAGE_KEY,
+  MAX_GAMEPAD_APP_LAYOUTS,
+  parseStoredGamepadAppLayouts,
   GAMEPAD_PRESET_IDS,
   GAMEPAD_PRESETS,
   GRID_CELLS,
@@ -225,9 +228,23 @@ export class GamepadComponent implements OnDestroy {
   protected readonly presets = GAMEPAD_PRESETS;
   protected readonly controlViews = CONTROL_VIEWS;
   protected readonly faceButtons = FACE_BUTTONS;
-  protected readonly layout = signal<GamepadLayout>(
+  private readonly defaultLayout = signal<GamepadLayout>(
     parseStoredGamepadLayout(this.storage?.getItem(GAMEPAD_LAYOUT_STORAGE_KEY) ?? null),
   );
+  private readonly appLayouts = signal(
+    parseStoredGamepadAppLayouts(this.storage?.getItem(GAMEPAD_APP_LAYOUTS_STORAGE_KEY) ?? null),
+  );
+  /** Programm am PC, solange der automatische Profilwechsel an ist. */
+  protected readonly foregroundApp = computed(() => this.remote.foregroundApp?.() ?? null);
+  /** Das Programm vorne hat eine eigene Belegung. */
+  protected readonly perApp = computed(() => {
+    const app = this.foregroundApp();
+    return app !== null && Object.hasOwn(this.appLayouts(), app);
+  });
+  protected readonly layout = computed<GamepadLayout>(() => {
+    const app = this.foregroundApp();
+    return (app !== null ? this.appLayouts()[app] : undefined) ?? this.defaultLayout();
+  });
   protected readonly labels = computed(() => GAMEPAD_PRESETS[this.layout().preset].labels);
   protected readonly editing = signal(false);
   protected readonly selectedId = signal<GamepadControlId | null>(null);
@@ -562,8 +579,34 @@ export class GamepadComponent implements OnDestroy {
   // ponytail: speichert bei jeder Ziehbewegung - localStorage ist synchron und schnell genug;
   // bei Rucklern erst beim Loslassen speichern.
   private saveLayout(layout: GamepadLayout): void {
-    this.layout.set(layout);
+    const app = this.foregroundApp();
+    if (app !== null && this.perApp()) {
+      this.saveAppLayouts({ ...this.appLayouts(), [app]: layout });
+      return;
+    }
+
+    this.defaultLayout.set(layout);
     this.storage?.setItem(GAMEPAD_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
+  }
+
+  /** Eigene Belegung fuer das Programm vorne an oder aus; aus gilt wieder die allgemeine. */
+  protected togglePerApp(): void {
+    const app = this.foregroundApp();
+    if (app === null) {
+      return;
+    }
+
+    const { [app]: _removed, ...others } = this.appLayouts();
+    if (this.perApp()) {
+      this.saveAppLayouts(others);
+    } else if (Object.keys(others).length < MAX_GAMEPAD_APP_LAYOUTS) {
+      this.saveAppLayouts({ ...others, [app]: this.layout() });
+    }
+  }
+
+  private saveAppLayouts(layouts: Readonly<Record<string, GamepadLayout>>): void {
+    this.appLayouts.set(layouts);
+    this.storage?.setItem(GAMEPAD_APP_LAYOUTS_STORAGE_KEY, JSON.stringify(layouts));
   }
 
   private hold(event: PointerEvent, control: HeldControl): void {

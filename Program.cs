@@ -578,12 +578,14 @@ internal static class Program
         builder.Services.AddSingleton<ShutdownTimer>();
         builder.Services.AddSingleton<RemoteActionHandler>();
         builder.Services.AddSingleton<YFRemoteWebSocketHandler>();
-        builder.Services.AddSingleton<WebSocketConnectionRegistry>();
         builder.Services.AddSingleton<PhoneReplies>();
         builder.Services.AddSingleton(TimeProvider.System);
         var pairingStorageOptions = builder.Configuration
             .GetSection(PairingStorageOptions.SectionName)
             .Get<PairingStorageOptions>() ?? new PairingStorageOptions();
+        builder.Services.AddSingleton(new WebSocketConnectionRegistry(Path.Combine(
+            Path.GetDirectoryName(Path.GetFullPath(pairingStorageOptions.DevicesFilePath))!,
+            "history.json")));
         builder.Services.AddSingleton(pairingStorageOptions);
         builder.Services.AddSingleton<LayoutStore>();
         builder.Services.AddSingleton<PairingService>();

@@ -110,7 +110,8 @@ feature.
   state it builds on in `If-Match` (none: nothing may be stored yet) and gets `412` if another device
   was faster. `LayoutSyncService` syncs on connect, on return to the app and 1 s after a change,
   remembers the last common state (`yfremote.layoutSyncBase`), and asks the user when both sides changed.
-  There is no push. The Android server has no such endpoint.
+  After a successful `PUT` the PC sends `{"type":"layoutsChanged"}` over `/ws` to every other connected
+  device, which then syncs at once. The Android server has no such endpoint.
 - `GET /media/cover` (`MediaEndpoints`) → the album cover of the playing media app from
   `IMediaControl.Cover`, same `Bearer`/optional-`Origin` gate and `no-store`, `204` without one.
   The `media` push carries only its `coverId`, so the image is fetched once per track, not every

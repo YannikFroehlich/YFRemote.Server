@@ -49,6 +49,7 @@ describe('LayoutSyncService', () => {
   function device(pc: FakePc, values = new Map<string, string>()) {
     TestBed.resetTestingModule();
     const permissions = signal<readonly string[]>(DEVICE_PERMISSIONS);
+    const layoutsChanged = signal(0);
     TestBed.configureTestingModule({
       providers: [
         {
@@ -57,6 +58,7 @@ describe('LayoutSyncService', () => {
             serverPlatform: signal<ServerPlatform | null>('windows'),
             status: signal<ConnectionStatus>('connected'),
             permissions,
+            layoutsChanged,
           },
         },
         { provide: PairingService, useValue: { token: signal('token') } },
@@ -74,7 +76,7 @@ describe('LayoutSyncService', () => {
     const layout = TestBed.inject(ButtonLayoutService);
     const sync = TestBed.inject(LayoutSyncService);
     const names = () => layout.profiles().map((profile) => profile.name);
-    return { layout, sync, values, names, permissions };
+    return { layout, sync, values, names, permissions, layoutsChanged };
   }
 
   it('does nothing until it is turned on, and nothing without full access', async () => {
@@ -115,6 +117,22 @@ describe('LayoutSyncService', () => {
     expect(phoneAgain.names()).toEqual(['Standard', 'Film', 'Musik']);
     expect(active).not.toBe('profile:standard');
     expect(phoneAgain.layout.activeProfileId()).toBe(active);
+  });
+
+  it('fetches at once when the PC reports layouts saved by another device', async () => {
+    const pc = new FakePc();
+    const phone = device(pc);
+    phone.sync.setEnabled(true);
+    TestBed.tick();
+    await phone.sync.sync();
+    const saved = JSON.parse(pc.content ?? '') as { profiles: { name: string }[] };
+    saved.profiles[0].name = 'Vom Tablet';
+    pc.store(JSON.stringify(saved));
+
+    phone.layoutsChanged.set(1);
+    TestBed.tick();
+
+    await vi.waitFor(() => expect(phone.names()).toEqual(['Vom Tablet']), { timeout: 500 });
   });
 
   it('does not upload again when nothing but the active profile changed', async () => {

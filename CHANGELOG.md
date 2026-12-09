@@ -23,6 +23,26 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Controller: own layout per game. In edit mode, "Nur für <Programm>" keeps the current layout for
+  the program in front on the PC; other programs keep the general layout. Needs the automatic
+  profile switch (Windows).
+- Connection history per device: "Dieser PC" → "Gekoppelte Geräte" → "Verlauf..." lists the last 20
+  connections with time and what the device used (media, mouse and keyboard, screen, ...). Kept in
+  `history.json` next to `devices.json`; entries of unpaired devices go at the next start. The
+  background connection of the Android app is not listed.
+- Layout sync: when a device saves layouts, the PC tells its other connected devices, and they fetch them
+  at once instead of on the next connect.
+
+### Fixed
+
+- Linux: typed text with umlauts, `ß`, `€` or emoji arrived incomplete, because uinput can only press
+  US-layout keys. Such text is now pasted through the clipboard (Ctrl+V); the previous clipboard text
+  comes back afterwards. Not in terminals, which paste with Ctrl+Shift+V.
+
+## [2.82.0] - 2026-12-08
+
+### Added
+
 - Android app: quick settings tile "PC-Verbindung" turns the background connection to the PC on and
   off and shows its state. Press and hold it to open the settings.
 - Reply to phone messages on the PC: if the phone app allows a reply in its notification (WhatsApp,

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using YFRemote.Server.Configuration;
 using YFRemote.Server.Models;
 
 namespace YFRemote.Server.WebSockets;
@@ -5,11 +7,16 @@ namespace YFRemote.Server.WebSockets;
 // Erlaubt es, offene /ws-Verbindungen und Bildschirm-Streams eines Geräts gezielt zu beenden (z.B. beim Entkoppeln
 // im Tray), ohne dass der Client selbst die Verbindung schließt. Der Tray zeigt darüber auch an,
 // welche Geräte gerade verbunden sind.
-public sealed class WebSocketConnectionRegistry
+// historyFilePath: Verlauf fuer das YFRemote-Fenster (history.json neben devices.json); ohne nur im Speicher.
+public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
 {
     private readonly object syncRoot = new();
     private readonly Dictionary<Guid, List<CancellationTokenSource>> connectionsByDeviceId = new();
     private readonly Dictionary<Guid, PhoneStatus> phoneStatusByDeviceId = new();
+    // Entkoppelte Geraete raeumt PairingService beim naechsten Start weg (KeepActivityOf).
+    private readonly Dictionary<Guid, List<DeviceActivity>> activityByDeviceId = LoadActivity(historyFilePath);
+
+    internal const int MaxActivitiesPerDevice = 20;
 
     // Kommt auf dem Thread der Verbindung, ausserhalb der Sperre.
     public event Action? ConnectionsChanged;
@@ -21,6 +28,21 @@ public sealed class WebSocketConnectionRegistry
     public void Ring(Guid deviceId) => Push(deviceId, new RingMessage());
 
     public void Push(Guid deviceId, object message) => PushRequested?.Invoke(deviceId, message);
+
+    // An jedes verbundene Geraet ausser dem, von dem die Aenderung kam.
+    public void PushToOthers(Guid exceptDeviceId, object message)
+    {
+        List<Guid> deviceIds;
+        lock (syncRoot)
+        {
+            deviceIds = [.. connectionsByDeviceId.Keys.Where(id => id != exceptDeviceId)];
+        }
+
+        foreach (var deviceId in deviceIds)
+        {
+            Push(deviceId, message);
+        }
+    }
 
     public bool IsConnected(Guid deviceId)
     {
@@ -63,6 +85,86 @@ public sealed class WebSocketConnectionRegistry
         }
 
         ConnectionsChanged?.Invoke();
+    }
+
+    // Eine beendete Verbindung fuer den Verlauf im YFRemote-Fenster, neueste zuerst.
+    public void RecordActivity(Guid deviceId, DeviceActivity activity)
+    {
+        lock (syncRoot)
+        {
+            if (!activityByDeviceId.TryGetValue(deviceId, out var activities))
+            {
+                activities = [];
+                activityByDeviceId[deviceId] = activities;
+            }
+
+            activities.Insert(0, activity);
+            if (activities.Count > MaxActivitiesPerDevice)
+            {
+                activities.RemoveAt(activities.Count - 1);
+            }
+
+            SaveActivity();
+        }
+    }
+
+    // Beim Start: der Verlauf entkoppelter oder abgelaufener Geraete soll nicht liegen bleiben.
+    internal void KeepActivityOf(IEnumerable<Guid> deviceIds)
+    {
+        var keep = deviceIds.ToHashSet();
+        lock (syncRoot)
+        {
+            if (activityByDeviceId.Keys.Where(id => !keep.Contains(id)).ToList() is not { Count: > 0 } removed)
+            {
+                return;
+            }
+
+            removed.ForEach(id => activityByDeviceId.Remove(id));
+            SaveActivity();
+        }
+    }
+
+    private void SaveActivity()
+    {
+        if (historyFilePath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            UserSettingsStore.WriteAtomically(historyFilePath, JsonSerializer.SerializeToUtf8Bytes(activityByDeviceId));
+        }
+        catch (IOException)
+        {
+            // Nur der Verlauf: lieber einen Eintrag verlieren als die Verbindung stoeren.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    // Eine beschaedigte Datei kostet nur den Verlauf, kein Grund fuer einen Startfehler.
+    private static Dictionary<Guid, List<DeviceActivity>> LoadActivity(string? filePath)
+    {
+        try
+        {
+            return filePath is not null && File.Exists(filePath)
+                ? JsonSerializer.Deserialize<Dictionary<Guid, List<DeviceActivity>>>(File.ReadAllBytes(filePath)) ?? []
+                : [];
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    public IReadOnlyList<DeviceActivity> GetActivity(Guid deviceId)
+    {
+        lock (syncRoot)
+        {
+            return activityByDeviceId.TryGetValue(deviceId, out var activities) ? [.. activities] : [];
+        }
     }
 
     public IDisposable Register(Guid deviceId, CancellationTokenSource connectionCts)

@@ -27,6 +27,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   the program in front on the PC; other programs keep the general layout. Needs the automatic
   profile switch (Windows).
 
+### Fixed
+
+- Linux: typed text with umlauts, `ß`, `€` or emoji arrived incomplete, because uinput can only press
+  US-layout keys. Such text is now pasted through the clipboard (Ctrl+V); the previous clipboard text
+  comes back afterwards. Not in terminals, which paste with Ctrl+Shift+V.
+
 ## [2.82.0] - 2026-12-08
 
 ### Added

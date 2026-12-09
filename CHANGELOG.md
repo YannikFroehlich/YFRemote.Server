@@ -27,8 +27,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   the program in front on the PC; other programs keep the general layout. Needs the automatic
   profile switch (Windows).
 - Connection history per device: "Dieser PC" → "Gekoppelte Geräte" → "Verlauf..." lists the last 20
-  connections since YFRemote started, with time and what the device used (media, mouse and keyboard,
-  screen, ...). Kept in memory only. The background connection of the Android app is not listed.
+  connections with time and what the device used (media, mouse and keyboard, screen, ...). Kept in
+  `history.json` next to `devices.json`; entries of unpaired devices go at the next start. The
+  background connection of the Android app is not listed.
 - Layout sync: when a device saves layouts, the PC tells its other connected devices, and they fetch them
   at once instead of on the next connect.
 

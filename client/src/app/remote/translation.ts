@@ -121,6 +121,7 @@ export const TRANSLATIONS = {
 
   'gamepad.ariaLabel': { de: 'Controller', en: 'Controller' },
   'gamepad.preset': { de: 'Vorlage', en: 'Preset' },
+  'gamepad.perApp': { de: 'Nur für {{app}}', en: 'Only for {{app}}' },
   'gamepad.smaller': { de: 'Kleiner', en: 'Smaller' },
   'gamepad.larger': { de: 'Größer', en: 'Larger' },
   'gamepad.hide': { de: 'Ausblenden', en: 'Hide' },

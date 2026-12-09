@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Controller: own layout per game. In edit mode, "Nur für <Programm>" keeps the current layout for
+  the program in front on the PC; other programs keep the general layout. Needs the automatic
+  profile switch (Windows).
+
 ## [2.82.0] - 2026-12-08
 
 ### Added

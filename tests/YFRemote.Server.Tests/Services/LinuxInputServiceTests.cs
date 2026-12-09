@@ -23,6 +23,16 @@ public sealed class LinuxInputServiceTests
         Assert.IsTrue(LinuxInputService.SupportsKey(key));
     }
 
+    [TestMethod]
+    [DataRow("hello, world!", false)]
+    [DataRow("Grüße", true)]
+    [DataRow("5 €", true)]
+    [DataRow("ß", true)]
+    public void NeedsPaste_OnlyForCharactersWithoutUsKey(string text, bool expected)
+    {
+        Assert.AreEqual(expected, LinuxInputService.NeedsPaste(text));
+    }
+
     // Wirft vor jedem Geraetezugriff (siehe LinuxInputSender-Klassenkommentar), daher ohne
     // echtes /dev/uinput testbar.
     [TestMethod]

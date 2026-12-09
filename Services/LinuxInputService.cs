@@ -1,7 +1,14 @@
 namespace YFRemote.Server.Services;
 
-public sealed class LinuxInputService(LinuxInputSender inputSender) : IInputService
+public sealed class LinuxInputService(
+    LinuxInputSender inputSender,
+    IClipboardService? clipboard = null,
+    ILogger<LinuxInputService>? logger = null) : IInputService
 {
+    // Die Ziel-App liest die Zwischenablage erst nach Strg+V; frueher zurueckgesetzt, fuegte sie
+    // den alten Inhalt ein. ponytail: feste Wartezeit; bei langsamen Apps verlaengern.
+    private static readonly TimeSpan PasteRestoreDelay = TimeSpan.FromMilliseconds(400);
+
     // Linux-Keycodes (KEY_* aus linux/input-event-codes.h) fuer dieselben 74 Namen wie
     // WindowsInputService.VirtualKeys. Es sind physische Tastenpositionen (Scancodes), keine
     // Zeichen - der Compositor uebersetzt sie durch das aktive Tastaturlayout.
@@ -156,7 +163,55 @@ public sealed class LinuxInputService(LinuxInputSender inputSender) : IInputServ
         }
     }
 
+    // Zeichen ohne Taste im abgedeckten US-Layout (Umlaute, ß, €, Emoji).
+    internal static bool NeedsPaste(string text) => text.Any(character => !TypeTextKeys.ContainsKey(character));
+
     public void TypeText(string text)
+    {
+        // Solche Zeichen kaemen per Tastendruck gar nicht an: der Text geht dann ueber die
+        // Zwischenablage und Strg+V. Terminals fuegen erst mit Strg+Umschalt+V ein, dort bleibt es
+        // beim Tippen ohne diese Zeichen.
+        if (clipboard is not null && NeedsPaste(text) && TryPaste(text))
+        {
+            return;
+        }
+
+        TypeMappedKeys(text);
+    }
+
+    private bool TryPaste(string text)
+    {
+        string? previous;
+        try
+        {
+            previous = clipboard!.GetTextAsync().GetAwaiter().GetResult();
+            clipboard.SetTextAsync(text).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Kein wl-clipboard/xclip installiert: dann wenigstens die tippbaren Zeichen.
+            logger?.LogWarning(ex, "Pasting text through the clipboard failed, typing it instead.");
+            return false;
+        }
+
+        PressHotkey(["CTRL", "V"]);
+        if (previous is not null)
+        {
+            Thread.Sleep(PasteRestoreDelay);
+            try
+            {
+                clipboard.SetTextAsync(previous).GetAwaiter().GetResult();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "Restoring the clipboard after pasting text failed.");
+            }
+        }
+
+        return true;
+    }
+
+    private void TypeMappedKeys(string text)
     {
         inputSender.ExecuteSynchronized(() =>
         {

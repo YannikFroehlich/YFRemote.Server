@@ -30,6 +30,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   connections since YFRemote started, with time and what the device used (media, mouse and keyboard,
   screen, ...). Kept in memory only. The background connection of the Android app is not listed.
 
+### Fixed
+
+- Linux: typed text with umlauts, `ß`, `€` or emoji arrived incomplete, because uinput can only press
+  US-layout keys. Such text is now pasted through the clipboard (Ctrl+V); the previous clipboard text
+  comes back afterwards. Not in terminals, which paste with Ctrl+Shift+V.
+
 ## [2.82.0] - 2026-12-08
 
 ### Added

@@ -741,6 +741,26 @@ export const TRANSLATIONS = {
     de: 'Der Ton des PCs lässt sich gerade nicht abspielen.',
     en: 'The PC sound cannot be played right now.',
   },
+  'screen.mic': { de: 'Mikrofon', en: 'Microphone' },
+  'screen.micTitle': {
+    de: 'Mikrofon dieses Geräts als PC-Mikrofon verwenden',
+    en: 'Use this device microphone as a PC microphone',
+  },
+  'screen.micMute': { de: 'Stumm', en: 'Mute' },
+  'screen.micUnmute': { de: 'Stumm aus', en: 'Unmute' },
+  'screen.micLevel': { de: 'Mikrofonpegel', en: 'Microphone level' },
+  'screen.micFailed': {
+    de: 'Das Mikrofon konnte nicht gestartet werden.',
+    en: 'The microphone could not be started.',
+  },
+  'screen.micNoDevice': {
+    de: 'Auf dem PC wurde kein virtuelles Audiogerät gefunden (z. B. VB-Cable oder Voicemeeter).',
+    en: 'No virtual audio device was found on the PC (e.g. VB-Cable or Voicemeeter).',
+  },
+  'screen.micNeedsHttps': {
+    de: 'Für das Mikrofon braucht der Browser eine HTTPS-Verbindung (am PC „HTTPS verwenden“ aktivieren).',
+    en: 'The browser requires HTTPS to use the microphone (enable "Use HTTPS" on the PC).',
+  },
   'screen.keyboard': { de: 'Tastatur', en: 'Keyboard' },
   'screen.keyboardTitle': { de: 'Am PC tippen', en: 'Type on the PC' },
   'screen.keyboardTitle.android': { de: 'Auf dem Gerät tippen', en: 'Type on the device' },

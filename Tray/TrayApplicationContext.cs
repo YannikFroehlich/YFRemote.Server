@@ -47,6 +47,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly CancellationTokenSource offerPipeStop = new();
     private readonly string localAddress;
     private readonly string deviceAddress;
+    private readonly string addressScheme;
+    private readonly int addressPort;
     private readonly string? certificateUrl;
     private readonly ServerOptions serverOptions;
     private readonly HttpsOptions httpsOptions;
@@ -60,6 +62,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     internal string Version => updateService.CurrentVersion;
     internal string DeviceAddress => deviceAddress;
+    internal string? LanAddress
+    {
+        get
+        {
+            var lan = NetworkAddressService.GetWiredLanAddress(addressPort, addressScheme);
+            return lan is not null && !string.Equals(lan, deviceAddress, StringComparison.OrdinalIgnoreCase)
+                ? lan
+                : null;
+        }
+    }
     internal bool HttpsEnabled => httpsOptions.Enabled;
     internal int HttpsPort => httpsOptions.Port;
     internal bool CertificateAvailable => certificateUrl is not null;
@@ -85,6 +97,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         httpsOptions = app.Services.GetRequiredService<HttpsOptions>();
         var scheme = httpsOptions.Enabled ? "https" : "http";
         var port = httpsOptions.Enabled ? httpsOptions.Port : serverOptions.Port;
+        addressScheme = scheme;
+        addressPort = port;
         localAddress = NetworkAddressService.GetLocalAddress(port, scheme);
         deviceAddress = NetworkAddressService.GetDeviceAddress(port, scheme);
         certificateUrl = httpsOptions.Enabled
@@ -682,10 +696,23 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     internal void CopyDeviceAddress()
     {
+        CopyAddress(deviceAddress, "Adresse kopiert");
+    }
+
+    internal void CopyLanAddress()
+    {
+        if (LanAddress is { } lan)
+        {
+            CopyAddress(lan, "LAN-Adresse kopiert");
+        }
+    }
+
+    private void CopyAddress(string address, string title)
+    {
         try
         {
-            Clipboard.SetText(deviceAddress);
-            Notify(TrayNotification.Confirmations, "Adresse kopiert", deviceAddress);
+            Clipboard.SetText(address);
+            Notify(TrayNotification.Confirmations, title, address);
         }
         catch (Exception exception)
         {

@@ -18,6 +18,7 @@ import { ClipboardService } from './clipboard.service';
 import { keepScreenAwake } from './device';
 import { FILE_SAVER, FileTransferService } from './file-transfer.service';
 import { keyLabel, liveTextActions, physicalKeyAction } from './keyboard-keys';
+import { PhoneMicrophoneSession, startPhoneMicrophone } from './phone-microphone';
 import { REMOTE_ICON_PATHS } from './remote-icons';
 import { KeyboardAction, RemoteAction, ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
@@ -169,6 +170,12 @@ export class ScreenViewComponent implements OnDestroy {
     }
   }
   protected readonly soundSupported = this.remote.audioAvailable;
+  protected readonly micSupported = computed(() => this.remote.microphoneAvailable?.() ?? false);
+  protected readonly micOn = signal(false);
+  protected readonly micMuted = signal(false);
+  protected readonly micLevel = signal(0);
+  protected readonly micError = signal<string | null>(null);
+  private micSession: PhoneMicrophoneSession | null = null;
   protected readonly blockedKey = computed(() =>
     this.remote.serverPlatform() === 'android' ? 'screen.blocked.android' : 'screen.blocked',
   );
@@ -337,6 +344,7 @@ export class ScreenViewComponent implements OnDestroy {
     }
     this.show(null);
     this.stopSound();
+    this.stopMic();
     if (this.fullscreen()) {
       void this.document.exitFullscreen?.().catch(() => undefined);
       this.desktopWindow?.postMessage('windowed');
@@ -1470,6 +1478,67 @@ export class ScreenViewComponent implements OnDestroy {
     sound?.abort.abort();
     void sound?.context.close().catch(() => undefined);
     usePlaybackAudioSession(false);
+  }
+
+  protected async toggleMic(): Promise<void> {
+    if (this.micOn()) {
+      this.stopMic();
+      return;
+    }
+
+    this.micError.set(null);
+    const status = await this.remote.readMicrophoneStatus();
+    if (status !== null && !status.available) {
+      this.micError.set(this.i18n.t('screen.micNoDevice'));
+      return;
+    }
+
+    try {
+      const session = await startPhoneMicrophone(
+        (sampleRate, channels) => this.remote.microphoneWsUrl(sampleRate, channels),
+        {
+          onLevel: (level) => this.micLevel.set(level),
+          onClose: () => {
+            if (this.micSession === session) {
+              this.stopMic();
+            }
+          },
+        },
+      );
+      if (this.stopped) {
+        session.stop();
+        return;
+      }
+
+      this.micSession = session;
+      this.micOn.set(true);
+      this.micMuted.set(false);
+      this.micLevel.set(0);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      this.micError.set(
+        this.i18n.t(code === 'https-required' ? 'screen.micNeedsHttps' : 'screen.micFailed'),
+      );
+    }
+  }
+
+  protected toggleMicMute(): void {
+    if (!this.micSession) {
+      return;
+    }
+
+    const next = !this.micMuted();
+    this.micMuted.set(next);
+    this.micSession.setMuted(next);
+  }
+
+  private stopMic(): void {
+    const session = this.micSession;
+    this.micSession = null;
+    this.micOn.set(false);
+    this.micMuted.set(false);
+    this.micLevel.set(0);
+    session?.stop();
   }
 
   // Fokus direkt im Klick, sonst oeffnet Android die Tastatur nicht. mousedown am Schalter ist

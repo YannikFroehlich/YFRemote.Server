@@ -3,7 +3,7 @@ name: Release Develop (Windows & Android)
 # Baut bei jedem Push auf develop signierte/installierbare Parallel-Builds ("YFRemote Dev"):
 # - Windows: Velopack-Setup (packId YFRemoteDev, YFRemoteDev-win-Setup.exe)
 # - Android: signierte APK (de.yfserver.yfremote.dev, YFRemote-Dev-Android.apk)
-# Beide landen im GitHub Pre-Release "develop" (nie "Latest", loest kein v*.*.*-Release aus).
+# Beide landen im GitHub Pre-Release "develop-build" (nie "Latest", loest kein v*.*.*-Release aus).
 # yf-apps veroeffentlicht beide exklusiv im geschuetzten Private-Repo des YFAppstore.
 
 on:
@@ -153,8 +153,8 @@ jobs:
           $setup = Join-Path "Releases" "YFRemoteDev-win-Setup-$env:VERSION_NAME.exe"
           Copy-Item $setupSrc $setup -Force
           $notes = "Automatischer Develop-Build ``$env:VERSION_NAME`` (Commit ``$env:SHORT_SHA``). Parallel zur stabilen Version installierbar als **YFRemote Dev** (Windows ``YFRemoteDev``, Android ``de.yfserver.yfremote.dev``)."
-          gh release delete develop --cleanup-tag --yes 2>$null
-          gh release create develop $setup `
+          gh release delete develop-build --cleanup-tag --yes 2>$null
+          gh release create develop-build $setup `
             --target $env:COMMIT_SHA `
             --prerelease `
             --title "YFRemote Develop" `
@@ -242,4 +242,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload develop "$RUNNER_TEMP/YFRemote-Dev-Android.apk" --clobber
+          gh release upload develop-build "$RUNNER_TEMP/YFRemote-Dev-Android.apk" --clobber

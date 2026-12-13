@@ -65,6 +65,50 @@
         <span>{{ i18n.t('screen.sound') }}</span>
       </button>
     }
+    @if (micSupported()) {
+      <button
+        class="snap-switch"
+        type="button"
+        role="switch"
+        [attr.title]="i18n.t('screen.micTitle')"
+        [attr.aria-label]="i18n.t('screen.mic')"
+        [attr.aria-checked]="micOn()"
+        (click)="toggleMic()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path [attr.d]="iconPaths.mic"></path>
+        </svg>
+        <span>{{ i18n.t('screen.mic') }}</span>
+      </button>
+      @if (micOn()) {
+        <div class="mic-live-controls">
+          <button
+            class="snap-switch mic-mute-switch"
+            type="button"
+            role="switch"
+            [attr.aria-label]="i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute')"
+            [attr.aria-checked]="micMuted()"
+            (click)="toggleMicMute()"
+          >
+            <span>{{ i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute') }}</span>
+          </button>
+          <span
+            class="mic-level"
+            role="meter"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="(micLevel() * 100).toFixed(0)"
+            [attr.aria-label]="i18n.t('screen.micLevel')"
+          >
+            <span
+              class="mic-level__bar"
+              [class.is-muted]="micMuted()"
+              [style.transform]="'scaleX(' + micLevel() + ')'"
+            ></span>
+          </span>
+        </div>
+      }
+    }
     <button
       class="snap-switch"
       type="button"
@@ -269,5 +313,8 @@
   }
   @if (soundFailed()) {
     <p class="stats-waiting">{{ i18n.t('screen.soundFailed') }}</p>
+  }
+  @if (micError(); as error) {
+    <p class="stats-waiting" role="alert">{{ error }}</p>
   }
 </div>

@@ -469,6 +469,7 @@ internal static class Program
         builder.Services.AddSingleton<IScreenCapture, WindowsScreenCapture>();
         builder.Services.AddSingleton<IVirtualDisplayService, WindowsVirtualDisplayService>();
         builder.Services.AddSingleton<IAudioCapture, WindowsAudioCapture>();
+        builder.Services.AddSingleton<IMicrophoneOutput, WindowsMicrophoneOutput>();
         builder.Services.AddSingleton<IClipboardService, WindowsClipboardService>();
         builder.Services.AddSingleton<IGamepadService, WindowsGamepadService>();
         builder.Services.AddSingleton(voicemeeterOptions);
@@ -531,6 +532,7 @@ internal static class Program
         builder.Services.AddSingleton<IPowerService, LinuxPowerService>();
         builder.Services.AddSingleton<IAppLauncher, LinuxAppLauncher>();
         builder.Services.AddSingleton<IClipboardService, LinuxClipboardService>();
+        builder.Services.AddSingleton<IMicrophoneOutput, LinuxMicrophoneOutput>();
         builder.Services.AddSingleton<IGamepadService, LinuxGamepadService>();
         builder.Services.AddSingleton<LinuxMediaStatusReader>();
         builder.Services.AddSingleton<IVolumeService>(services =>
@@ -611,6 +613,7 @@ internal static class Program
         var obsService = app.Services.GetService<IObsService>();
         var screenSupported = app.Services.GetService<IScreenCapture>() is not null;
         var audioSupported = app.Services.GetService<IAudioCapture>() is not null;
+        var microphoneSupported = app.Services.GetService<IMicrophoneOutput>() is not null;
         var touchSupported = app.Services.GetService<ITouchService>() is not null;
         app.MapGet("/health", () =>
         {
@@ -634,7 +637,8 @@ internal static class Program
                 obsService?.IsInstalled ?? false,
                 virtualDisplayService is not null,
                 virtualDisplayService?.IsDriverInstalled ?? false,
-                lanAddresses.Length > 0 ? lanAddresses : null);
+                lanAddresses.Length > 0 ? lanAddresses : null,
+                microphoneSupported);
         });
 
         if (httpsOptions.Enabled)
@@ -661,6 +665,7 @@ internal static class Program
         app.MapLaunchEndpoints();
         app.MapWindowEndpoints();
         app.MapScreenEndpoints();
+        app.MapMicrophoneEndpoints();
         app.MapVirtualDisplayEndpoints();
 
         var indexPath = Path.Combine(app.Environment.WebRootPath, "index.html");

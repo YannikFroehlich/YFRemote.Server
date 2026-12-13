@@ -29,4 +29,5 @@ public sealed record HealthResponse(
     bool Obs = false,
     bool VirtualDisplay = false,
     bool VirtualDisplayDriverInstalled = false,
-    string[]? LanAddresses = null);
+    string[]? LanAddresses = null,
+    bool Microphone = false);

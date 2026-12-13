@@ -245,6 +245,7 @@ export class RemoteService implements OnDestroy {
   private readonly virtualDisplayAvailableSignal = signal(false);
   private readonly virtualDisplayDriverInstalledSignal = signal(false);
   private readonly audioAvailableSignal = signal(false);
+  private readonly microphoneAvailableSignal = signal(false);
   private readonly touchAvailableSignal = signal(false);
   private readonly serverNameSignal = signal<string | null>(null);
   private readonly screenTouchSignal = signal(
@@ -389,6 +390,8 @@ export class RemoteService implements OnDestroy {
   readonly virtualDisplayDriverInstalled = this.virtualDisplayDriverInstalledSignal.asReadonly();
   /** `GET /screen/audio` (PC-Ton im Tab "Bildschirm"), ebenfalls laut /health. */
   readonly audioAvailable = this.audioAvailableSignal.asReadonly();
+  /** `GET /microphone/ws` (Handy-Mikrofon als PC-Mikrofon), laut /health. */
+  readonly microphoneAvailable = this.microphoneAvailableSignal.asReadonly();
   /** Aktion `touch` (echte Touch-Eingabe im Tab "Bildschirm"), laut /health. */
   readonly touchAvailable = this.touchAvailableSignal.asReadonly();
   /** Rechnername laut /health (z. B. "YUNNIK-LAPTOP"); `null`, solange er unbekannt ist. Bleibt
@@ -1128,6 +1131,40 @@ export class RemoteService implements OnDestroy {
     }
   }
 
+  /** WebSocket-Adresse fuer das Handy-Mikrofon (`/microphone/ws`). */
+  microphoneWsUrl(sampleRate: number, channels = 1): string | null {
+    const token = this.pairing.token();
+    if (token === null) {
+      return null;
+    }
+
+    const base = getServerHttpBaseUrl(this.serverLocation).replace(/^http/i, 'ws');
+    const query = new URLSearchParams({
+      token,
+      sampleRate: String(sampleRate),
+      channels: String(channels),
+    });
+    return `${base}/microphone/ws?${query.toString()}`;
+  }
+
+  /** Status des PC-Mikrofon-Ausgangs (`GET /microphone/status`). */
+  async readMicrophoneStatus(): Promise<{
+    available: boolean;
+    deviceName: string | null;
+    active: boolean;
+  } | null> {
+    const data = await this.readJson('/microphone/status');
+    if (data === null || typeof data['available'] !== 'boolean') {
+      return null;
+    }
+
+    return {
+      available: data['available'],
+      deviceName: typeof data['deviceName'] === 'string' ? data['deviceName'] : null,
+      active: data['active'] === true,
+    };
+  }
+
   private async readJson(path: string): Promise<Record<string, unknown> | null> {
     const token = this.pairing.token();
     if (token === null) {
@@ -1581,6 +1618,7 @@ export class RemoteService implements OnDestroy {
         readonly obs?: unknown;
         readonly virtualDisplay?: unknown;
         readonly virtualDisplayDriverInstalled?: unknown;
+        readonly microphone?: unknown;
       };
       this.httpsPortSignal.set(
         Number.isInteger(body.httpsPort) && (body.httpsPort as number) > 0
@@ -1603,6 +1641,7 @@ export class RemoteService implements OnDestroy {
       this.virtualDisplayAvailableSignal.set(body.virtualDisplay === true);
       this.virtualDisplayDriverInstalledSignal.set(body.virtualDisplayDriverInstalled === true);
       this.audioAvailableSignal.set(body.audio === true);
+      this.microphoneAvailableSignal.set(body.microphone === true);
       this.touchAvailableSignal.set(body.touch === true);
       this.obsAvailableSignal.set(body.obs === true);
     } catch {
@@ -1614,6 +1653,7 @@ export class RemoteService implements OnDestroy {
       this.virtualDisplayAvailableSignal.set(false);
       this.virtualDisplayDriverInstalledSignal.set(false);
       this.audioAvailableSignal.set(false);
+      this.microphoneAvailableSignal.set(false);
       this.touchAvailableSignal.set(false);
       this.obsAvailableSignal.set(false);
     }

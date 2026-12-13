@@ -615,6 +615,9 @@ internal static class Program
         app.MapGet("/health", () =>
         {
             var adapter = NetworkAddressService.GetDeviceAdapter();
+            var lanAddresses = NetworkAddressService.GetWiredLanIpv4Addresses()
+                .Select(address => address.ToString())
+                .ToArray();
             return new HealthResponse(
                 "ok",
                 "YFRemote.Server",
@@ -630,7 +633,8 @@ internal static class Program
                 httpsOptions.Enabled ? httpsOptions.Port : null,
                 obsService?.IsInstalled ?? false,
                 virtualDisplayService is not null,
-                virtualDisplayService?.IsDriverInstalled ?? false);
+                virtualDisplayService?.IsDriverInstalled ?? false,
+                lanAddresses.Length > 0 ? lanAddresses : null);
         });
 
         if (httpsOptions.Enabled)

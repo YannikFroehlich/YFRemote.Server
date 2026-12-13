@@ -236,16 +236,35 @@ internal sealed class MainWindow : Form
             "Fernzugriff",
             "Den Bildschirm deiner anderen Geräte öffnen und mit Maus und Tastatur bedienen.",
             new ControlPage(icon)));
+        var connectionControls = new List<Control>
+        {
+            Theme.Hint("Diese Adresse auf dem Handy, Tablet oder einem anderen PC im selben Netzwerk öffnen."),
+            addressTextBox,
+        };
+        var connectionButtons = new List<Control>
+        {
+            new PillButton("Im Browser öffnen", ButtonKind.Primary, tray.OpenInBrowser),
+            new PillButton("Adresse kopieren", ButtonKind.Secondary, tray.CopyDeviceAddress),
+        };
+        if (tray.LanAddress is { } lanAddress)
+        {
+            connectionControls.Add(new Label
+            {
+                AutoSize = true,
+                Text = $"LAN-Kabel: {lanAddress}",
+                Font = new Font("Consolas", 10F),
+                ForeColor = Theme.Muted,
+                Margin = new Padding(0, 0, 0, 10)
+            });
+            connectionButtons.Add(new PillButton("LAN-Adresse kopieren", ButtonKind.Secondary, tray.CopyLanAddress));
+        }
+        connectionControls.Add(Row([.. connectionButtons]));
+        connectionControls.Add(shutdownTimerRow);
+
         AddPage(content, PcPageId, "Dieser PC", "", Page(
             "Dieser PC",
             "So erreichen andere Geräte diesen PC - und wer ihn gerade steuern darf.",
-            new Card("Verbindung",
-                Theme.Hint("Diese Adresse auf dem Handy, Tablet oder einem anderen PC im selben Netzwerk öffnen."),
-                addressTextBox,
-                Row(
-                    new PillButton("Im Browser öffnen", ButtonKind.Primary, tray.OpenInBrowser),
-                    new PillButton("Adresse kopieren", ButtonKind.Secondary, tray.CopyDeviceAddress)),
-                shutdownTimerRow),
+            new Card("Verbindung", [.. connectionControls]),
             new Card("Neues Gerät koppeln",
                 pinRow,
                 Row(

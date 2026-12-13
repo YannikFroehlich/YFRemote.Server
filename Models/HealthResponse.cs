@@ -28,4 +28,5 @@ public sealed record HealthResponse(
     int? HttpsPort = null,
     bool Obs = false,
     bool VirtualDisplay = false,
-    bool VirtualDisplayDriverInstalled = false);
+    bool VirtualDisplayDriverInstalled = false,
+    string[]? LanAddresses = null);

@@ -26,6 +26,7 @@ internal sealed class ControlPage : TableLayoutPanel
     private readonly Label connectErrorLabel;
     private readonly System.Windows.Forms.Timer pollTimer;
     private readonly Dictionary<string, HealthResponse?> health = [];
+    private readonly Dictionary<string, string?> lanAlternative = [];
     private readonly HashSet<string> caUnavailable = [];
     private List<(string Url, HealthResponse? Health)> found = [];
     private string shownSavedKey = string.Empty;
@@ -178,6 +179,7 @@ internal sealed class ControlPage : TableLayoutPanel
                 }
 
                 await SyncHttpsAsync(device, result);
+                await ProbeLanAlternativeAsync(device, result);
             }
         }
         finally
@@ -242,7 +244,37 @@ internal sealed class ControlPage : TableLayoutPanel
         {
             var endpoints = await NetworkDiscovery.DiscoverAsync(SearchDuration, CancellationToken.None);
             var urls = endpoints.Select(endpoint => $"http://{endpoint.Address}:{endpoint.Port}").ToList();
-            found = [.. await Task.WhenAll(urls.Select(async url => (url, await GetHealthAsync(url))))];
+            var probed = (await Task.WhenAll(urls.Select(async url => (Url: url, Health: await GetHealthAsync(url))))).ToList();
+
+            // Wenn ein gefundenes Geraet zusaetzliche verkabelte LAN-Adressen meldet (z. B. direktes
+            // LAN-Kabel oder zweites Subnetz), diese ebenfalls pruefen, falls Broadcast nur ueber WLAN lief.
+            var knownUrls = probed.Select(entry => entry.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var extraLanUrls = new List<string>();
+            foreach (var entry in probed)
+            {
+                if (entry.Health?.LanAddresses is not { Length: > 0 } lanAddresses)
+                {
+                    continue;
+                }
+
+                var port = new Uri(entry.Url).Port;
+                foreach (var lanIp in lanAddresses)
+                {
+                    var lanUrl = $"http://{lanIp}:{port}";
+                    if (knownUrls.Add(lanUrl))
+                    {
+                        extraLanUrls.Add(lanUrl);
+                    }
+                }
+            }
+
+            if (extraLanUrls.Count > 0)
+            {
+                var lanProbed = await Task.WhenAll(extraLanUrls.Select(async url => (Url: url, Health: await GetHealthAsync(url))));
+                probed.AddRange(lanProbed.Where(entry => entry.Health is not null));
+            }
+
+            found = [.. probed.OrderByDescending(entry => IsLanUrl(entry.Url, entry.Health))];
         }
         catch (Exception exception) when (exception is System.Net.Sockets.SocketException or IOException)
         {
@@ -270,7 +302,7 @@ internal sealed class ControlPage : TableLayoutPanel
     {
         var devices = store.Load();
         var key = string.Join("\n", devices.Select(device =>
-            $"{device.Url}|{device.Name}|{StatusOf(device.Url)}|{health.GetValueOrDefault(device.Url)?.Platform}|{device.Secure}"));
+            $"{device.Url}|{device.Name}|{StatusOf(device.Url)}|{health.GetValueOrDefault(device.Url)?.Platform}|{device.Secure}|{lanAlternative.GetValueOrDefault(device.Url)}"));
         if (key == shownSavedKey)
         {
             return;
@@ -284,6 +316,11 @@ internal sealed class ControlPage : TableLayoutPanel
             var status = StatusOf(device.Url);
             var menu = new ContextMenuStrip();
             Theme.UseDarkMenus(menu);
+            if (lanAlternative.GetValueOrDefault(device.Url) is { } lanUrl)
+            {
+                menu.Items.Add($"Über LAN verbinden ({new Uri(lanUrl).Host})", null, (_, _) => _ = ConnectViaLanAsync(lanUrl, deviceHealth));
+                menu.Items.Add(new ToolStripSeparator());
+            }
             menu.Items.Add("Umbenennen...", null, (_, _) => Rename(device));
             menu.Items.Add("Adresse kopieren", null, (_, _) => CopyAddress(device));
             menu.Items.Add("Im Browser öffnen", null, (_, _) =>
@@ -292,7 +329,7 @@ internal sealed class ControlPage : TableLayoutPanel
             menu.Items.Add("Entfernen...", null, (_, _) => Remove(device));
             return new DeviceTile(
                 device.Name,
-                $"{new Uri(device.OpenUrl).Authority}{PlatformSuffix(deviceHealth)}",
+                $"{new Uri(device.OpenUrl).Authority}{ConnectionSuffix(device.Url, deviceHealth)}{PlatformSuffix(deviceHealth)}",
                 GlyphFor(deviceHealth),
                 status,
                 status == DeviceStatus.Online ? "Verbinden" : "Nicht erreichbar",
@@ -324,7 +361,7 @@ internal sealed class ControlPage : TableLayoutPanel
             var address = new Uri(entry.Url).Authority;
             return new DeviceTile(
                 entry.Health?.Name ?? address,
-                $"{address}{PlatformSuffix(entry.Health)}",
+                $"{address}{ConnectionSuffix(entry.Url, entry.Health)}{PlatformSuffix(entry.Health)}",
                 GlyphFor(entry.Health),
                 DeviceStatus.New,
                 "Verbinden",
@@ -468,6 +505,66 @@ internal sealed class ControlPage : TableLayoutPanel
             return null;
         }
     }
+
+    private async Task ProbeLanAlternativeAsync(RemoteDevice device, HealthResponse? result)
+    {
+        if (result?.LanAddresses is not { Length: > 0 } lanAddresses || IsLanUrl(device.Url, result))
+        {
+            lanAlternative.Remove(device.Url);
+            return;
+        }
+
+        var port = new Uri(device.Url).Port;
+        foreach (var lanIp in lanAddresses)
+        {
+            var lanUrl = $"http://{lanIp}:{port}";
+            if (string.Equals(lanUrl, device.Url, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (await GetHealthAsync(lanUrl) is not null)
+            {
+                lanAlternative[device.Url] = lanUrl;
+                return;
+            }
+        }
+
+        lanAlternative.Remove(device.Url);
+    }
+
+    private async Task ConnectViaLanAsync(string lanUrl, HealthResponse? fallbackHealth)
+    {
+        var lanHealth = await GetHealthAsync(lanUrl) ?? fallbackHealth;
+        if (lanHealth is null)
+        {
+            ShowConnectError($"Über LAN ({new Uri(lanUrl).Authority}) antwortet das Gerät gerade nicht.");
+            return;
+        }
+
+        ShowConnectError(null);
+        await AddAndOpenAsync(lanUrl, lanHealth);
+    }
+
+    internal static bool IsLanUrl(string url, HealthResponse? result)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (result?.LanAddresses is { Length: > 0 } lanAddresses
+            && lanAddresses.Any(ip => string.Equals(ip, uri.Host, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return System.Net.IPAddress.TryParse(uri.Host, out var parsed)
+            && NetworkAddressService.IsReachableOverWiredLan(parsed);
+    }
+
+    private static string ConnectionSuffix(string url, HealthResponse? result) =>
+        IsLanUrl(url, result) ? " · LAN" : string.Empty;
 
     private static string PlatformSuffix(HealthResponse? health) => health?.Platform switch
     {

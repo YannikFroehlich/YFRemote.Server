@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using YFRemote.Server.Services;
 
 namespace YFRemote.Server.Tests.Services;
@@ -59,5 +60,44 @@ public sealed class NetworkAddressServiceTests
 
         StringAssert.StartsWith(url, "http://");
         StringAssert.EndsWith(url, ":5050/ca.crt");
+    }
+
+    [TestMethod]
+    [DataRow("169.254.12.34", NetworkInterfaceType.Ethernet, true)]
+    [DataRow("169.254.12.34", NetworkInterfaceType.GigabitEthernet, true)]
+    [DataRow("169.254.12.34", NetworkInterfaceType.Wireless80211, false)]
+    [DataRow("192.168.1.20", NetworkInterfaceType.Wireless80211, true)]
+    [DataRow("127.0.0.1", NetworkInterfaceType.Ethernet, false)]
+    public void IsUsableAdapterIpv4Address_AllowsLinkLocalOnlyOnWiredEthernet(
+        string address,
+        NetworkInterfaceType interfaceType,
+        bool expected)
+    {
+        Assert.AreEqual(expected, NetworkAddressService.IsUsableAdapterIpv4Address(IPAddress.Parse(address), interfaceType));
+    }
+
+    [TestMethod]
+    public void GetAdapterPriority_PrefersWiredEthernetOverWireless()
+    {
+        var wiredGateway = NetworkAddressService.GetAdapterPriority(isWired: true, hasGateway: true, isLinkLocal: false);
+        var wiredStatic = NetworkAddressService.GetAdapterPriority(isWired: true, hasGateway: false, isLinkLocal: false);
+        var wirelessGateway = NetworkAddressService.GetAdapterPriority(isWired: false, hasGateway: true, isLinkLocal: false);
+        var wiredLinkLocal = NetworkAddressService.GetAdapterPriority(isWired: true, hasGateway: false, isLinkLocal: true);
+
+        Assert.IsTrue(wiredGateway > wiredStatic);
+        Assert.IsTrue(wiredStatic > wirelessGateway);
+        Assert.IsTrue(wirelessGateway > wiredLinkLocal);
+        Assert.IsTrue(wiredLinkLocal > 0);
+    }
+
+    [TestMethod]
+    [DataRow("169.254.99.5", "169.254.1.2", "255.255.0.0", true)]
+    [DataRow("192.168.178.42", "192.168.178.10", "255.255.255.0", true)]
+    [DataRow("192.168.179.42", "192.168.178.10", "255.255.255.0", false)]
+    public void IsInSameSubnet_MatchesMaskedNetworkPrefix(string remote, string local, string mask, bool expected)
+    {
+        Assert.AreEqual(
+            expected,
+            NetworkAddressService.IsInSameSubnet(IPAddress.Parse(remote), IPAddress.Parse(local), IPAddress.Parse(mask)));
     }
 }

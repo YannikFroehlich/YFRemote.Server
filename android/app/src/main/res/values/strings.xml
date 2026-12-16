@@ -48,6 +48,7 @@
     <string name="widget_wake_no_mac">Keine MAC-Adresse für %1$s gespeichert – einmal in der App öffnen.</string>
     <string name="widget_wake_sent">Aufwecksignal an %1$s gesendet.</string>
     <string name="widget_config_title">Widget einrichten</string>
+    <string name="widget_config_preview_header">Vorschau</string>
     <string name="widget_config_device_header">Zielgerät</string>
     <string name="widget_config_device_last">Zuletzt geöffnetes Gerät (automatisch)</string>
     <string name="widget_config_theme_header">Design &amp; Farben</string>

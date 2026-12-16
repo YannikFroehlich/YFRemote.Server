@@ -59,17 +59,35 @@ class MediaWidget : AppWidgetProvider() {
             }
         }
 
-        fun views(context: Context, widgetId: Int, options: Bundle? = null): RemoteViews {
+        fun views(
+            context: Context,
+            widgetId: Int,
+            options: Bundle? = null,
+            overrideDevice: RemoteDevice? = null,
+            overrideAppearance: WidgetAppearance? = null,
+            previewMode: Boolean = false,
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_media)
             val config = WidgetConfig(context)
-            val device = config.resolveDevice(widgetId)
-            val appearance = config.appearance(widgetId)
+            val device = if (previewMode) overrideDevice else config.resolveDevice(widgetId)
+            val appearance = overrideAppearance ?: config.appearance(widgetId)
             val stateStore = WidgetStateStore(context)
-            val deviceState = device?.let { stateStore.get(it.url) }
-            val status = device?.let { stateStore.effectiveStatus(it.url) } ?: WidgetStateStore.ConnectionStatus.UNKNOWN
+            val cachedState = device?.let { stateStore.get(it.url) }
+            val media = cachedState?.media ?: if (previewMode) {
+                WidgetStateStore.MediaSnapshot("Instant Crush", "Daft Punk", playing = true, volume = 68, muted = false, updatedAtMs = 0L)
+            } else {
+                null
+            }
+            val status = when {
+                device != null -> stateStore.effectiveStatus(device.url).let {
+                    if (previewMode && it == WidgetStateStore.ConnectionStatus.UNKNOWN) WidgetStateStore.ConnectionStatus.CONNECTED else it
+                }
+                previewMode -> WidgetStateStore.ConnectionStatus.CONNECTED
+                else -> WidgetStateStore.ConnectionStatus.UNKNOWN
+            }
 
             val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
-            val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 60) ?: 60
+            val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, if (previewMode) 110 else 60) ?: 60
             val compactWidth = minWidth in 1 until COMPACT_WIDTH_DP
 
             appearance.applyBackground(views)
@@ -85,13 +103,16 @@ class MediaWidget : AppWidgetProvider() {
             appearance.applyIconTint(views, intArrayOf(R.id.widget_play_pause), useOnAccent = true)
             views.setInt(R.id.widget_play_pause, "setBackgroundResource", appearance.theme.primaryButtonDrawableRes)
 
-            views.setTextViewText(R.id.widget_name, device?.name ?: context.getString(R.string.widget_no_device))
+            views.setTextViewText(
+                R.id.widget_name,
+                device?.name ?: if (previewMode) "Mein PC" else context.getString(R.string.widget_no_device),
+            )
             views.setImageViewResource(R.id.widget_status_dot, WidgetStateStore.statusDotRes(status))
             views.setTextViewText(R.id.widget_status_text, context.getString(WidgetStateStore.statusLabelRes(status)))
             views.setViewVisibility(R.id.widget_status_area, if (appearance.showStatus) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.widget_status_text, if (compactWidth) View.GONE else View.VISIBLE)
 
-            val volumeText = WidgetStateStore.formatVolume(deviceState?.media, context.getString(R.string.widget_volume_muted))
+            val volumeText = WidgetStateStore.formatVolume(media, context.getString(R.string.widget_volume_muted))
             if (appearance.showDetails && volumeText != null && !compactWidth) {
                 views.setTextViewText(R.id.widget_volume_text, volumeText)
                 views.setViewVisibility(R.id.widget_volume_text, View.VISIBLE)
@@ -99,7 +120,7 @@ class MediaWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_volume_text, View.GONE)
             }
 
-            val track = WidgetStateStore.formatTrack(deviceState?.media)
+            val track = WidgetStateStore.formatTrack(media)
             val showTrack = appearance.showDetails && track != null && (minHeight >= TRACK_HEIGHT_DP || minHeight == 0)
             if (showTrack) {
                 views.setTextViewText(R.id.widget_track, track)
@@ -108,9 +129,9 @@ class MediaWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_track, View.GONE)
             }
 
-            val playPauseIcon = when (deviceState?.media?.playing) {
+            val playPauseIcon = when (media?.playing) {
                 true -> R.drawable.ic_widget_pause
-                false -> if (deviceState.media.title != null) R.drawable.ic_widget_play else R.drawable.ic_widget_play_pause
+                false -> if (media.title != null) R.drawable.ic_widget_play else R.drawable.ic_widget_play_pause
                 null -> R.drawable.ic_widget_play_pause
             }
             views.setImageViewResource(R.id.widget_play_pause, playPauseIcon)
@@ -118,6 +139,8 @@ class MediaWidget : AppWidgetProvider() {
             val volumeVis = if (compactWidth) View.GONE else View.VISIBLE
             views.setViewVisibility(R.id.widget_volume_down, volumeVis)
             views.setViewVisibility(R.id.widget_volume_up, volumeVis)
+
+            if (previewMode) return views
 
             // Tippen auf den Namen oeffnet die Oberflaeche des Geraets, ohne Geraet die App.
             val open = if (device == null) {

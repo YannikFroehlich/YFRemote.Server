@@ -21,6 +21,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- The pairing QR code no longer points at an address phones cannot reach. Since 2.84.0 any Ethernet
+  adapter won over WLAN, even a VirtualBox host-only one, so scanning failed with "Zertifikat des PCs
+  konnte nicht geprüft werden". Addresses with a default gateway now come first, and VirtualBox,
+  VMware and Hyper-V adapters no longer count as a LAN cable.
+
+## [2.85.0] - 2026-12-16
+
 ### Added
 
 - Windows desktop app: dedicated **Treiber & Erweiterungen** card in *Einstellungen* (plus tray menu

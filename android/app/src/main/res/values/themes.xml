@@ -24,4 +24,28 @@
         <item name="android:background">@drawable/widget_button</item>
         <item name="android:scaleType">center</item>
     </style>
+
+    <!-- Kacheln des Schnellaktionen-Widgets (layout/widget_quick_actions.xml). -->
+    <style name="WidgetActionTile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">3dp</item>
+        <item name="android:background">@drawable/widget_tile_bg</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:paddingVertical">4dp</item>
+    </style>
+
+    <style name="WidgetActionLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:textSize">10sp</item>
+    </style>
 </resources>

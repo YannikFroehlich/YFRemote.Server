@@ -163,6 +163,76 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
     }
 
     /**
+     * Kurzverbindung fuer Widgets: prueft Erreichbarkeit, liest den ersten "media"-Push und (wenn
+     * angefordert) den ersten "systemStats"-Push. Schliesst den Socket direkt danach wieder.
+     */
+    data class SnapshotResult(
+        val result: Result,
+        val media: WidgetStateStore.MediaSnapshot? = null,
+        val stats: WidgetStateStore.StatsSnapshot? = null,
+    )
+
+    fun fetchSnapshot(includeStats: Boolean): SnapshotResult {
+        val opened = CountDownLatch(1)
+        val mediaLatch = CountDownLatch(1)
+        val statsLatch = CountDownLatch(if (includeStats) 1 else 0)
+        var failureResult: Result? = null
+        var media: WidgetStateStore.MediaSnapshot? = null
+        var stats: WidgetStateStore.StatsSnapshot? = null
+        val wsUrl = device.url.replaceFirst("http", "ws") + "/ws?token=" + java.net.URLEncoder.encode(token, "UTF-8")
+        val request = Request.Builder().url(wsUrl).header("Origin", device.url).build()
+        val socket = http.newWebSocket(
+            request,
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened.countDown()
+                    if (includeStats) {
+                        webSocket.send(
+                            JSONObject()
+                                .put("type", "systemStats")
+                                .put("enabled", true)
+                                .put("requestId", UUID.randomUUID().toString())
+                                .toString(),
+                        )
+                    }
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val message = runCatching { JSONObject(text) }.getOrNull() ?: return
+                    when (message.optString("type")) {
+                        "media" -> {
+                            media = WidgetStateStore.parseMediaMessage(message)
+                            mediaLatch.countDown()
+                        }
+                        "systemStats" -> {
+                            stats = WidgetStateStore.parseStatsMessage(message)
+                            statsLatch.countDown()
+                        }
+                    }
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    failureResult = response?.let { failure(it.code, null) } ?: Result.Unreachable
+                    opened.countDown()
+                    mediaLatch.countDown()
+                    statsLatch.countDown()
+                }
+            },
+        )
+        return try {
+            if (!opened.await(5, TimeUnit.SECONDS)) return SnapshotResult(Result.Unreachable)
+            failureResult?.let { return SnapshotResult(it) }
+            // Server schickt "media" direkt nach onOpen; bei includeStats warten wir kurz auf "systemStats".
+            mediaLatch.await(1500, TimeUnit.MILLISECONDS)
+            if (includeStats) statsLatch.await(3000, TimeUnit.MILLISECONDS)
+            failureResult?.let { return SnapshotResult(it, media, stats) }
+            SnapshotResult(Result.Ok, media, stats)
+        } finally {
+            socket.close(1000, null)
+        }
+    }
+
+    /**
      * Dauerverbindung fuer RingListenerService: background=1, damit der PC keine Medien und Angebote
      * schickt. Der Ping alle 30 s merkt eine tote Verbindung (WLAN weg), die sonst nie onFailure meldet.
      */

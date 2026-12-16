@@ -138,6 +138,40 @@
                 android:resource="@xml/button_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".remote.SystemStatsWidget"
+            android:label="@string/stats_widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/system_stats_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".remote.QuickActionsWidget"
+            android:label="@string/quick_actions_widget_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_actions_widget_info" />
+        </receiver>
+
+        <!-- Exportiert fuer den Launcher (APPWIDGET_CONFIGURE) fuer Medien-, Status- und Schnellaktionen-Widget. -->
+        <activity
+            android:name=".remote.WidgetConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Exportiert fuer den Launcher (APPWIDGET_CONFIGURE) und langes Druecken auf eine Kachel. -->
         <activity
             android:name=".remote.ButtonPickerActivity"

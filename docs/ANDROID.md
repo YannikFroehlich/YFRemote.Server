@@ -171,11 +171,22 @@ removing a device drops it. `ShareActivity` takes `SEND`/`SEND_MULTIPLE`: files 
 a text that is only an http(s) link (`sharedUrl`, same limits as `HandleLaunch`) is opened with
 `launch`, any other text goes to the clipboard; with several targets (every device with a token,
 plus "Gekoppelten Geräten anbieten" for one file while the phone's own server runs) it asks first.
-`remote/MediaWidget` (4x1) sends `VOLUME_DOWN`, `MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT`,
-`VOLUME_UP` to the device opened last (`RemoteDevices.setLast`, set by `RemoteWebActivity`); its
-name opens that device. The buttons start `remote/MediaWidgetService`, a `dataSync` foreground
-service that ends with the response, because a broadcast receiver would run as a background process
-behind the firewall chain described above. None of this is verified on a phone yet.
+`remote/MediaWidget` (4x1 default, resizable and reconfigurable via `WidgetConfigActivity`) sends
+`VOLUME_DOWN`, `MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT`, `VOLUME_UP` to the configured
+device (or the device opened last via `RemoteDevices.setLast`), displays track title, volume,
+play/pause state and connection status, and adapts its layout to compact/tall sizes. Two more
+reconfigurable home-screen widgets share `WidgetConfig`, `WidgetStateStore`, `WidgetConfigActivity`,
+and `MediaWidgetService`: `remote/SystemStatsWidget` (4x2 default, CPU/GPU/RAM load, temperatures,
+progress bars hidden in compact height, 30-minute `updatePeriodMillis` plus tap-to-refresh via
+`RemoteClient.fetchSnapshot`) and `remote/QuickActionsWidget` (4x1 default, 1–6 selectable power
+actions — `lock`, `sleep`, `displayOff`, `shutdown`, `restart`, and Wake-on-LAN — with 1-row/2-row
+layout adaptation). All four widgets (`MediaWidget`, `SystemStatsWidget`, `QuickActionsWidget`,
+`ButtonWidget`) show the device connection status (cross-referenced with `RingListenerService` when
+active, tap to reconnect/refresh) and use light/dark palettes plus Android 12+ Material You dynamic
+colors (`values-v31` / `values-night-v31`). The buttons start `remote/MediaWidgetService`, a
+`dataSync` foreground service that ends with the response, because a broadcast receiver would run as
+a background process behind the firewall chain described above. None of this is verified on a phone
+yet.
 Custom buttons reach the home screen and the quick settings the same way: `copyToken` also reads
 the WebView's `localStorage['yfremote.buttonLayout']` (the active layout only, not other profiles)
 and `RemoteDevices.setButtons` keeps its `customButtons` per origin (`RemoteButton`, steps capped

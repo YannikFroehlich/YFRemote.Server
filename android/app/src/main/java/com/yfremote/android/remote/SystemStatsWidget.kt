@@ -50,7 +50,9 @@ class SystemStatsWidget : AppWidgetProvider() {
 
         fun views(context: Context, widgetId: Int, options: Bundle? = null): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_system_stats)
-            val device = WidgetConfig(context).resolveDevice(widgetId)
+            val config = WidgetConfig(context)
+            val device = config.resolveDevice(widgetId)
+            val appearance = config.appearance(widgetId)
             val stateStore = WidgetStateStore(context)
             val stats = device?.let { stateStore.get(it.url).stats }
             val status = device?.let { stateStore.effectiveStatus(it.url) } ?: WidgetStateStore.ConnectionStatus.UNKNOWN
@@ -60,10 +62,19 @@ class SystemStatsWidget : AppWidgetProvider() {
             val compactHeight = minHeight in 1 until COMPACT_HEIGHT_DP
             val compactWidth = minWidth in 1 until COMPACT_WIDTH_DP
 
+            appearance.applyBackground(views)
+            appearance.applyTextColors(
+                views,
+                primaryIds = intArrayOf(R.id.widget_name, R.id.widget_cpu_value, R.id.widget_gpu_value, R.id.widget_ram_value),
+                mutedIds = intArrayOf(R.id.widget_status_text, R.id.widget_cpu_label, R.id.widget_gpu_label, R.id.widget_ram_label),
+            )
+            appearance.applyMutedIconTint(views, intArrayOf(R.id.widget_refresh))
+
             views.setTextViewText(R.id.widget_name, device?.name ?: context.getString(R.string.widget_no_device))
             views.setImageViewResource(R.id.widget_status_dot, WidgetStateStore.statusDotRes(status))
             views.setTextViewText(R.id.widget_status_text, context.getString(WidgetStateStore.statusLabelRes(status)))
-            views.setViewVisibility(R.id.widget_status_text, if (compactWidth) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.widget_status_dot, if (appearance.showStatus) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_status_text, if (!appearance.showStatus || compactWidth) View.GONE else View.VISIBLE)
 
             views.setTextViewText(R.id.widget_cpu_value, WidgetStateStore.formatMetric(stats?.cpuLoad, stats?.cpuTemp))
             views.setTextViewText(R.id.widget_gpu_value, WidgetStateStore.formatMetric(stats?.gpuLoad, stats?.gpuTemp))
@@ -72,7 +83,7 @@ class SystemStatsWidget : AppWidgetProvider() {
                 if (stats != null) WidgetStateStore.formatMemory(stats.memUsedMb, stats.memTotalMb) else "–",
             )
 
-            val barVis = if (compactHeight) View.GONE else View.VISIBLE
+            val barVis = if (compactHeight || !appearance.showDetails) View.GONE else View.VISIBLE
             views.setViewVisibility(R.id.widget_cpu_bar, barVis)
             views.setViewVisibility(R.id.widget_gpu_bar, barVis)
             views.setViewVisibility(R.id.widget_ram_bar, barVis)

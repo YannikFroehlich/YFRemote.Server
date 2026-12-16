@@ -67,18 +67,27 @@ class QuickActionsWidget : AppWidgetProvider() {
             val config = WidgetConfig(context)
             val device = config.resolveDevice(widgetId)
             val actions = config.quickActions(widgetId)
+            val appearance = config.appearance(widgetId)
             val status = device?.let { WidgetStateStore(context).effectiveStatus(it.url) }
                 ?: WidgetStateStore.ConnectionStatus.UNKNOWN
 
             val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
             val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 70) ?: 70
-            val hideLabels = minWidth in 1 until HIDE_LABELS_WIDTH_DP
+            val hideLabels = !appearance.showDetails || (minWidth in 1 until HIDE_LABELS_WIDTH_DP)
             val twoRows = (minHeight >= TWO_ROW_HEIGHT_DP && actions.size >= 4) || actions.size > 4
+
+            appearance.applyBackground(views)
+            appearance.applyTextColors(
+                views,
+                primaryIds = intArrayOf(R.id.widget_name),
+                mutedIds = intArrayOf(R.id.widget_status_text),
+            )
 
             views.setTextViewText(R.id.widget_name, device?.name ?: context.getString(R.string.widget_no_device))
             views.setImageViewResource(R.id.widget_status_dot, WidgetStateStore.statusDotRes(status))
             views.setTextViewText(R.id.widget_status_text, context.getString(WidgetStateStore.statusLabelRes(status)))
-            views.setViewVisibility(R.id.widget_status_text, if (hideLabels) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.widget_status_area, if (appearance.showStatus) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_status_text, if (minWidth in 1 until HIDE_LABELS_WIDTH_DP) View.GONE else View.VISIBLE)
 
             val open = if (device == null) {
                 Intent(context, SetupActivity::class.java)
@@ -118,9 +127,9 @@ class QuickActionsWidget : AppWidgetProvider() {
                 actions.take(ROW1_SLOTS.size) to emptyList()
             }
 
-            bindRow(context, views, widgetId, ROW1_SLOTS, row1Actions, hideLabels, requestBase = 300_000 + widgetId * 20 + 2)
+            bindRow(context, views, widgetId, appearance, ROW1_SLOTS, row1Actions, hideLabels, requestBase = 300_000 + widgetId * 20 + 2)
             views.setViewVisibility(R.id.widget_actions_row_2, if (row2Actions.isEmpty()) View.GONE else View.VISIBLE)
-            bindRow(context, views, widgetId, ROW2_SLOTS, row2Actions, hideLabels, requestBase = 300_000 + widgetId * 20 + 10)
+            bindRow(context, views, widgetId, appearance, ROW2_SLOTS, row2Actions, hideLabels, requestBase = 300_000 + widgetId * 20 + 10)
             return views
         }
 
@@ -128,6 +137,7 @@ class QuickActionsWidget : AppWidgetProvider() {
             context: Context,
             views: RemoteViews,
             widgetId: Int,
+            appearance: WidgetAppearance,
             slots: List<Slot>,
             actions: List<QuickAction>,
             hideLabels: Boolean,
@@ -139,7 +149,12 @@ class QuickActionsWidget : AppWidgetProvider() {
                     views.setViewVisibility(slot.containerId, View.GONE)
                 } else {
                     views.setViewVisibility(slot.containerId, View.VISIBLE)
+                    views.setInt(slot.containerId, "setBackgroundResource", appearance.theme.tileDrawableRes)
                     views.setImageViewResource(slot.iconId, action.iconRes)
+                    if (action.tintedByTheme) {
+                        appearance.applyIconTint(views, intArrayOf(slot.iconId))
+                    }
+                    appearance.applyTextColors(views, primaryIds = intArrayOf(slot.labelId))
                     views.setTextViewText(slot.labelId, context.getString(action.labelRes))
                     views.setContentDescription(slot.containerId, context.getString(action.labelRes))
                     views.setViewVisibility(slot.labelId, if (hideLabels) View.GONE else View.VISIBLE)

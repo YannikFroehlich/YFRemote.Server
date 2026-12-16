@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.85.0] - 2026-12-16
+
 ### Added
 
 - Windows desktop app: dedicated **Treiber & Erweiterungen** card in *Einstellungen* (plus tray menu

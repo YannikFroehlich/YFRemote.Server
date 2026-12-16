@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PC-Status-Widget (remote/SystemStatsWidget): CPU, GPU, RAM, Temperaturen und Verbindungsstatus.
+     Akkuschonendes 30-Minuten-Systemintervall plus Tippen zum sofortigen Aktualisieren. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="60dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_system_stats"
+    android:previewLayout="@layout/widget_system_stats"
+    android:configure="com.yfremote.android.remote.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
+    android:description="@string/stats_widget_description"
+    android:widgetCategory="home_screen" />

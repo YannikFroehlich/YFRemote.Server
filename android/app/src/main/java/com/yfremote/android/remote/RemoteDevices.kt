@@ -55,7 +55,8 @@ class RemoteDevices(private val context: Context) {
         tokens.edit().remove(url).apply()
         buttons.edit().remove(url).apply()
         if (lastUrl == url) prefs.edit().remove(KEY_LAST).apply()
-        MediaWidget.refresh(context)
+        WidgetStateStore(context).remove(url)
+        WidgetStateStore.refreshAllWidgets(context)
         RingListenerService.clearTargetIfMatches(context, url)
     }
 
@@ -75,7 +76,7 @@ class RemoteDevices(private val context: Context) {
 
     fun setLast(url: String) {
         prefs.edit().putString(KEY_LAST, url).apply()
-        MediaWidget.refresh(context)
+        WidgetStateStore.refreshAllWidgets(context)
     }
 
     fun last(): RemoteDevice? = lastUrl?.let { url -> load().firstOrNull { it.url == url } }
@@ -106,8 +107,8 @@ class RemoteDevices(private val context: Context) {
 
     private fun save(devices: List<RemoteDevice>) {
         prefs.edit().putString(KEY, serialize(devices)).apply()
-        // Das Widget zeigt Namen und Ziel des zuletzt geoeffneten Geraets.
-        MediaWidget.refresh(context)
+        // Widgets zeigen Namen, Ziel und Status der Geraete.
+        WidgetStateStore.refreshAllWidgets(context)
     }
 
     companion object {

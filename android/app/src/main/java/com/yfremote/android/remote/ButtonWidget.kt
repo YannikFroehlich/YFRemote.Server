@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import com.yfremote.android.R
 
@@ -24,7 +25,7 @@ class ButtonWidget : AppWidgetProvider() {
     }
 
     internal companion object {
-        /** Neu zeichnen, wenn sich Beschriftungen geaendert haben koennten (RemoteDevices.setButtons). */
+        /** Neu zeichnen, wenn sich Beschriftungen oder Status geaendert haben koennten. */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             manager.getAppWidgetIds(ComponentName(context, ButtonWidget::class.java))
@@ -37,6 +38,13 @@ class ButtonWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_custom_button)
             views.setTextViewText(R.id.widget_button_label, resolved?.button?.label ?: context.getString(R.string.button_target_missing_short))
             views.setTextViewText(R.id.widget_button_device, resolved?.device?.name ?: "")
+            if (resolved != null) {
+                val status = WidgetStateStore(context).effectiveStatus(resolved.device.url)
+                views.setImageViewResource(R.id.widget_button_status_dot, WidgetStateStore.statusDotRes(status))
+                views.setViewVisibility(R.id.widget_button_status_dot, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_button_status_dot, View.GONE)
+            }
             val intent = Intent(context, MediaWidgetService::class.java).putExtra(MediaWidgetService.EXTRA_TARGET, key)
             views.setOnClickPendingIntent(
                 R.id.widget_button_root,

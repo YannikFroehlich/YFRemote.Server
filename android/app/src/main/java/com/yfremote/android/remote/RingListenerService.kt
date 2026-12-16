@@ -225,6 +225,7 @@ class RingListenerService : Service() {
     private fun updateNotification() {
         if (instance !== this) return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(liveStatus))
+        WidgetStateStore.refreshAllWidgets(this)
     }
 
     private fun ensureClipboardChannel(): NotificationManager {

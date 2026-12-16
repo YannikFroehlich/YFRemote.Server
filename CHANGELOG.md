@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.85.1] - 2026-12-16
+
 ### Fixed
 
 - The pairing QR code no longer points at an address phones cannot reach. Since 2.84.0 any Ethernet

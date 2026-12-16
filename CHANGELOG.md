@@ -23,6 +23,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Windows desktop app: dedicated **Treiber & Erweiterungen** card in *Einstellungen* (plus tray menu
+  entry) showing live status and install/download buttons for **LibreHardwareMonitor** (CPU/GPU
+  temperatures), **ViGEmBus** (controller driver), and **Parsec VDD** (virtual display driver).
 - Android: expanded home-screen widgets (`REMOTE-14`) with two new reconfigurable widget types —
   **PC-Status** (CPU/GPU/RAM load and temperatures) and **Schnellaktionen** (lock, sleep, display
   off, shutdown, restart, Wake-on-LAN) — plus device selection, connection status with

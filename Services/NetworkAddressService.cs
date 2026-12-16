@@ -198,15 +198,21 @@ internal static class NetworkAddressService
     internal static bool IsUsableAdapterIpv4Address(IPAddress address, NetworkInterfaceType interfaceType) =>
         IsUsableIpv4Address(address) || (IsWiredEthernet(interfaceType) && IsLinkLocalIpv4Address(address));
 
-    // Ethernet mit Gateway > Ethernet statisch > WLAN/sonstige mit Gateway > sonstige geroutet >
-    // Ethernet Link-Local (169.254.x.x bleibt ueber LAN-Suche und Zusatzadresse nutzbar, verdraengt
-    // aber nicht die Router-Adresse fuer Handys im WLAN).
+    // Netzwerkkarten von VirtualBox (Host-Only), VMware und Hyper-V melden sich als Ethernet, haengen
+    // aber an keinem Kabel. Ein externer Hyper-V-Switch behaelt die MAC der echten Karte und zaehlt weiter.
+    // ponytail: feste MAC-Praefixe, weitere Hypervisoren bei Bedarf ergaenzen.
+    internal static bool IsVirtualMacAddress(byte[] bytes) =>
+        bytes is [0x0A, 0x00, 0x27, ..] or [0x00, 0x50, 0x56, ..] or [0x00, 0x15, 0x5D, ..];
+
+    // Ethernet mit Gateway > WLAN/sonstige mit Gateway > Ethernet ohne Gateway > sonstige ohne Gateway >
+    // Ethernet Link-Local. Ohne Gateway ist es ein Direktkabel oder ein virtuelles Netz: ueber LAN-Suche
+    // und Zusatzadresse nutzbar, aber fuer Handys im WLAN (QR-Code) nicht erreichbar.
     internal static int GetAdapterPriority(bool isWired, bool hasGateway, bool isLinkLocal) =>
         (isWired, hasGateway, isLinkLocal) switch
         {
             (true, true, false) => 40,
-            (true, false, false) => 35,
             (false, true, false) => 30,
+            (true, false, false) => 25,
             (_, _, false) => 20,
             (true, _, true) => 10,
             _ => 0
@@ -253,7 +259,8 @@ internal static class NetworkAddressService
                 continue;
             }
 
-            var isWired = IsWiredEthernet(networkInterface.NetworkInterfaceType);
+            var isWired = IsWiredEthernet(networkInterface.NetworkInterfaceType)
+                && !IsVirtualMacAddress(networkInterface.GetPhysicalAddress().GetAddressBytes());
             var hasGateway = HasDefaultGateway(networkInterface);
             foreach (var unicast in networkInterface.GetIPProperties().UnicastAddresses)
             {

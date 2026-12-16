@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.widget.Toast
 import com.yfremote.android.R
 import kotlin.concurrent.thread
+import org.json.JSONArray
 import org.json.JSONObject
 
 // Fuehrt Aktionen aller Homescreen-Widgets aus (Medien, Makro-Buttons, Schnellaktionen,
@@ -56,7 +57,7 @@ class MediaWidgetService : Service() {
 
         val stateStore = WidgetStateStore(this)
         thread {
-            val result = RemoteClient(device, token).send(JSONObject().put("type", "key").put("key", key))
+            val result = RemoteClient(device, token).send(keyAction(key))
             stateStore.setStatus(device.url, WidgetStateStore.statusFromResult(result))
             result.message(device.name)?.let(::toast)
             if (result == RemoteClient.Result.Ok) {
@@ -203,5 +204,9 @@ class MediaWidgetService : Service() {
         const val EXTRA_INCLUDE_STATS = "includeStats"
         private const val CHANNEL_ID = "yfremote_widget"
         private const val NOTIFICATION_ID = 3
+
+        /** Baut die /ws-Aktion fuer eine einzelne Taste (RemoteActionRequest erwartet `keys` als Array). */
+        fun keyAction(key: String): JSONObject =
+            JSONObject().put("type", "key").put("keys", JSONArray().put(key))
     }
 }

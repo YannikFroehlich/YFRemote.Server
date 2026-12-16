@@ -35,7 +35,14 @@ class ButtonWidget : AppWidgetProvider() {
         fun views(context: Context, widgetId: Int): RemoteViews {
             val key = ButtonTargets.widgetKey(widgetId)
             val resolved = ButtonTargets(context).resolve(key)
+            val appearance = WidgetConfig(context).appearance(widgetId)
             val views = RemoteViews(context.packageName, R.layout.widget_custom_button)
+            appearance.applyBackground(views)
+            appearance.applyTextColors(
+                views,
+                primaryIds = intArrayOf(R.id.widget_button_label),
+                mutedIds = intArrayOf(R.id.widget_button_device),
+            )
             views.setTextViewText(R.id.widget_button_label, resolved?.button?.label ?: context.getString(R.string.button_target_missing_short))
             views.setTextViewText(R.id.widget_button_device, resolved?.device?.name ?: "")
             if (resolved != null) {

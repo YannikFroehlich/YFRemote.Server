@@ -61,7 +61,9 @@ class MediaWidget : AppWidgetProvider() {
 
         fun views(context: Context, widgetId: Int, options: Bundle? = null): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_media)
-            val device = WidgetConfig(context).resolveDevice(widgetId)
+            val config = WidgetConfig(context)
+            val device = config.resolveDevice(widgetId)
+            val appearance = config.appearance(widgetId)
             val stateStore = WidgetStateStore(context)
             val deviceState = device?.let { stateStore.get(it.url) }
             val status = device?.let { stateStore.effectiveStatus(it.url) } ?: WidgetStateStore.ConnectionStatus.UNKNOWN
@@ -70,13 +72,27 @@ class MediaWidget : AppWidgetProvider() {
             val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 60) ?: 60
             val compactWidth = minWidth in 1 until COMPACT_WIDTH_DP
 
+            appearance.applyBackground(views)
+            appearance.applyTextColors(
+                views,
+                primaryIds = intArrayOf(R.id.widget_name),
+                mutedIds = intArrayOf(R.id.widget_status_text, R.id.widget_volume_text, R.id.widget_track),
+            )
+            appearance.applyIconTint(
+                views,
+                intArrayOf(R.id.widget_volume_down, R.id.widget_previous, R.id.widget_next, R.id.widget_volume_up),
+            )
+            appearance.applyIconTint(views, intArrayOf(R.id.widget_play_pause), useOnAccent = true)
+            views.setInt(R.id.widget_play_pause, "setBackgroundResource", appearance.theme.primaryButtonDrawableRes)
+
             views.setTextViewText(R.id.widget_name, device?.name ?: context.getString(R.string.widget_no_device))
             views.setImageViewResource(R.id.widget_status_dot, WidgetStateStore.statusDotRes(status))
             views.setTextViewText(R.id.widget_status_text, context.getString(WidgetStateStore.statusLabelRes(status)))
+            views.setViewVisibility(R.id.widget_status_area, if (appearance.showStatus) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.widget_status_text, if (compactWidth) View.GONE else View.VISIBLE)
 
             val volumeText = WidgetStateStore.formatVolume(deviceState?.media, context.getString(R.string.widget_volume_muted))
-            if (volumeText != null && !compactWidth) {
+            if (appearance.showDetails && volumeText != null && !compactWidth) {
                 views.setTextViewText(R.id.widget_volume_text, volumeText)
                 views.setViewVisibility(R.id.widget_volume_text, View.VISIBLE)
             } else {
@@ -84,7 +100,7 @@ class MediaWidget : AppWidgetProvider() {
             }
 
             val track = WidgetStateStore.formatTrack(deviceState?.media)
-            val showTrack = track != null && (minHeight >= TRACK_HEIGHT_DP || minHeight == 0)
+            val showTrack = appearance.showDetails && track != null && (minHeight >= TRACK_HEIGHT_DP || minHeight == 0)
             if (showTrack) {
                 views.setTextViewText(R.id.widget_track, track)
                 views.setViewVisibility(R.id.widget_track, View.VISIBLE)

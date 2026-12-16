@@ -50,6 +50,17 @@
     <string name="widget_config_title">Widget einrichten</string>
     <string name="widget_config_device_header">Zielgerät</string>
     <string name="widget_config_device_last">Zuletzt geöffnetes Gerät (automatisch)</string>
+    <string name="widget_config_theme_header">Design &amp; Farben</string>
+    <string name="widget_theme_system">System / Material You (Google &amp; Samsung)</string>
+    <string name="widget_theme_dark">YFRemote Dunkel</string>
+    <string name="widget_theme_light">YFRemote Hell</string>
+    <string name="widget_theme_amoled">Tiefschwarz (AMOLED)</string>
+    <string name="widget_config_opacity_header">Hintergrund-Deckkraft</string>
+    <string name="widget_config_options_header">Anzeige-Optionen</string>
+    <string name="widget_config_show_status">Verbindungsstatus anzeigen</string>
+    <string name="widget_config_show_track">Titel &amp; Lautstärke anzeigen</string>
+    <string name="widget_config_show_bars">Fortschrittsbalken anzeigen</string>
+    <string name="widget_config_show_labels">Beschriftungen unter Icons anzeigen</string>
     <string name="widget_config_actions_header">Aktionen (1–6 wählen)</string>
     <string name="widget_config_save">Speichern</string>
     <string name="widget_config_no_devices">Noch kein PC eingerichtet. Füge zuerst einen PC in YFRemote hinzu.</string>

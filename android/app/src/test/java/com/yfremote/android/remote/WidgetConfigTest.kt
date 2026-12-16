@@ -43,4 +43,18 @@ class WidgetConfigTest {
         assertEquals(QuickAction.DEFAULT, WidgetConfig.parseQuickActions(""))
         assertEquals(QuickAction.DEFAULT, WidgetConfig.parseQuickActions("unknown,invalid"))
     }
+
+    @Test
+    fun widgetThemeByIdAndOpacityAlphaClampCleanly() {
+        assertEquals(WidgetTheme.SYSTEM, WidgetTheme.byId(null))
+        assertEquals(WidgetTheme.SYSTEM, WidgetTheme.byId("unknown"))
+        assertEquals(WidgetTheme.DARK, WidgetTheme.byId("dark"))
+        assertEquals(WidgetTheme.LIGHT, WidgetTheme.byId("light"))
+        assertEquals(WidgetTheme.AMOLED, WidgetTheme.byId("amoled"))
+
+        assertEquals(255, WidgetAppearance(opacityPercent = 100).backgroundAlpha)
+        assertEquals(127, WidgetAppearance(opacityPercent = 50).backgroundAlpha)
+        assertEquals(76, WidgetAppearance(opacityPercent = 10).backgroundAlpha)
+        assertEquals(255, WidgetAppearance(opacityPercent = 150).backgroundAlpha)
+    }
 }

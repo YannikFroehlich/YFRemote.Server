@@ -48,14 +48,31 @@ class SystemStatsWidget : AppWidgetProvider() {
             }
         }
 
-        fun views(context: Context, widgetId: Int, options: Bundle? = null): RemoteViews {
+        fun views(
+            context: Context,
+            widgetId: Int,
+            options: Bundle? = null,
+            overrideDevice: RemoteDevice? = null,
+            overrideAppearance: WidgetAppearance? = null,
+            previewMode: Boolean = false,
+        ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_system_stats)
             val config = WidgetConfig(context)
-            val device = config.resolveDevice(widgetId)
-            val appearance = config.appearance(widgetId)
+            val device = if (previewMode) overrideDevice else config.resolveDevice(widgetId)
+            val appearance = overrideAppearance ?: config.appearance(widgetId)
             val stateStore = WidgetStateStore(context)
-            val stats = device?.let { stateStore.get(it.url).stats }
-            val status = device?.let { stateStore.effectiveStatus(it.url) } ?: WidgetStateStore.ConnectionStatus.UNKNOWN
+            val stats = device?.let { stateStore.get(it.url).stats } ?: if (previewMode) {
+                WidgetStateStore.StatsSnapshot(38, 56, 24, 48, 14_540, 32_768, 0L)
+            } else {
+                null
+            }
+            val status = when {
+                device != null -> stateStore.effectiveStatus(device.url).let {
+                    if (previewMode && it == WidgetStateStore.ConnectionStatus.UNKNOWN) WidgetStateStore.ConnectionStatus.CONNECTED else it
+                }
+                previewMode -> WidgetStateStore.ConnectionStatus.CONNECTED
+                else -> WidgetStateStore.ConnectionStatus.UNKNOWN
+            }
 
             val minWidth = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
             val minHeight = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130) ?: 130
@@ -70,7 +87,10 @@ class SystemStatsWidget : AppWidgetProvider() {
             )
             appearance.applyMutedIconTint(views, intArrayOf(R.id.widget_refresh))
 
-            views.setTextViewText(R.id.widget_name, device?.name ?: context.getString(R.string.widget_no_device))
+            views.setTextViewText(
+                R.id.widget_name,
+                device?.name ?: if (previewMode) "Mein PC" else context.getString(R.string.widget_no_device),
+            )
             views.setImageViewResource(R.id.widget_status_dot, WidgetStateStore.statusDotRes(status))
             views.setTextViewText(R.id.widget_status_text, context.getString(WidgetStateStore.statusLabelRes(status)))
             views.setViewVisibility(R.id.widget_status_dot, if (appearance.showStatus) View.VISIBLE else View.GONE)
@@ -96,6 +116,8 @@ class SystemStatsWidget : AppWidgetProvider() {
                 if (stats != null) WidgetStateStore.memoryPercent(stats.memUsedMb, stats.memTotalMb) else 0,
                 false,
             )
+
+            if (previewMode) return views
 
             val open = if (device == null) {
                 Intent(context, SetupActivity::class.java)

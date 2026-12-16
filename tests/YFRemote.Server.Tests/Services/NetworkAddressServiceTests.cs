@@ -77,17 +77,28 @@ public sealed class NetworkAddressServiceTests
     }
 
     [TestMethod]
-    public void GetAdapterPriority_PrefersWiredEthernetOverWireless()
+    public void GetAdapterPriority_PrefersGatewayThenWiredEthernet()
     {
         var wiredGateway = NetworkAddressService.GetAdapterPriority(isWired: true, hasGateway: true, isLinkLocal: false);
         var wiredStatic = NetworkAddressService.GetAdapterPriority(isWired: true, hasGateway: false, isLinkLocal: false);
         var wirelessGateway = NetworkAddressService.GetAdapterPriority(isWired: false, hasGateway: true, isLinkLocal: false);
         var wiredLinkLocal = NetworkAddressService.GetAdapterPriority(isWired: true, hasGateway: false, isLinkLocal: true);
 
-        Assert.IsTrue(wiredGateway > wiredStatic);
-        Assert.IsTrue(wiredStatic > wirelessGateway);
-        Assert.IsTrue(wirelessGateway > wiredLinkLocal);
+        Assert.IsTrue(wiredGateway > wirelessGateway);
+        Assert.IsTrue(wirelessGateway > wiredStatic);
+        Assert.IsTrue(wiredStatic > wiredLinkLocal);
         Assert.IsTrue(wiredLinkLocal > 0);
+    }
+
+    [TestMethod]
+    [DataRow("0A0027000007", true)]
+    [DataRow("005056C00001", true)]
+    [DataRow("00155D012345", true)]
+    [DataRow("001A2B3C4D5E", false)]
+    [DataRow("", false)]
+    public void IsVirtualMacAddress_DetectsHypervisorAdapters(string mac, bool expected)
+    {
+        Assert.AreEqual(expected, NetworkAddressService.IsVirtualMacAddress(Convert.FromHexString(mac)));
     }
 
     [TestMethod]

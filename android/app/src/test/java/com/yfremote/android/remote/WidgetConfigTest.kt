@@ -57,4 +57,13 @@ class WidgetConfigTest {
         assertEquals(76, WidgetAppearance(opacityPercent = 10).backgroundAlpha)
         assertEquals(255, WidgetAppearance(opacityPercent = 150).backgroundAlpha)
     }
+
+    @Test
+    fun mediaWidgetKeyActionUsesKeysArray() {
+        val action = MediaWidgetService.keyAction("MEDIA_PLAY_PAUSE")
+        assertEquals("key", action.getString("type"))
+        val keys = action.getJSONArray("keys")
+        assertEquals(1, keys.length())
+        assertEquals("MEDIA_PLAY_PAUSE", keys.getString(0))
+    }
 }

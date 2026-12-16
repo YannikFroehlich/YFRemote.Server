@@ -15,6 +15,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 {
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private const string GamepadDriverUrl = "https://github.com/nefarius/ViGEmBus/releases/latest";
+    private const string SensorToolUrl = "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/latest";
 
     private readonly UpdateService updateService = new();
     private readonly ILogger<TrayApplicationContext> logger;
@@ -173,6 +174,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         gamepadDriverItem = new ToolStripMenuItem("Controller-Treiber installieren...");
         gamepadDriverItem.Click += (_, _) => OpenGamepadDriverDownload();
 
+        var sensorToolItem = new ToolStripMenuItem("Temperatur-Tool (LibreHardwareMonitor)...");
+        sensorToolItem.Click += (_, _) => OpenSensorToolDownload();
+
         displayDriverItem = new ToolStripMenuItem("Monitor-Treiber installieren...");
         displayDriverItem.Click += async (_, _) => await InstallDisplayDriverAsync();
 
@@ -233,6 +237,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             httpsItem,
             certificateItem,
             gamepadDriverItem,
+            sensorToolItem,
             displayDriverItem,
             diagnosticsItem,
             new ToolStripSeparator(),
@@ -855,6 +860,40 @@ internal sealed class TrayApplicationContext : ApplicationContext
             logger.LogWarning(exception, "Failed to open the gamepad driver download page.");
             MessageDialog.Show(
                 $"Der Browser konnte nicht geöffnet werden.\n\n{GamepadDriverUrl}\n\n{exception.Message}",
+                "YFRemote",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    internal void OpenSensorToolDownload()
+    {
+        var answer = MessageDialog.Show(
+            "Für CPU- und GPU-Temperaturen im Tab \"PC\" und im Android-Widget nutzt YFRemote "
+            + "\"LibreHardwareMonitor\".\n\nNach dem Herunterladen und Starten dort unter "
+            + "\"Options → Remote Web Server → Run\" den lokalen Webserver aktivieren (Standardport 8085). "
+            + "Ein Neustart von YFRemote ist danach nicht nötig.\n\nDownloadseite jetzt öffnen?",
+            "YFRemote - Temperatur-Sensoren",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Information);
+
+        if (answer != DialogResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(SensorToolUrl)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Failed to open the LibreHardwareMonitor download page.");
+            MessageDialog.Show(
+                $"Der Browser konnte nicht geöffnet werden.\n\n{SensorToolUrl}\n\n{exception.Message}",
                 "YFRemote",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);

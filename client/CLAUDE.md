@@ -241,14 +241,21 @@ new component the same, unless everything its template reads is a signal or an i
      button next to it dictates into the same field via the Web Speech API and reuses that exact
      diff path (`onTextInput`) instead of a second send mechanism — it only ever writes
      `input.value` and calls `onTextInput` again. The recognizer itself sits behind its own
-     `SpeechRecognizer`/`SPEECH_RECOGNIZER_FACTORY` injection token in `touchpad.component.ts`,
-     the same swap-every-browser-API convention as `RemoteService`'s tokens; the factory returns
-     `null` on a browser without support (Firefox), and the button simply does not render.
+     `SpeechRecognizer`/`SPEECH_RECOGNIZER_FACTORY` injection token in `speech.ts` (re-exported
+     by `touchpad.component.ts`), the same swap-every-browser-API convention as `RemoteService`'s
+     tokens; the factory returns `null` on a browser without support (Firefox), and the button
+     simply does not render.
      Recognition restarts itself on `onend` for as long as dictation is still toggled on, so
      multiple sentences append instead of overwriting each other. Inside the Android app the
      default factory returns `AppSpeechRecognizer` instead, an adapter over the app's
      `window.YFRemoteSpeech` (`SPEECH_BRIDGE`): the app recognizes natively and answers with
      `yfremote-speech` events, so dictation works over plain HTTP there and skips the HTTPS hint.
+     `VoiceCommandService` (`voice-command.service.ts`) + pure matcher `voice-commands.ts` reuse
+     the same `SPEECH_RECOGNIZER_FACTORY`/`SPEECH_BRIDGE` tokens for the header microphone button
+     in `RemoteControlComponent`: a single utterance is matched locally against custom
+     buttons/macros, built-in buttons/actions (including volume, brightness, PC mic mute and
+     shutdown timer), and installed launchable apps (`GET /launch/apps`); unknown phrases trigger
+     no action, and irreversible power commands still ask via `globalThis.confirm`.
      The clipboard menu's "Verlauf" lists the last 10 server clipboard texts
      (`RemoteService.clipboardHistory`, from `clipboard` pushes and "Vom PC holen"; memory only,
      never `localStorage`, since clipboards hold passwords) to copy or send again.

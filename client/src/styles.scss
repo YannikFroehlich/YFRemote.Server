@@ -1023,7 +1023,8 @@ h2 {
 }
 
 .timer-strip .secondary-button,
-.recorder-strip .primary-button {
+.recorder-strip .primary-button,
+.voice-strip .secondary-button {
   min-height: 32px;
   padding: 0 12px;
 }
@@ -1040,6 +1041,38 @@ h2 {
   border-radius: 50%;
   background: var(--danger);
   animation: recorder-pulse 1.2s ease-in-out infinite;
+}
+
+.voice-strip {
+  padding-block: 4px;
+}
+
+.voice-strip--listening {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--accent);
+}
+
+.voice-strip--matched {
+  border-color: rgba(var(--success-rgb), 0.4);
+  color: var(--success);
+}
+
+.voice-strip--unmatched {
+  border-color: rgba(var(--warning-rgb), 0.4);
+  color: var(--warning);
+}
+
+.voice-strip__dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: recorder-pulse 1.2s ease-in-out infinite;
+}
+
+.voice-mic--listening {
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), calc(0.22 * var(--decor-strength)));
 }
 
 @keyframes recorder-pulse {

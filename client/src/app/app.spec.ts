@@ -2,6 +2,7 @@ import { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SwUpdate, VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
+import { vi } from 'vitest';
 import { App } from './app';
 import { PAGE_RELOAD } from './remote/device';
 import {
@@ -23,6 +24,11 @@ import {
   SERVER_LOCATION,
   ServerLocation,
 } from './remote/server-config';
+import {
+  SPEECH_RECOGNIZER_FACTORY,
+  SpeechRecognitionResultEvent,
+  SpeechRecognizer,
+} from './remote/speech';
 
 async function alwaysValidPairingFetch(): Promise<Response> {
   return new Response(JSON.stringify({ valid: true }), { status: 200 });
@@ -786,6 +792,65 @@ describe('App', () => {
 
     expect(compiled.querySelector('.toast')?.textContent).toContain('PIN ungültig.');
     expect(compiled.querySelector('#pairing-pin')).not.toBeNull();
+  });
+
+  it('hides the voice command button when the browser has no speech recognition', async () => {
+    const { fixture } = await setupApp();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('button[aria-label="Sprachbefehl"]')).toBeNull();
+  });
+
+  it('executes a spoken command from the header mic button and ignores unknown speech', async () => {
+    const recognizer: SpeechRecognizer = {
+      lang: '',
+      continuous: false,
+      interimResults: false,
+      onresult: null,
+      onerror: null,
+      onend: null,
+      start: () => undefined,
+      stop: () => undefined,
+    };
+    const { fixture, sockets } = await setupApp({
+      autoConnect: true,
+      providers: [{ provide: SPEECH_RECOGNIZER_FACTORY, useValue: () => recognizer }],
+    });
+    sockets[0].open();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    queryButton(compiled, 'Sprachbefehl').click();
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.voice-strip')?.textContent).toContain('Sprich einen Befehl');
+
+    recognizer.onresult?.({
+      results: { length: 1, 0: { isFinal: true, 0: { transcript: 'Lauter' } } },
+    } as SpeechRecognitionResultEvent);
+    await vi.waitFor(() =>
+      expect(sockets[0].sentMessages.map((msg) => JSON.parse(msg))).toEqual([
+        { type: 'key', keys: ['VOLUME_UP'] },
+      ]),
+    );
+    fixture.detectChanges();
+    expect(compiled.querySelector('.voice-strip')?.textContent).toContain('Ausgeführt: Lauter');
+
+    // Unbekannter Befehl loest nichts aus.
+    queryButton(compiled, 'Sprachbefehl').click();
+    fixture.detectChanges();
+    recognizer.onresult?.({
+      results: { length: 1, 0: { isFinal: true, 0: { transcript: 'Mach Kaffee' } } },
+    } as SpeechRecognitionResultEvent);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(compiled.querySelector('.voice-strip')?.textContent).toContain(
+        'Kein Befehl erkannt: „Mach Kaffee“',
+      );
+    });
+
+    expect(sockets[0].sentMessages).toHaveLength(1);
   });
 });
 

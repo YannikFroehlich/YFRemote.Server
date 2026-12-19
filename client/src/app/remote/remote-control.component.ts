@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   inject,
+  OnDestroy,
   signal,
   untracked,
   ChangeDetectionStrategy,
@@ -37,6 +38,7 @@ import { ExtendedDisplayComponent } from './extended-display.component';
 import { DrawingTabletComponent } from './drawing-tablet.component';
 import { RING_PLAYER } from './ring-player';
 import { VIEW_TAB_DETAILS } from './view-tabs';
+import { VoiceCommandService } from './voice-command.service';
 
 type RemoteView = ProfileView;
 
@@ -63,9 +65,10 @@ const SEEK_SETTLE_MS = 1500;
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './remote-control.component.html',
 })
-export class RemoteControlComponent {
+export class RemoteControlComponent implements OnDestroy {
   private readonly remote = inject(RemoteService);
   protected readonly i18n = inject(TranslationService);
+  protected readonly voice = inject(VoiceCommandService);
 
   protected readonly layout = inject(ButtonLayoutService);
 
@@ -286,8 +289,23 @@ export class RemoteControlComponent {
   }
 
   protected openSettings(): void {
+    this.voice.stop();
     this.editMode.set(false);
     this.settingsOpen.set(true);
+  }
+
+  protected toggleVoiceCommand(): void {
+    this.connectionMenuOpen.set(false);
+    this.voice.toggle();
+  }
+
+  protected stopVoiceCommand(): void {
+    this.voice.stop();
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.seekSettleTimer);
+    this.voice.stop();
   }
 
   protected closeSettings(): void {
@@ -370,6 +388,7 @@ export class RemoteControlComponent {
   }
 
   protected toggleEditMode(): void {
+    this.voice.stop();
     this.editMode.update((current) => !current);
     this.resetPending.set(false);
   }

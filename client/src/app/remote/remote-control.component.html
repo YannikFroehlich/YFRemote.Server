@@ -82,6 +82,23 @@
           </div>
         }
 
+        @if (voice.supported && !noAccess()) {
+          <button
+            class="round-button round-button--header voice-mic"
+            [class.round-button--active]="voice.listening()"
+            [class.voice-mic--listening]="voice.listening()"
+            type="button"
+            [attr.aria-pressed]="voice.listening()"
+            [attr.aria-label]="i18n.t(voice.listening() ? 'voice.stop' : 'voice.start')"
+            [attr.title]="i18n.t(voice.listening() ? 'voice.stop' : 'voice.start')"
+            (click)="toggleVoiceCommand()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path [attr.d]="iconPaths.mic"></path>
+            </svg>
+          </button>
+        }
+
         @if (activeView() === 'remote') {
           <button
             class="round-button round-button--header"
@@ -229,6 +246,58 @@
               {{ i18n.t('fileOffer.close') }}
             </button>
           </div>
+        </div>
+      }
+    }
+
+    @if (voice.state(); as voiceState) {
+      @if (activeView() !== 'gamepad') {
+        <div
+          class="media-strip voice-strip"
+          [class.voice-strip--listening]="voiceState.kind === 'listening'"
+          [class.voice-strip--matched]="voiceState.kind === 'matched'"
+          [class.voice-strip--unmatched]="
+            voiceState.kind === 'unmatched' || voiceState.kind === 'error'
+          "
+          role="status"
+          aria-live="polite"
+        >
+          <span class="media-strip__now">
+            @if (voiceState.kind === 'listening') {
+              <span class="voice-strip__dot" aria-hidden="true"></span>
+            } @else {
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                  [attr.d]="voiceState.kind === 'matched' ? iconPaths.check : iconPaths.mic"
+                ></path>
+              </svg>
+            }
+            <span class="media-strip__title">
+              @switch (voiceState.kind) {
+                @case ('listening') {
+                  {{
+                    voiceState.transcript
+                      ? i18n.t('voice.hearing', { text: voiceState.transcript })
+                      : i18n.t('voice.listening')
+                  }}
+                }
+                @case ('matched') {
+                  {{ i18n.t('voice.executed', { label: voiceState.label }) }}
+                }
+                @case ('unmatched') {
+                  {{ i18n.t('voice.unknown', { text: voiceState.transcript }) }}
+                }
+                @case ('error') {
+                  {{ i18n.t(voiceState.errorKey) }}
+                }
+              }
+            </span>
+          </span>
+          @if (voiceState.kind === 'listening') {
+            <button class="secondary-button" type="button" (click)="stopVoiceCommand()">
+              {{ i18n.t('common.cancel') }}
+            </button>
+          }
         </div>
       }
     }

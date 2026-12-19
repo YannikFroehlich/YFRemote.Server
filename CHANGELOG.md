@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.0] - 2026-12-19
+
 ### Added
 
 - Voice commands (`REMOTE-10`): a microphone button in the header listens locally through the

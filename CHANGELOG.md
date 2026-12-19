@@ -21,6 +21,17 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Voice commands (`REMOTE-10`): a microphone button in the header listens locally through the
+  browser Web Speech API or the Android app's native speech bridge and matches spoken commands
+  against custom buttons/macros (e.g. "Makro Filmabend"), built-in actions (e.g. "Lauter",
+  "Sperren", volume, brightness, mic mute, shutdown timer), and launchable apps (e.g. "Öffne
+  Spotify"). Unrecognized phrases trigger no action; irreversible power commands still ask for
+  confirmation.
+
+## [2.85.1] - 2026-12-16
+
 ### Fixed
 
 - The pairing QR code no longer points at an address phones cannot reach. Since 2.84.0 any Ethernet

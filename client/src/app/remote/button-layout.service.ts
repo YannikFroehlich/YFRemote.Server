@@ -5,6 +5,7 @@ import {
   ButtonLayout,
   ButtonPlacement,
   CUSTOM_BUTTON_ID_PREFIX,
+  CustomButtonDefinition,
   DEFAULT_BUTTON_LAYOUT,
   LAYOUT_MIN_ROWS,
   MAX_CUSTOM_BUTTONS,
@@ -109,6 +110,24 @@ export class ButtonLayoutService {
   readonly profiles = this.profilesSignal.asReadonly();
   readonly activeProfileId = this.activeProfileIdSignal.asReadonly();
   readonly profileError = this.profileErrorSignal.asReadonly();
+  readonly builtInButtons = this.builtIns;
+
+  /** Eigene Buttons und Makros fuer Sprachbefehle: aktives Profil zuerst, danach uebrige Profile
+   *  derselben Plattform (PC vs. Android). */
+  readonly allCustomButtons = computed<readonly CustomButtonDefinition[]>(() => {
+    const activeId = this.activeProfileIdSignal();
+    const activeIsAndroid = activeId === ANDROID_PROFILE_ID;
+    const result: CustomButtonDefinition[] = [...this.layoutSignal().customButtons];
+
+    for (const profile of this.profilesSignal()) {
+      if (profile.id === activeId || (profile.id === ANDROID_PROFILE_ID) !== activeIsAndroid) {
+        continue;
+      }
+      result.push(...profile.layout.customButtons);
+    }
+
+    return result;
+  });
 
   private readonly buttonsById = computed<ReadonlyMap<string, RemoteButtonConfig>>(() => {
     const map = new Map<string, RemoteButtonConfig>(

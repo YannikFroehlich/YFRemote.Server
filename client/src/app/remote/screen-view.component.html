@@ -107,6 +107,9 @@
             ></span>
           </span>
         </div>
+        @if (micTarget(); as target) {
+          <p class="mic-target">{{ i18n.t(target.key, { name: target.name }) }}</p>
+        }
       }
     }
     <button

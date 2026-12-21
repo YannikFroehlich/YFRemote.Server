@@ -1581,6 +1581,21 @@ describe('ScreenViewComponent', () => {
     reopened.destroy();
   });
 
+  it('names the PC input to select while the microphone is on', async () => {
+    const { fixture, element } = await setup(new Blob(['jpeg']));
+    const component = fixture.componentInstance as unknown as {
+      micOn: { set(value: boolean): void };
+      micTarget: { set(value: { key: string; name: string }): void };
+    };
+
+    component.micOn.set(true);
+    component.micTarget.set({ key: 'screen.micSelectInput', name: 'CABLE Output' });
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Am PC als Mikrofon wählen: CABLE Output');
+    fixture.destroy();
+  });
+
   it('shows a specific error when the PC microphone is already in use', async () => {
     const { fixture, readMicrophoneStatus, element } = await setup(new Blob(['jpeg']));
     readMicrophoneStatus.mockResolvedValueOnce({

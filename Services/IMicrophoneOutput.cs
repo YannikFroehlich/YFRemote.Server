@@ -1,6 +1,8 @@
 namespace YFRemote.Server.Services;
 
-public sealed record MicrophoneOutputStatus(bool Available, string? DeviceName, bool Active);
+// DeviceName ist das Ziel der Wiedergabe, InputName das Mikrofon, das man am PC auswaehlt
+// (null, wenn es sich nicht sicher ableiten laesst, z. B. bei Voicemeeter-Routing).
+public sealed record MicrophoneOutputStatus(bool Available, string? DeviceName, bool Active, string? InputName = null);
 
 public sealed class MicrophoneUnavailableException(string message) : Exception(message);
 

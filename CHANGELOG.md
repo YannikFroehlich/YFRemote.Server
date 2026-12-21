@@ -21,6 +21,20 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Screen tab microphone (`REMOTE-16`): the Android app (`RemoteWebActivity`) now handles
+  `WebChromeClient.onPermissionRequest` for `RESOURCE_AUDIO_CAPTURE` on the paired device origin
+  (requesting `RECORD_AUDIO` when needed), and the Windows desktop device window (`WebView2`) allows
+  microphone access for the paired device, so tapping the microphone in the Screen tab no longer
+  fails immediately. The client also distinguishes permission denial, missing microphone, and an
+  already-active PC microphone, and falls back to the device's default `AudioContext` sample rate.
+- Screen tab quality & monitor selectors (`REMOTE-16`): leaving and re-entering the Screen (or
+  Drawing tablet) tab now reliably restores the selected picture quality and monitor in the `<select>`
+  controls.
+
+## [2.86.0] - 2026-12-19
+
 ### Added
 
 - Voice commands (`REMOTE-10`): a microphone button in the header listens locally through the

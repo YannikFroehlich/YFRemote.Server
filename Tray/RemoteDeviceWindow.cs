@@ -118,6 +118,7 @@ internal sealed class RemoteDeviceWindow : Form
             webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
             webView.CoreWebView2.NavigationStarting += OnNavigationStarting;
             webView.CoreWebView2.ServerCertificateErrorDetected += OnServerCertificateErrorDetected;
+            webView.CoreWebView2.PermissionRequested += OnPermissionRequested;
             webView.CoreWebView2.NewWindowRequested += (_, args) =>
             {
                 args.Handled = true;
@@ -199,6 +200,17 @@ internal sealed class RemoteDeviceWindow : Form
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
             return false;
+        }
+    }
+
+    // Mikrofon im Tab "Bildschirm" fuer genau das gekoppelte Zielgeraet freigeben, auch im Vollbild.
+    private void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs args)
+    {
+        if (args.PermissionKind == CoreWebView2PermissionKind.Microphone
+            && Uri.TryCreate(args.Uri, UriKind.Absolute, out var target)
+            && IsDevice(target))
+        {
+            args.State = CoreWebView2PermissionState.Allow;
         }
     }
 

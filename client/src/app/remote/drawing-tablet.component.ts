@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -119,6 +120,29 @@ export class DrawingTabletComponent implements OnDestroy {
   protected readonly quality = this.remote.screenQuality;
   protected readonly pressureCurves = PRESSURE_CURVES;
   protected readonly monitors = signal<readonly ScreenMonitor[]>([]);
+  private readonly pressureCurveSelect =
+    viewChild<ElementRef<HTMLSelectElement>>('pressureCurveSelect');
+  private readonly qualitySelect = viewChild<ElementRef<HTMLSelectElement>>('qualitySelect');
+  private readonly monitorSelect = viewChild<ElementRef<HTMLSelectElement>>('monitorSelect');
+  private readonly syncSelectsEffect = afterRenderEffect(() => {
+    const curveEl = this.pressureCurveSelect()?.nativeElement;
+    const curve = this.pressureCurve();
+    if (curveEl && curveEl.value !== curve) {
+      curveEl.value = curve;
+    }
+
+    const qualityEl = this.qualitySelect()?.nativeElement;
+    const quality = this.quality();
+    if (qualityEl && qualityEl.value !== quality) {
+      qualityEl.value = quality;
+    }
+
+    const monitorEl = this.monitorSelect()?.nativeElement;
+    const selected = this.selectedMonitor();
+    if (monitorEl && selected && monitorEl.value !== selected.id) {
+      monitorEl.value = selected.id;
+    }
+  });
 
   protected readonly selectedMonitor = computed<ScreenMonitor | null>(() => {
     const list = this.monitors();

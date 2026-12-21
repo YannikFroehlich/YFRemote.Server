@@ -44,14 +44,26 @@ export async function startPhoneMicrophone(
     throw new Error('https-required');
   }
 
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
-  });
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch (error) {
+    const name = error instanceof Error ? error.name : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+      throw new Error('mic-permission-denied');
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      throw new Error('mic-not-found');
+    }
+    throw error;
+  }
 
   const AudioCtor =
     window.AudioContext ??
@@ -61,7 +73,13 @@ export async function startPhoneMicrophone(
     throw new Error('audio-unsupported');
   }
 
-  const context = new AudioCtor({ sampleRate: 48000 });
+  let context: AudioContext;
+  try {
+    context = new AudioCtor({ sampleRate: 48000 });
+  } catch {
+    // Manche Geraete (z. B. Bluetooth-Headsets) lehnen feste 48 kHz ab; der Server resampled.
+    context = new AudioCtor();
+  }
   const sampleRate = Math.round(context.sampleRate || 48000);
   const wsUrl = buildWsUrl(sampleRate, 1);
   if (!wsUrl) {
@@ -135,15 +153,24 @@ export async function startPhoneMicrophone(
   await new Promise<void>((resolve, reject) => {
     const onOpen = (): void => {
       socket.removeEventListener('error', onError);
+      socket.removeEventListener('close', onClose);
       resolve();
     };
     const onError = (): void => {
       socket.removeEventListener('open', onOpen);
+      socket.removeEventListener('close', onClose);
+      cleanup(false);
+      reject(new Error('ws-failed'));
+    };
+    const onClose = (): void => {
+      socket.removeEventListener('open', onOpen);
+      socket.removeEventListener('error', onError);
       cleanup(false);
       reject(new Error('ws-failed'));
     };
     socket.addEventListener('open', onOpen, { once: true });
     socket.addEventListener('error', onError, { once: true });
+    socket.addEventListener('close', onClose, { once: true });
   });
 
   socket.addEventListener('close', (event) => cleanup(true, event.reason || undefined));

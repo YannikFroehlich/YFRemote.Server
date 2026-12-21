@@ -23,6 +23,14 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
+- Screen tab microphone (`REMOTE-18`): while the microphone is on, the client now says which
+  input to select on the PC (e.g. `CABLE Output`, `YFRemote-Mikrofon`). For other virtual
+  devices such as Voicemeeter it names the playback device the audio is sent to.
+
+## [2.86.2] - 2026-12-21
+
+### Fixed
+
 - Android Screen tab microphone (`REMOTE-17`): added a native Android microphone bridge
   (`window.YFRemoteMic`, `NativeMicrophoneStreamer`) using `AudioRecord` + OkHttp WebSocket with
   the pinned local CA (`PinnedCa`) so phone-to-PC microphone streaming works reliably over HTTPS,

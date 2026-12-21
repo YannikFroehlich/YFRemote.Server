@@ -173,6 +173,8 @@ export class ScreenViewComponent implements OnDestroy {
   protected readonly soundSupported = this.remote.audioAvailable;
   protected readonly micSupported = computed(() => this.remote.microphoneAvailable?.() ?? false);
   protected readonly micOn = signal(false);
+  /** Hinweis, welches Mikrofon am PC zu waehlen ist. */
+  protected readonly micTarget = signal<{ key: string; name: string } | null>(null);
   protected readonly micMuted = signal(false);
   protected readonly micLevel = signal(0);
   protected readonly micError = signal<string | null>(null);
@@ -1536,6 +1538,13 @@ export class ScreenViewComponent implements OnDestroy {
       }
 
       this.micSession = session;
+      this.micTarget.set(
+        status?.inputName
+          ? { key: 'screen.micSelectInput', name: status.inputName }
+          : status?.deviceName
+            ? { key: 'screen.micPlaysTo', name: status.deviceName }
+            : null,
+      );
       this.micOn.set(true);
       this.micMuted.set(false);
       this.micLevel.set(0);

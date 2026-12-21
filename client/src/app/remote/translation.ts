@@ -783,6 +783,14 @@ export const TRANSLATIONS = {
   'screen.micMute': { de: 'Stumm', en: 'Mute' },
   'screen.micUnmute': { de: 'Stumm aus', en: 'Unmute' },
   'screen.micLevel': { de: 'Mikrofonpegel', en: 'Microphone level' },
+  'screen.micSelectInput': {
+    de: 'Am PC als Mikrofon wählen: {{name}}',
+    en: 'Select this microphone on the PC: {{name}}',
+  },
+  'screen.micPlaysTo': {
+    de: 'Ton geht an „{{name}}“. Am PC den passenden Aufnahme-Eingang wählen.',
+    en: 'Audio goes to "{{name}}". Select the matching recording input on the PC.',
+  },
   'screen.micFailed': {
     de: 'Das Mikrofon konnte nicht gestartet werden.',
     en: 'The microphone could not be started.',

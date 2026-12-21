@@ -31,7 +31,7 @@ internal static class MicrophoneEndpoints
 
             var status = output.GetStatus();
             await context.Response.WriteAsJsonAsync(
-                new { status.Available, status.DeviceName, status.Active },
+                new { status.Available, status.DeviceName, status.Active, status.InputName },
                 context.RequestAborted);
         });
 

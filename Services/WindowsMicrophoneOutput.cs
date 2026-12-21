@@ -37,7 +37,7 @@ public sealed class WindowsMicrophoneOutput : IMicrophoneOutput
     public MicrophoneOutputStatus GetStatus()
     {
         var found = FindVirtualDeviceName();
-        return new MicrophoneOutputStatus(found is not null, found, active);
+        return new MicrophoneOutputStatus(found is not null, found, active, InputNameFor(found));
     }
 
     public async Task<IMicrophoneSession> OpenAsync(int sampleRate, int channels, CancellationToken cancellationToken)
@@ -65,6 +65,12 @@ public sealed class WindowsMicrophoneOutput : IMicrophoneOutput
         active = false;
         sessionLock.Release();
     }
+
+    // VB-Cable reicht "CABLE Input" immer an "CABLE Output" weiter.
+    internal static string? InputNameFor(string? playbackName) =>
+        playbackName?.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase) == true
+            ? playbackName.Replace("CABLE Input", "CABLE Output", StringComparison.OrdinalIgnoreCase)
+            : null;
 
     internal static int MatchVirtualDevicePriority(string? friendlyName)
     {

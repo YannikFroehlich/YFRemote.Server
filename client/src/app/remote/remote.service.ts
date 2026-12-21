@@ -1152,6 +1152,7 @@ export class RemoteService implements OnDestroy {
     available: boolean;
     deviceName: string | null;
     active: boolean;
+    inputName?: string | null;
   } | null> {
     const data = await this.readJson('/microphone/status');
     if (data === null || typeof data['available'] !== 'boolean') {
@@ -1162,6 +1163,7 @@ export class RemoteService implements OnDestroy {
       available: data['available'],
       deviceName: typeof data['deviceName'] === 'string' ? data['deviceName'] : null,
       active: data['active'] === true,
+      inputName: typeof data['inputName'] === 'string' ? data['inputName'] : null,
     };
   }
 

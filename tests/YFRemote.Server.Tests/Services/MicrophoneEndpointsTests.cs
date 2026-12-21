@@ -120,6 +120,15 @@ public sealed class MicrophoneEndpointsTests
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
+#if WINDOWS
+    [TestMethod]
+    [DataRow("CABLE Input (VB-Audio Virtual Cable)", "CABLE Output (VB-Audio Virtual Cable)")]
+    [DataRow("VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)", null)]
+    [DataRow(null, null)]
+    public void InputNameFor_OnlyNamesUnambiguousInputs(string? playback, string? expected) =>
+        Assert.AreEqual(expected, WindowsMicrophoneOutput.InputNameFor(playback));
+#endif
+
     private sealed class FakeMicrophoneOutput : IMicrophoneOutput
     {
         public int LastSampleRate { get; private set; }

@@ -29,6 +29,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -70,6 +71,8 @@ class RemoteWebActivity : Activity() {
     private var pageOrigin: String? = null
     // Sprache des Diktats, das auf die Mikrofon-Berechtigung wartet.
     private var pendingSpeechLang: String? = null
+    // WebView-Mikrofonanfrage (Tab "Bildschirm"), die auf RECORD_AUDIO wartet.
+    private var pendingAudioPermission: PermissionRequest? = null
     private var remoteOrigin: String? = null
     // Gepinnte CA eines HTTPS-PCs, null bei HTTP.
     @Volatile
@@ -203,6 +206,28 @@ class RemoteWebActivity : Activity() {
                     } catch (e: Exception) {
                         fileCallback = null
                         false
+                    }
+                }
+
+                // Ohne onPermissionRequest lehnt WebView getUserMedia() immer ab (Mikrofon im Tab
+                // "Bildschirm"). Durchgelassen wird nur Audio fuer genau das verbundene Zielgeraet.
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    if (!shouldGrantWebAudioPermission(request.origin?.toString(), origin, request.resources)) {
+                        request.deny()
+                        return
+                    }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        pendingAudioPermission?.deny()
+                        pendingAudioPermission = request
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WEB_AUDIO_REQUEST)
+                    }
+                }
+
+                override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                    if (pendingAudioPermission === request) {
+                        pendingAudioPermission = null
                     }
                 }
             }
@@ -509,13 +534,26 @@ class RemoteWebActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != AUDIO_REQUEST) return
-        val lang = pendingSpeechLang ?: return
-        pendingSpeechLang = null
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            startSpeech(lang)
-        } else {
-            sendSpeechError("not-allowed")
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            AUDIO_REQUEST -> {
+                val lang = pendingSpeechLang ?: return
+                pendingSpeechLang = null
+                if (granted) {
+                    startSpeech(lang)
+                } else {
+                    sendSpeechError("not-allowed")
+                }
+            }
+            WEB_AUDIO_REQUEST -> {
+                val request = pendingAudioPermission ?: return
+                pendingAudioPermission = null
+                if (granted) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    request.deny()
+                }
+            }
         }
     }
 
@@ -620,6 +658,8 @@ class RemoteWebActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pendingAudioPermission?.deny()
+        pendingAudioPermission = null
         speech?.destroy()
         if (::media.isInitialized) media.release()
         // Klingeln laeuft weiter (Stopp in der Benachrichtigung), es kann auch vom Hintergrunddienst kommen.
@@ -645,7 +685,30 @@ class RemoteWebActivity : Activity() {
         )
         private const val FILE_REQUEST = 1
         private const val AUDIO_REQUEST = 2
+        private const val WEB_AUDIO_REQUEST = 3
     }
+}
+
+internal const val WEB_AUDIO_RESOURCE = "android.webkit.resource.AUDIO_CAPTURE"
+
+internal fun normalizeOrigin(url: String): String? = runCatching {
+    val uri = java.net.URI(url)
+    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+    val authority = uri.rawAuthority ?: return null
+    "$scheme://$authority"
+}.getOrNull()
+
+internal fun shouldGrantWebAudioPermission(
+    requestOrigin: String?,
+    allowedOrigin: String?,
+    resources: Array<out String>?,
+): Boolean {
+    if (requestOrigin.isNullOrBlank() || allowedOrigin.isNullOrBlank() || resources.isNullOrEmpty()) {
+        return false
+    }
+    val request = normalizeOrigin(requestOrigin) ?: return false
+    val allowed = normalizeOrigin(allowedOrigin) ?: return false
+    return request == allowed && resources.contains(WEB_AUDIO_RESOURCE)
 }
 
 private fun originOf(url: String): String = Uri.parse(url).let { "${it.scheme}://${it.encodedAuthority}" }

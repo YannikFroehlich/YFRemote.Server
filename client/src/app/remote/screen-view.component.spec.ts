@@ -51,6 +51,12 @@ describe('ScreenViewComponent', () => {
     const sendAction = vi.fn();
     const openScreenAudio = vi.fn(async () => audioResponse);
     const screenQuality = signal<'performance' | 'balanced' | 'quality'>('balanced');
+    const microphoneAvailable = signal(true);
+    const readMicrophoneStatus = vi.fn(async () => ({
+      available: true,
+      deviceName: 'CABLE Input',
+      active: false,
+    }));
     const touchAvailable = signal(false);
     const screenTouch = signal(false);
     const context = {
@@ -92,6 +98,9 @@ describe('ScreenViewComponent', () => {
             sendAction,
             openScreenAudio,
             audioAvailable: signal(true),
+            microphoneAvailable,
+            readMicrophoneStatus,
+            microphoneWsUrl: () => 'wss://127.0.0.1:5443/microphone/ws?token=t',
             screenQuality,
             scrollSpeed: signal(1),
             invertScroll: signal(false),
@@ -131,6 +140,7 @@ describe('ScreenViewComponent', () => {
       readScreen,
       openScreenVideo,
       screenQuality,
+      readMicrophoneStatus,
       sendAction,
       openScreenAudio,
       context,
@@ -1549,5 +1559,73 @@ describe('ScreenViewComponent', () => {
     expect(sound.getAttribute('aria-checked')).toBe('false');
     expect(element.textContent).toContain('nicht abspielen');
     fixture.destroy();
+  });
+
+  it('restores the saved picture quality in the dropdown when re-entering the screen tab', async () => {
+    const first = await setup(new Blob(['jpeg']));
+    const firstSelect = first.element.querySelector<HTMLSelectElement>('.screen-view__quality')!;
+    firstSelect.value = 'quality';
+    firstSelect.dispatchEvent(new Event('change'));
+    expect(first.screenQuality()).toBe('quality');
+    first.fixture.destroy();
+
+    const reopened = TestBed.createComponent(ScreenViewComponent);
+    Object.defineProperty(reopened.nativeElement, 'clientWidth', { value: 400 });
+    await reopened.whenStable();
+    reopened.detectChanges();
+
+    const reopenedSelect = reopened.nativeElement.querySelector(
+      '.screen-view__quality',
+    ) as HTMLSelectElement;
+    expect(reopenedSelect.value).toBe('quality');
+    reopened.destroy();
+  });
+
+  it('shows a specific error when the PC microphone is already in use', async () => {
+    const { fixture, readMicrophoneStatus, element } = await setup(new Blob(['jpeg']));
+    readMicrophoneStatus.mockResolvedValueOnce({
+      available: true,
+      deviceName: 'CABLE Input',
+      active: true,
+    });
+    const mic = Array.from(element.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Mikrofon'),
+    )!;
+
+    mic.click();
+    await vi.waitFor(() =>
+      expect(element.textContent).toContain('bereits von einem anderen Gerät verwendet'),
+    );
+    fixture.destroy();
+  });
+
+  it('shows a permission error when getUserMedia rejects with NotAllowedError', async () => {
+    const { fixture, element } = await setup(new Blob(['jpeg']));
+    const originalMediaDevices = navigator.mediaDevices;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          const error = new Error('Permission denied');
+          error.name = 'NotAllowedError';
+          throw error;
+        },
+      },
+    });
+    try {
+      const mic = Array.from(element.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Mikrofon'),
+      )!;
+      mic.click();
+      await vi.waitFor(() =>
+        expect(element.textContent).toContain('Mikrofonzugriff wurde verweigert'),
+      );
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: originalMediaDevices,
+      });
+      fixture.destroy();
+    }
   });
 });

@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -252,6 +253,26 @@ export class ScreenViewComponent implements OnDestroy {
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
   private readonly image = viewChild<ElementRef<HTMLImageElement>>('image');
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
+  private readonly qualitySelect = viewChild<ElementRef<HTMLSelectElement>>('qualitySelect');
+  private readonly monitorSelect = viewChild<ElementRef<HTMLSelectElement>>('monitorSelect');
+  // Beim Tab-Wechsel wird die Ansicht neu aufgebaut; manche WebViews uebernehmen [selected] auf
+  // dynamischen @for-Optionen dann nicht zuverlaessig und springen auf den ersten Eintrag zurueck.
+  private readonly syncSelectsEffect = afterRenderEffect(() => {
+    const qualityEl = this.qualitySelect()?.nativeElement;
+    const quality = this.quality();
+    if (qualityEl && qualityEl.value !== quality) {
+      qualityEl.value = quality;
+    }
+
+    const monitorEl = this.monitorSelect()?.nativeElement;
+    const monitors = this.monitors();
+    if (monitorEl && monitors.length > 0) {
+      const selected = monitors.find((monitor) => this.isSelectedMonitor(monitor));
+      if (selected && monitorEl.value !== selected.id) {
+        monitorEl.value = selected.id;
+      }
+    }
+  });
   private readonly pointers = new Map<number, Point>();
   protected readonly touchSupported = this.remote.touchAvailable;
   protected readonly touchMode = computed(() => this.remote.touchAvailable() && this.remote.screenTouch());
@@ -1492,6 +1513,10 @@ export class ScreenViewComponent implements OnDestroy {
       this.micError.set(this.i18n.t('screen.micNoDevice'));
       return;
     }
+    if (status?.active) {
+      this.micError.set(this.i18n.t('screen.micBusy'));
+      return;
+    }
 
     try {
       const session = await startPhoneMicrophone(
@@ -1516,9 +1541,15 @@ export class ScreenViewComponent implements OnDestroy {
       this.micLevel.set(0);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      this.micError.set(
-        this.i18n.t(code === 'https-required' ? 'screen.micNeedsHttps' : 'screen.micFailed'),
-      );
+      const key =
+        code === 'https-required'
+          ? 'screen.micNeedsHttps'
+          : code === 'mic-permission-denied'
+            ? 'screen.micDenied'
+            : code === 'mic-not-found'
+              ? 'screen.micNotFound'
+              : 'screen.micFailed';
+      this.micError.set(this.i18n.t(key));
     }
   }
 

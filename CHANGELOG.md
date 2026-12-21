@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.2] - 2026-12-21
+
 ### Fixed
 
 - Android Screen tab microphone (`REMOTE-17`): added a native Android microphone bridge

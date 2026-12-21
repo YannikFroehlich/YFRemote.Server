@@ -10,6 +10,20 @@ export interface PhoneMicrophoneCallbacks {
   onClose(reason?: string): void;
 }
 
+export interface NativeMicBridge {
+  isAvailable?(): boolean;
+  start(token: string, sampleRate: number): boolean;
+  setMuted(muted: boolean): void;
+  stop(): void;
+}
+
+interface NativeMicEventDetail {
+  type?: string;
+  level?: number;
+  error?: string;
+  reason?: string;
+}
+
 export function floatToPcm16Le(samples: Float32Array): ArrayBuffer {
   const buffer = new ArrayBuffer(samples.length * 2);
   const view = new DataView(buffer);
@@ -36,17 +50,129 @@ export function computeAudioLevel(samples: Float32Array): number {
   return Math.min(1, rms * 4);
 }
 
-export async function startPhoneMicrophone(
-  buildWsUrl: (sampleRate: number, channels: number) => string | null,
+function getErrorName(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'name' in error) {
+    const value = (error as { name?: unknown }).name;
+    return typeof value === 'string' ? value : '';
+  }
+  return '';
+}
+
+function getNativeMicBridge(): NativeMicBridge | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const bridge = (window as unknown as { YFRemoteMic?: NativeMicBridge }).YFRemoteMic;
+  if (!bridge || typeof bridge.start !== 'function') {
+    return null;
+  }
+  if (typeof bridge.isAvailable === 'function' && !bridge.isAvailable()) {
+    return null;
+  }
+  return bridge;
+}
+
+function extractToken(wsUrl: string): string | null {
+  try {
+    return new URL(wsUrl).searchParams.get('token');
+  } catch {
+    return null;
+  }
+}
+
+async function startNativeMicrophone(
+  bridge: NativeMicBridge,
+  token: string,
   callbacks: PhoneMicrophoneCallbacks,
 ): Promise<PhoneMicrophoneSession> {
-  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-    throw new Error('https-required');
-  }
+  let stopped = false;
+  let started = false;
 
-  let stream: MediaStream;
+  return await new Promise<PhoneMicrophoneSession>((resolve, reject) => {
+    const detach = (): void => {
+      window.removeEventListener('yfremote-mic', onEvent as EventListener);
+    };
+
+    const cleanup = (notify: boolean, reason?: string): void => {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      detach();
+      callbacks.onLevel(0);
+      if (notify) {
+        callbacks.onClose(reason);
+      }
+    };
+
+    const session: PhoneMicrophoneSession = {
+      setMuted(nextMuted: boolean): void {
+        if (stopped) {
+          return;
+        }
+        bridge.setMuted(nextMuted);
+        if (nextMuted) {
+          callbacks.onLevel(0);
+        }
+      },
+      stop(): void {
+        if (stopped) {
+          return;
+        }
+        cleanup(false);
+        bridge.stop();
+      },
+    };
+
+    const onEvent = (event: Event): void => {
+      const detail = (event as CustomEvent<NativeMicEventDetail>).detail;
+      if (!detail || stopped) {
+        return;
+      }
+
+      if (detail.type === 'started' && !started) {
+        started = true;
+        resolve(session);
+        return;
+      }
+
+      if (detail.type === 'level' && started && typeof detail.level === 'number') {
+        callbacks.onLevel(Math.max(0, Math.min(1, detail.level)));
+        return;
+      }
+
+      if (detail.type === 'error') {
+        const code = detail.error || 'native-mic-failed';
+        if (!started) {
+          cleanup(false);
+          reject(new Error(code));
+        } else {
+          cleanup(true, code);
+        }
+        return;
+      }
+
+      if (detail.type === 'close') {
+        if (!started) {
+          cleanup(false);
+          reject(new Error(detail.reason || 'ws-failed'));
+        } else {
+          cleanup(true, detail.reason);
+        }
+      }
+    };
+
+    window.addEventListener('yfremote-mic', onEvent as EventListener);
+    if (!bridge.start(token, 48000)) {
+      cleanup(false);
+      reject(new Error('native-mic-unavailable'));
+    }
+  });
+}
+
+async function openUserMediaAudio(): Promise<MediaStream> {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    return await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
         echoCancellation: true,
@@ -55,14 +181,45 @@ export async function startPhoneMicrophone(
       },
     });
   } catch (error) {
-    const name = error instanceof Error ? error.name : '';
+    const name = getErrorName(error);
+    if (name === 'OverconstrainedError' || name === 'NotReadableError' || name === 'AbortError') {
+      // Manche WebViews/Headsets lehnen feste Audio-Constraints ab; einfacher Rueckfall rettet die Aufnahme.
+      return await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+    throw error;
+  }
+}
+
+export async function startPhoneMicrophone(
+  buildWsUrl: (sampleRate: number, channels: number) => string | null,
+  callbacks: PhoneMicrophoneCallbacks,
+): Promise<PhoneMicrophoneSession> {
+  const nativeBridge = getNativeMicBridge();
+  if (nativeBridge !== null) {
+    const wsUrl = buildWsUrl(48000, 1);
+    const token = wsUrl ? extractToken(wsUrl) : null;
+    if (!token) {
+      throw new Error('no-connection');
+    }
+    return await startNativeMicrophone(nativeBridge, token, callbacks);
+  }
+
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error('https-required');
+  }
+
+  let stream: MediaStream;
+  try {
+    stream = await openUserMediaAudio();
+  } catch (error) {
+    const name = getErrorName(error);
     if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
       throw new Error('mic-permission-denied');
     }
     if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
       throw new Error('mic-not-found');
     }
-    throw error;
+    throw new Error(name || 'mic-capture-failed');
   }
 
   const AudioCtor =

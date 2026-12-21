@@ -21,6 +21,15 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Android Screen tab microphone (`REMOTE-17`): added a native Android microphone bridge
+  (`window.YFRemoteMic`, `NativeMicrophoneStreamer`) using `AudioRecord` + OkHttp WebSocket with
+  the pinned local CA (`PinnedCa`) so phone-to-PC microphone streaming works reliably over HTTPS,
+  HTTP, and USB without hitting Android WebView's `getUserMedia`/TLS restrictions. Added
+  `MODIFY_AUDIO_SETTINGS` permission, browser `getUserMedia` fallback constraints, diagnostic error
+  codes in the client, and server-side rejection logging in `/microphone/ws`.
+
 ## [2.86.1] - 2026-12-21
 
 ### Fixed

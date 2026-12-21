@@ -73,6 +73,11 @@ class RemoteWebActivity : Activity() {
     private var pendingSpeechLang: String? = null
     // WebView-Mikrofonanfrage (Tab "Bildschirm"), die auf RECORD_AUDIO wartet.
     private var pendingAudioPermission: PermissionRequest? = null
+    // Nativer Mikrofon-Stream (Tab "Bildschirm" ueber YFRemoteMic).
+    private var nativeMic: NativeMicrophoneStreamer? = null
+    private var pendingMicStart: PendingMicStart? = null
+    @Volatile
+    private var destroyed = false
     private var remoteOrigin: String? = null
     // Gepinnte CA eines HTTPS-PCs, null bei HTTP.
     @Volatile
@@ -135,6 +140,9 @@ class RemoteWebActivity : Activity() {
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                     pageOrigin = originOf(url)
                     captureVolumeKeys = false
+                    if (pageOrigin != origin) {
+                        stopNativeMic()
+                    }
                 }
 
                 override fun onPageFinished(view: WebView, url: String) = copyToken()
@@ -159,6 +167,7 @@ class RemoteWebActivity : Activity() {
             addJavascriptInterface(SpeechBridge(), "YFRemoteSpeech")
             addJavascriptInterface(MediaBridge(origin), "YFRemoteMedia")
             addJavascriptInterface(RingBridge(origin), "YFRemoteRing")
+            addJavascriptInterface(MicBridge(origin), "YFRemoteMic")
             addJavascriptInterface(TabletBridge(origin), "YFRemoteTablet")
             addJavascriptInterface(DisplayBridge(origin), "YFRemoteDisplay")
             // Ohne onShowFileChooser tut ein <input type="file"> im WebView nichts ("Datei senden"),
@@ -212,22 +221,26 @@ class RemoteWebActivity : Activity() {
                 // Ohne onPermissionRequest lehnt WebView getUserMedia() immer ab (Mikrofon im Tab
                 // "Bildschirm"). Durchgelassen wird nur Audio fuer genau das verbundene Zielgeraet.
                 override fun onPermissionRequest(request: PermissionRequest) {
-                    if (!shouldGrantWebAudioPermission(request.origin?.toString(), origin, request.resources)) {
-                        request.deny()
-                        return
-                    }
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                    } else {
-                        pendingAudioPermission?.deny()
-                        pendingAudioPermission = request
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WEB_AUDIO_REQUEST)
+                    runOnUiThread {
+                        if (!shouldGrantWebAudioPermission(request.origin?.toString(), origin, request.resources)) {
+                            request.deny()
+                            return@runOnUiThread
+                        }
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                        } else {
+                            pendingAudioPermission?.deny()
+                            pendingAudioPermission = request
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WEB_AUDIO_REQUEST)
+                        }
                     }
                 }
 
                 override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                    if (pendingAudioPermission === request) {
-                        pendingAudioPermission = null
+                    runOnUiThread {
+                        if (pendingAudioPermission === request) {
+                            pendingAudioPermission = null
+                        }
                     }
                 }
             }
@@ -448,6 +461,102 @@ class RemoteWebActivity : Activity() {
         }
     }
 
+    // Handy-Mikrofon im Tab "Bildschirm": WebView verweigert getUserMedia/WebSocket ueber
+    // selbstsigniertes HTTPS und HTTP - nativ per AudioRecord + OkHttp (mit PinnedCa) laeuft es
+    // unabhaengig von der WebView-TLS-Pruefung (client/src/app/remote/phone-microphone.ts).
+    private inner class MicBridge(private val origin: String) {
+        @JavascriptInterface
+        fun isAvailable(): Boolean = pageOrigin == origin
+
+        @JavascriptInterface
+        fun start(token: String, sampleRate: Int): Boolean {
+            if (pageOrigin != origin || token.isBlank()) return false
+            val rate = if (sampleRate in 8000..96000) sampleRate else NativeMicrophoneStreamer.DEFAULT_SAMPLE_RATE
+            runOnUiThread {
+                if (destroyed || pageOrigin != origin) return@runOnUiThread
+                startNativeMic(origin, token, rate)
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun setMuted(muted: Boolean) {
+            runOnUiThread { nativeMic?.setMuted(muted) }
+        }
+
+        @JavascriptInterface
+        fun stop() {
+            runOnUiThread { stopNativeMic() }
+        }
+    }
+
+    private fun startNativeMic(origin: String, token: String, sampleRate: Int) {
+        stopNativeMic()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingMicStart = PendingMicStart(origin, token, sampleRate)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), NATIVE_MIC_REQUEST)
+            return
+        }
+        lateinit var streamer: NativeMicrophoneStreamer
+        streamer = NativeMicrophoneStreamer(
+            origin = origin,
+            ca = ca,
+            token = token,
+            requestedSampleRate = sampleRate,
+            onStarted = {
+                runOnUiThread {
+                    if (!destroyed && nativeMic === streamer) {
+                        sendMicEvent(JSONObject().put("type", "started"))
+                    }
+                }
+            },
+            onLevel = { level ->
+                runOnUiThread {
+                    if (!destroyed && nativeMic === streamer) {
+                        sendMicEvent(JSONObject().put("type", "level").put("level", level))
+                    }
+                }
+            },
+            onError = { code, detail ->
+                runOnUiThread {
+                    if (!destroyed && nativeMic === streamer) {
+                        nativeMic = null
+                        val payload = JSONObject().put("type", "error").put("error", code)
+                        if (!detail.isNullOrBlank()) payload.put("detail", detail)
+                        sendMicEvent(payload)
+                    }
+                }
+            },
+            onClose = { reason ->
+                runOnUiThread {
+                    if (!destroyed && nativeMic === streamer) {
+                        nativeMic = null
+                        val payload = JSONObject().put("type", "close")
+                        if (!reason.isNullOrBlank()) payload.put("reason", reason)
+                        sendMicEvent(payload)
+                    }
+                }
+            },
+        )
+        nativeMic = streamer
+        streamer.start()
+    }
+
+    private fun stopNativeMic() {
+        pendingMicStart = null
+        val active = nativeMic
+        nativeMic = null
+        active?.stop()
+    }
+
+    private fun sendMicEvent(detail: JSONObject) {
+        if (destroyed) return
+        webView.evaluateJavascript(
+            "dispatchEvent(new CustomEvent('yfremote-mic',{detail:$detail}))",
+            null,
+        )
+    }
+
     private fun sendMedia(detail: JSONObject) {
         webView.evaluateJavascript("dispatchEvent(new CustomEvent('yfremote-media',{detail:$detail}))", null)
     }
@@ -554,6 +663,15 @@ class RemoteWebActivity : Activity() {
                     request.deny()
                 }
             }
+            NATIVE_MIC_REQUEST -> {
+                val pending = pendingMicStart ?: return
+                pendingMicStart = null
+                if (granted && !destroyed && pageOrigin == pending.origin) {
+                    startNativeMic(pending.origin, pending.token, pending.sampleRate)
+                } else {
+                    sendMicEvent(JSONObject().put("type", "error").put("error", "mic-permission-denied"))
+                }
+            }
         }
     }
 
@@ -658,6 +776,8 @@ class RemoteWebActivity : Activity() {
     }
 
     override fun onDestroy() {
+        destroyed = true
+        stopNativeMic()
         pendingAudioPermission?.deny()
         pendingAudioPermission = null
         speech?.destroy()
@@ -667,6 +787,12 @@ class RemoteWebActivity : Activity() {
         webView.destroy()
         super.onDestroy()
     }
+
+    private data class PendingMicStart(
+        val origin: String,
+        val token: String,
+        val sampleRate: Int,
+    )
 
     companion object {
         const val EXTRA_URL = "url"
@@ -686,6 +812,7 @@ class RemoteWebActivity : Activity() {
         private const val FILE_REQUEST = 1
         private const val AUDIO_REQUEST = 2
         private const val WEB_AUDIO_REQUEST = 3
+        private const val NATIVE_MIC_REQUEST = 4
     }
 }
 

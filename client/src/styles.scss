@@ -3786,6 +3786,13 @@ a.secondary-button {
   gap: 8px;
 }
 
+.mic-target {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
 .mic-mute-switch[aria-checked='true'] {
   border-color: rgba(239, 68, 68, 0.55);
   color: #f87171;

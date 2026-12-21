@@ -13,7 +13,8 @@ public sealed class LinuxMicrophoneOutput : IMicrophoneOutput
     public MicrophoneOutputStatus GetStatus()
     {
         var available = HasPactl();
-        return new MicrophoneOutputStatus(available, available ? SourceDescription : null, active);
+        var name = available ? SourceDescription : null;
+        return new MicrophoneOutputStatus(available, name, active, name);
     }
 
     public async Task<IMicrophoneSession> OpenAsync(int sampleRate, int channels, CancellationToken cancellationToken)

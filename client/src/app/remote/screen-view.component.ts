@@ -1548,8 +1548,11 @@ export class ScreenViewComponent implements OnDestroy {
             ? 'screen.micDenied'
             : code === 'mic-not-found'
               ? 'screen.micNotFound'
-              : 'screen.micFailed';
-      this.micError.set(this.i18n.t(key));
+              : code === 'mic-busy'
+                ? 'screen.micBusy'
+                : 'screen.micFailed';
+      const message = this.i18n.t(key);
+      this.micError.set(key === 'screen.micFailed' && code ? `${message} (${code})` : message);
     }
   }
 

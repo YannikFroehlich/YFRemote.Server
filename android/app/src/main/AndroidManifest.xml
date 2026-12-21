@@ -23,9 +23,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
-    <!-- Diktieren in RemoteWebActivity (SpeechRecognizer). Die queries machen den Erkennungsdienst
-         ab Android 11 sichtbar, sonst meldet isRecognitionAvailable immer false. -->
+    <!-- Diktieren (SpeechRecognizer) und Handy-Mikrofon (AudioRecord / WebView) in RemoteWebActivity.
+         Die queries machen den Erkennungsdienst ab Android 11 sichtbar, sonst meldet
+         isRecognitionAvailable immer false. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />

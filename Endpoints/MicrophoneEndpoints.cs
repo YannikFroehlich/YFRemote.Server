@@ -39,6 +39,10 @@ internal static class MicrophoneEndpoints
         {
             if (context.Request.Headers.Origin.Count > 0 && !RequestGuards.IsAllowedOrigin(context.Request))
             {
+                app.Logger.LogWarning(
+                    "Microphone WebSocket rejected: disallowed Origin {Origin} from {RemoteIp}.",
+                    context.Request.Headers.Origin.ToString(),
+                    context.Connection.RemoteIpAddress);
                 await RequestGuards.WriteOriginRejectedAsync(context.Response);
                 return;
             }
@@ -47,6 +51,9 @@ internal static class MicrophoneEndpoints
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
             if (!pairing.TryValidateToken(token, out var deviceId, out var permissions))
             {
+                app.Logger.LogWarning(
+                    "Microphone WebSocket rejected: invalid pairing token from {RemoteIp}.",
+                    context.Connection.RemoteIpAddress);
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 await context.Response.WriteAsync("Pairing required.");
                 return;
@@ -54,6 +61,9 @@ internal static class MicrophoneEndpoints
 
             if (!permissions.HasFlag(DevicePermissions.Screen))
             {
+                app.Logger.LogWarning(
+                    "Microphone WebSocket rejected: device {DeviceId} lacks Screen permission.",
+                    deviceId);
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsync("Not allowed for this device.");
                 return;
@@ -61,12 +71,14 @@ internal static class MicrophoneEndpoints
 
             if (context.RequestServices.GetService<IMicrophoneOutput>() is not { } output)
             {
+                app.Logger.LogWarning("Microphone WebSocket rejected: IMicrophoneOutput is not registered.");
                 context.Response.StatusCode = StatusCodes.Status501NotImplemented;
                 return;
             }
 
             if (!context.WebSockets.IsWebSocketRequest)
             {
+                app.Logger.LogWarning("Microphone WebSocket rejected: non-WebSocket request from {DeviceId}.", deviceId);
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return;
             }
@@ -81,6 +93,22 @@ internal static class MicrophoneEndpoints
             }
             catch (MicrophoneUnavailableException exception)
             {
+                app.Logger.LogWarning(
+                    "Microphone WebSocket rejected for {DeviceId}: {Reason}",
+                    deviceId,
+                    exception.Message);
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(new { error = exception.Message }, context.RequestAborted);
+                return;
+            }
+            catch (Exception exception)
+            {
+                app.Logger.LogError(
+                    exception,
+                    "Microphone output failed to open for {DeviceId} ({SampleRate} Hz, {Channels} ch).",
+                    deviceId,
+                    rate,
+                    ch);
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 await context.Response.WriteAsJsonAsync(new { error = exception.Message }, context.RequestAborted);
                 return;

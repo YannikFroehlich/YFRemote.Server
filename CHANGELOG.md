@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.3] - 2026-12-21
+
 ### Fixed
 
 - Screen tab microphone (`REMOTE-18`): while the microphone is on, the client now says which

@@ -35,7 +35,8 @@ internal static class MicrophoneEndpoints
                 context.RequestAborted);
         });
 
-        app.MapGet("/microphone/ws", async (HttpContext context, int? sampleRate, int? channels) =>
+        // Map statt MapGet: ueber HTTP/2 (HTTPS im Browser) kommt ein WebSocket als CONNECT.
+        app.Map("/microphone/ws", async (HttpContext context, int? sampleRate, int? channels) =>
         {
             if (context.Request.Headers.Origin.Count > 0 && !RequestGuards.IsAllowedOrigin(context.Request))
             {

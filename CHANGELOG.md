@@ -23,6 +23,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
+- Phone/PC microphone over HTTPS failed with `ws-failed`: browsers and the Windows device
+  window open the WebSocket over HTTP/2 (`CONNECT`), which `/microphone/ws` did not accept.
+
+## [2.86.3] - 2026-12-21
+
+### Fixed
+
 - Screen tab microphone (`REMOTE-18`): while the microphone is on, the client now says which
   input to select on the PC (e.g. `CABLE Output`, `YFRemote-Mikrofon`). For other virtual
   devices such as Voicemeeter it names the playback device the audio is sent to.

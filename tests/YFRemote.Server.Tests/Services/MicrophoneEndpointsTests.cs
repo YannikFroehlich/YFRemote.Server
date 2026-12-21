@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
@@ -128,6 +129,18 @@ public sealed class MicrophoneEndpointsTests
     public void InputNameFor_OnlyNamesUnambiguousInputs(string? playback, string? expected) =>
         Assert.AreEqual(expected, WindowsMicrophoneOutput.InputNameFor(playback));
 #endif
+
+    // HTTP/2 schickt WebSockets als CONNECT; eine auf GET beschraenkte Route passt dann nicht.
+    [TestMethod]
+    public void MicrophoneWebSocketRoute_IsNotRestrictedToGet()
+    {
+        var endpoint = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Single(route => route.RoutePattern.RawText == "/microphone/ws");
+
+        Assert.IsNull(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>());
+    }
 
     private sealed class FakeMicrophoneOutput : IMicrophoneOutput
     {

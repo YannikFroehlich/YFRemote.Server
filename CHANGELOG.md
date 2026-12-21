@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.4] - 2026-12-21
+
 ### Fixed
 
 - Phone/PC microphone over HTTPS failed with `ws-failed`: browsers and the Windows device

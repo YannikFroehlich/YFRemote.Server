@@ -530,12 +530,12 @@ export class RemoteService implements OnDestroy {
 
   saveScreenMonitor(monitor: string): void {
     this.screenMonitorSignal.set(monitor);
-    this.storage?.setItem(SCREEN_MONITOR_STORAGE_KEY, monitor);
+    this.writeStorage(SCREEN_MONITOR_STORAGE_KEY, monitor);
   }
 
   saveScreenQuality(quality: ScreenQuality): void {
     this.screenQualitySignal.set(quality);
-    this.storage?.setItem(SCREEN_QUALITY_STORAGE_KEY, quality);
+    this.writeStorage(SCREEN_QUALITY_STORAGE_KEY, quality);
   }
 
   saveScreenTouch(enabled: boolean): void {
@@ -1911,6 +1911,14 @@ export class RemoteService implements OnDestroy {
 
   private readStorage(key: string): string | null {
     return this.storage?.getItem(key) ?? null;
+  }
+
+  private writeStorage(key: string, value: string): void {
+    try {
+      this.storage?.setItem(key, value);
+    } catch {
+      // Speicher gesperrt oder voll; der Wert im Signal bleibt fuer die Sitzung erhalten.
+    }
   }
 
   private persistMouseSensitivity(sensitivity: number): void {

@@ -153,24 +153,34 @@
       <span>{{ i18n.t('tablet.fingerTouch') }}</span>
     </button>
     <select
+      #pressureCurveSelect
       class="screen-view__quality"
       [attr.aria-label]="i18n.t('tablet.pressureCurve')"
       (change)="selectPressureCurve($event)"
     >
       @for (curve of pressureCurves; track curve) {
-        <option [value]="curve" [selected]="curve === pressureCurve()">
+        <option
+          [value]="curve"
+          [selected]="curve === pressureCurve()"
+          [attr.selected]="curve === pressureCurve() ? '' : null"
+        >
           {{ i18n.t('tablet.pressureCurve.' + curve) }}
         </option>
       }
     </select>
     @if (showScreen()) {
       <select
+        #qualitySelect
         class="screen-view__quality"
         [attr.aria-label]="i18n.t('screen.quality')"
         (change)="selectQuality($event)"
       >
         @for (option of qualities; track option) {
-          <option [value]="option" [selected]="option === quality()">
+          <option
+            [value]="option"
+            [selected]="option === quality()"
+            [attr.selected]="option === quality() ? '' : null"
+          >
             {{ i18n.t('screen.quality.' + option) }}
           </option>
         }
@@ -178,12 +188,17 @@
     }
     @if (monitors().length > 1) {
       <select
+        #monitorSelect
         class="screen-view__quality"
         [attr.aria-label]="i18n.t('screen.monitor')"
         (change)="selectMonitor($event)"
       >
         @for (option of monitors(); track option.id) {
-          <option [value]="option.id" [selected]="isSelectedMonitor(option)">
+          <option
+            [value]="option.id"
+            [selected]="isSelectedMonitor(option)"
+            [attr.selected]="isSelectedMonitor(option) ? '' : null"
+          >
             {{
               i18n.t(option.primary ? 'screen.monitor.primary' : 'screen.monitor.other', {
                 number: $index + 1,

@@ -787,6 +787,18 @@ export const TRANSLATIONS = {
     de: 'Das Mikrofon konnte nicht gestartet werden.',
     en: 'The microphone could not be started.',
   },
+  'screen.micDenied': {
+    de: 'Mikrofonzugriff wurde verweigert.',
+    en: 'Microphone access was denied.',
+  },
+  'screen.micNotFound': {
+    de: 'Auf diesem Gerät wurde kein Mikrofon gefunden.',
+    en: 'No microphone was found on this device.',
+  },
+  'screen.micBusy': {
+    de: 'Das PC-Mikrofon wird bereits von einem anderen Gerät verwendet.',
+    en: 'The PC microphone is already in use by another device.',
+  },
   'screen.micNoDevice': {
     de: 'Auf dem PC wurde kein virtuelles Audiogerät gefunden (z. B. VB-Cable oder Voicemeeter).',
     en: 'No virtual audio device was found on the PC (e.g. VB-Cable or Voicemeeter).',

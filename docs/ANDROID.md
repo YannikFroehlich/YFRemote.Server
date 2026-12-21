@@ -76,7 +76,10 @@ hands "Laden" on a file offer to it (`DOWNLOAD_BRIDGE`) instead of fetching: the
 `Downloads/YFRemote`), only for URLs on the loaded target's own origin. The WebView refuses the
 microphone over `http://`, so dictation goes through a second bridge, `window.YFRemoteSpeech`:
 the app recognizes speech with Android's `SpeechRecognizer` (asking for `RECORD_AUDIO` on first
-use) and answers with `yfremote-speech` events (`SPEECH_BRIDGE` in the Client). Files that only
+use) and answers with `yfremote-speech` events (`SPEECH_BRIDGE` in the Client). Over HTTPS (or the
+USB tunnel on `127.0.0.1`), `RemoteWebActivity`'s `WebChromeClient.onPermissionRequest` also grants
+`RESOURCE_AUDIO_CAPTURE` exclusively for the paired target's origin (requesting `RECORD_AUDIO` on
+first use) so the Screen tab's phone microphone works inside the app. Files that only
 exist in the Client (the settings dialog's JSON exports, an image fetched from the PC clipboard)
 have no URL for `DownloadManager`, so the Client's `FILE_SAVER` hands them to
 `YFRemoteDownloads.save(fileName, mimeType, base64)`, which writes them through

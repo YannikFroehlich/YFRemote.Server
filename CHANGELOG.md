@@ -23,6 +23,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
+- Clicking the "Datei empfangen" notification on the PC did nothing. It now opens the target folder
+  in Explorer with the received file selected (REMOTE-19).
+
+## [2.86.4] - 2026-12-21
+
+### Fixed
+
 - Phone/PC microphone over HTTPS failed with `ws-failed`: browsers and the Windows device
   window open the WebSocket over HTTP/2 (`CONNECT`), which `/microphone/ws` did not accept.
 

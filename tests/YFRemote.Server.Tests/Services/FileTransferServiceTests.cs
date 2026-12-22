@@ -31,13 +31,13 @@ public sealed class FileTransferServiceTests
     public async Task SaveFileAsync_WritesFileAndRaisesFileReceived()
     {
         var service = CreateService();
-        string? receivedFileName = null;
-        service.FileReceived += name => receivedFileName = name;
+        string? receivedPath = null;
+        service.FileReceived += path => receivedPath = path;
 
         var savedFileName = await SaveText(service, "hallo.txt", "Hallo Welt");
 
         Assert.AreEqual("hallo.txt", savedFileName);
-        Assert.AreEqual("hallo.txt", receivedFileName);
+        Assert.AreEqual(Path.Combine(testDirectory, "hallo.txt"), receivedPath);
         Assert.AreEqual("Hallo Welt", await File.ReadAllTextAsync(Path.Combine(testDirectory, "hallo.txt")));
     }
 

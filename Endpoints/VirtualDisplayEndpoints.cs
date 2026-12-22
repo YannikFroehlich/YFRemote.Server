@@ -13,7 +13,7 @@ internal static class VirtualDisplayEndpoints
     {
         app.MapGet("/display/virtual", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -25,7 +25,7 @@ internal static class VirtualDisplayEndpoints
                 return;
             }
 
-            await context.Response.WriteAsJsonAsync(ToResponse(service.GetStatus()), context.RequestAborted);
+            await context.Response.WriteAsJsonAsync(ToResponse(service.GetStatus(), deviceId), context.RequestAborted);
         });
 
         app.MapPost("/display/virtual", async context =>
@@ -66,7 +66,7 @@ internal static class VirtualDisplayEndpoints
             try
             {
                 var status = await service.StartAsync(request, context.RequestAborted);
-                await context.Response.WriteAsJsonAsync(ToResponse(status), context.RequestAborted);
+                await context.Response.WriteAsJsonAsync(ToResponse(status, deviceId), context.RequestAborted);
             }
             catch (VirtualDisplayUnavailableException exception)
             {
@@ -103,7 +103,7 @@ internal static class VirtualDisplayEndpoints
 
         app.MapPost("/display/virtual/configure-120hz", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -118,7 +118,7 @@ internal static class VirtualDisplayEndpoints
             try
             {
                 var status = await service.ConfigureHighRefreshAsync(context.RequestAborted);
-                await context.Response.WriteAsJsonAsync(ToResponse(status), context.RequestAborted);
+                await context.Response.WriteAsJsonAsync(ToResponse(status, deviceId), context.RequestAborted);
             }
             catch (VirtualDisplayUnavailableException exception)
             {
@@ -136,7 +136,7 @@ internal static class VirtualDisplayEndpoints
 
         app.MapDelete("/display/virtual", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Screen, originOptional: true) is not { } deviceId)
             {
                 return;
             }
@@ -148,12 +148,14 @@ internal static class VirtualDisplayEndpoints
                 return;
             }
 
-            service.Stop();
+            // Verlaesst ein Geraet den Tab, nimmt es nur seinen eigenen Monitor mit; der Stopp-Knopf
+            // schickt kein "own" und entfernt ihn immer.
+            service.Stop(context.Request.Query.ContainsKey("own") ? deviceId.ToString() : null);
             context.Response.StatusCode = StatusCodes.Status204NoContent;
         });
     }
 
-    private static object ToResponse(VirtualDisplayStatus status) => new
+    private static object ToResponse(VirtualDisplayStatus status, Guid deviceId) => new
     {
         driverInstalled = status.DriverInstalled,
         active = status.Active,
@@ -163,6 +165,7 @@ internal static class VirtualDisplayEndpoints
         refreshRate = status.RefreshRate,
         position = status.Position,
         highRefreshConfigured = status.HighRefreshConfigured,
+        owned = status.OwnerDeviceId == deviceId.ToString(),
         supportedModes = status.SupportedModes.Select(mode => new
         {
             width = mode.Width,

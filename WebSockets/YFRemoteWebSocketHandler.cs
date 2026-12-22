@@ -26,6 +26,19 @@ public sealed class YFRemoteWebSocketHandler(
     internal const int MaxMessagesPerRateLimitWindow = 300;
     private static readonly TimeSpan RateLimitWindow = TimeSpan.FromSeconds(1);
 
+    // Eingaben, die auf einen noch laufenden Text warten duerfen.
+    private const int MaxQueuedInputs = 1000;
+
+    // Alles, was an die Eingabe am PC geht oder das Fenster davor wechselt und deshalb die
+    // Reihenfolge zum Text halten muss.
+    private static readonly HashSet<string> OrderedInputs =
+    [
+        "key", "hotkey", "redo",
+        "mousemove", "mouseclick", "mousedown", "mouseup", "mousescroll", "mousezoom",
+        "screenclick", "screenmove", "touch", "pen",
+        "launch", "focuswindow", "minimizewindow", "closewindow", "killwindow", "lock",
+    ];
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -97,6 +110,61 @@ public sealed class YFRemoteWebSocketHandler(
             connectionRegistry.PushRequested += OnPushRequested;
         }
 
+        // Tippen dauert am PC 30 ms je Zeichen, bis zu 15 s je Text. Liefe es hier in der Schleife,
+        // bliebe so lange auch jedes "ping" liegen und das Geraet hielte die Verbindung fuer tot.
+        // Tasten und Klicks warten weiter auf den Text davor: sonst landete ein Klick auf "Senden"
+        // oder ein ENTER mitten im Text. Mausbewegungen warten nur, wenn schon ein Klick wartet -
+        // der traefe sonst die falsche Stelle.
+        var typing = Task.CompletedTask;
+        var queuedInputs = 0;
+        var onlyTextQueued = true;
+        bool MustQueue(RemoteActionRequest? request)
+        {
+            if (typing.IsCompleted)
+            {
+                queuedInputs = 0;
+                onlyTextQueued = true;
+            }
+
+            var type = request?.Type?.Trim().ToLowerInvariant();
+            if (type == "text")
+            {
+                return true;
+            }
+
+            if (typing.IsCompleted
+                || !OrderedInputs.Contains(type ?? "")
+                || (onlyTextQueued && type is "mousemove" or "mousescroll" or "mousezoom"))
+            {
+                return false;
+            }
+
+            onlyTextQueued = false;
+            return true;
+        }
+
+        async Task HandleAfterAsync(Task previous, RemoteActionRequest? request)
+        {
+            await previous;
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            RemoteActionResponse response;
+            try
+            {
+                response = await Task.Run(() => HandleRequest(request, session));
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Queued input action failed: {Client}", client);
+                response = RemoteActionResponse.Fail("Action failed.") with { RequestId = request?.RequestId };
+            }
+
+            await SendPushAsync(socket, sendLock, response, client, cancellationToken);
+        }
+
         try
         {
             await SendJsonAsync(socket, sendLock, new AccessMessage(permissions), cancellationToken);
@@ -121,6 +189,7 @@ public sealed class YFRemoteWebSocketHandler(
                 }
 
                 RemoteActionResponse response;
+                RemoteActionRequest? request = null;
                 if (!rateLimiter.TryAcquire()
                     && TryReadRequest(receivedMessage.Payload) is var rejected
                     && !IsRelease(rejected))
@@ -131,10 +200,28 @@ public sealed class YFRemoteWebSocketHandler(
                         RequestId = rejected?.RequestId
                     };
                 }
+                else if (receivedMessage.ErrorResponse is { } error)
+                {
+                    response = error;
+                }
+                else if (!TryParse(receivedMessage.Payload!.Value, out request))
+                {
+                    response = RemoteActionResponse.Fail("Invalid JSON.");
+                }
+                else if (MustQueue(request))
+                {
+                    // Wer trotz voller Schlange weiterschickt, wartet wieder wie frueher.
+                    if (++queuedInputs > MaxQueuedInputs)
+                    {
+                        await typing;
+                    }
+
+                    typing = HandleAfterAsync(typing, request);
+                    continue;
+                }
                 else
                 {
-                    response = receivedMessage.ErrorResponse
-                        ?? HandleMessage(receivedMessage.Payload!.Value, session);
+                    response = HandleRequest(request, session);
                 }
 
                 await SendJsonAsync(socket, sendLock, response, cancellationToken);
@@ -150,6 +237,8 @@ public sealed class YFRemoteWebSocketHandler(
         }
         finally
         {
+            // Die Sitzung laesst gleich gedrueckte Tasten los - erst muss alles Eingereihte durch sein.
+            await typing;
             fileOfferService.Offered -= OnFileOffered;
             if (connectionRegistry is not null)
             {
@@ -170,32 +259,38 @@ public sealed class YFRemoteWebSocketHandler(
         }
     }
 
-    private RemoteActionResponse HandleMessage(ReadOnlyMemory<byte> message, RemoteActionSession session)
+    private bool TryParse(ReadOnlyMemory<byte> message, out RemoteActionRequest? request)
     {
         var json = Encoding.UTF8.GetString(message.Span);
         logger.LogDebug("Received WebSocket action payload: {Payload}", json);
 
         try
         {
-            var request = JsonSerializer.Deserialize<RemoteActionRequest>(json, JsonOptions);
-            var response = actionHandler.Handle(request, session);
-
-            if (response.Success)
-            {
-                logger.LogDebug("WebSocket action succeeded.");
-            }
-            else
-            {
-                logger.LogWarning("WebSocket action failed: {Error}", response.Error);
-            }
-
-            return response;
+            request = JsonSerializer.Deserialize<RemoteActionRequest>(json, JsonOptions);
+            return true;
         }
         catch (JsonException ex)
         {
             logger.LogWarning(ex, "Invalid WebSocket JSON payload.");
-            return RemoteActionResponse.Fail("Invalid JSON.");
+            request = null;
+            return false;
         }
+    }
+
+    private RemoteActionResponse HandleRequest(RemoteActionRequest? request, RemoteActionSession session)
+    {
+        var response = actionHandler.Handle(request, session);
+
+        if (response.Success)
+        {
+            logger.LogDebug("WebSocket action succeeded.");
+        }
+        else
+        {
+            logger.LogWarning("WebSocket action failed: {Error}", response.Error);
+        }
+
+        return response;
     }
 
     // Die requestId gehoert auch in die Ablehnung, sonst wartet der Client auf die Antwort zu

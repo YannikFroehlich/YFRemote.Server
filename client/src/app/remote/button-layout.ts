@@ -30,7 +30,23 @@ export const MAX_CUSTOM_BUTTONS = 40;
 export const MAX_LABEL_LENGTH = 14;
 export const MAX_MACRO_STEPS = 10;
 export const MAX_MACRO_DELAY_MS = 5000;
+/** So viel Text nimmt der Server je Aktion an. */
 export const MAX_MACRO_TEXT_LENGTH = 500;
+
+/** Teilt laengeren Text in Stuecke, die der Server annimmt, ohne ein Emoji zu zerschneiden. */
+export function splitText(text: string): readonly string[] {
+  const parts: string[] = [];
+  let part = '';
+  for (const character of text) {
+    if (part.length + character.length > MAX_MACRO_TEXT_LENGTH) {
+      parts.push(part);
+      part = '';
+    }
+    part += character;
+  }
+  return [...parts, part];
+}
+
 /** Voicemeeter-Werte, die ein eigener Button setzen darf (wie die Pruefung im Server). */
 export const VOICEMEETER_PARAMETER_PATTERN =
   /^(Strip\[[0-7]\]\.(Mute|Gain|A[1-5]|B[1-3])|Bus\[[0-7]\]\.(Mute|Gain))$/;

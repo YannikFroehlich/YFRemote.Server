@@ -125,6 +125,67 @@ describe('ExtendedDisplayComponent', () => {
     expect(mock.getStopCalls()).toBe(1);
   });
 
+  describe('with a display that is already active', () => {
+    async function open(owned: boolean) {
+      const mock = createRemoteMock(true);
+      const status = signal<VirtualDisplayStatus>({
+        driverInstalled: true,
+        active: true,
+        monitorId: '\\\\.\\DISPLAY3',
+        width: 1920,
+        height: 1080,
+        refreshRate: 60,
+        position: 'right',
+        supportedModes: [],
+        owned,
+      });
+      mock.service.readVirtualDisplayStatus = async () => status();
+      mock.service.heartbeatVirtualDisplay = async () => status().active;
+      TestBed.configureTestingModule({
+        imports: [ExtendedDisplayComponent],
+        providers: [
+          { provide: RemoteService, useValue: mock.service },
+          { provide: REMOTE_STORAGE, useValue: null },
+          {
+            provide: SERVER_LOCATION,
+            useValue: { protocol: 'http:', hostname: '192.168.178.20', port: '5050' },
+          },
+        ],
+      });
+      const fixture = TestBed.createComponent(ExtendedDisplayComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { fixture, mock, status };
+    }
+
+    it('leaves the display of another device alone when the tab closes', async () => {
+      const { fixture, mock } = await open(false);
+      fixture.destroy();
+      expect(mock.getStopCalls()).toBe(0);
+    });
+
+    it('removes its own display when the tab closes', async () => {
+      const { fixture, mock } = await open(true);
+      fixture.destroy();
+      expect(mock.getStopCalls()).toBe(1);
+    });
+
+    it('notices that the PC removed the display', async () => {
+      const { fixture, status } = await open(true);
+      const component = fixture.componentInstance as unknown as {
+        heartbeat(): Promise<void>;
+        activeStatus(): VirtualDisplayStatus | null;
+      };
+      expect(component.activeStatus()).not.toBeNull();
+
+      status.update((current) => ({ ...current, active: false, monitorId: null }));
+      await component.heartbeat();
+
+      expect(component.activeStatus()).toBeNull();
+      fixture.destroy();
+    });
+  });
+
   it('defaults to 120 Hz over USB cable', async () => {
     const mock = createRemoteMock(true);
     TestBed.configureTestingModule({

@@ -89,6 +89,8 @@ export interface VirtualDisplayStatus {
   readonly refreshRate: number;
   readonly position: VirtualDisplayPosition;
   readonly highRefreshConfigured?: boolean;
+  /** Dieses Geraet hat den Monitor angelegt. */
+  readonly owned?: boolean;
   readonly supportedModes: readonly VirtualDisplayMode[];
 }
 

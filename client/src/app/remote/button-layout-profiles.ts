@@ -12,6 +12,11 @@ export const DEFAULT_PROFILE_ID = 'profile:standard';
 /** Profil fuer einen Android-Server; wird bei der ersten Android-Verbindung angelegt. */
 export const ANDROID_PROFILE_ID = 'profile:android';
 export const MAX_LAYOUT_PROFILES = 20;
+
+/** Eigene Profile; das automatisch angelegte Android-Profil zaehlt nicht zum Limit. */
+export function countOwnProfiles(profiles: readonly { readonly id?: unknown }[]): number {
+  return profiles.filter((profile) => profile?.id !== ANDROID_PROFILE_ID).length;
+}
 export const MAX_PROFILE_NAME_LENGTH = 40;
 export const MAX_PROFILE_APPS = 20;
 /** Wie `MaxAppNameLength` am Server. */
@@ -179,7 +184,7 @@ function normalizeProfileStore(candidate: unknown): LayoutProfileState | null {
     typeof value.activeProfileId !== 'string' ||
     !Array.isArray(value.profiles) ||
     value.profiles.length === 0 ||
-    value.profiles.length > MAX_LAYOUT_PROFILES
+    countOwnProfiles(value.profiles) > MAX_LAYOUT_PROFILES
   ) {
     return null;
   }
@@ -196,13 +201,17 @@ function normalizeProfileStore(candidate: unknown): LayoutProfileState | null {
       profile === null ||
       ids.has(profile.id) ||
       normalizedName === undefined ||
-      names.has(normalizedName)
+      (profile.id !== ANDROID_PROFILE_ID && names.has(normalizedName))
     ) {
       return null;
     }
 
     ids.add(profile.id);
-    names.add(normalizedName);
+    // Das Android-Profil entsteht von selbst, auch neben einem eigenen Profil namens "Android" -
+    // ein gleicher Name darf dort nicht alle Profile verwerfen.
+    if (profile.id !== ANDROID_PROFILE_ID) {
+      names.add(normalizedName);
+    }
     profiles.push(profile);
   }
 

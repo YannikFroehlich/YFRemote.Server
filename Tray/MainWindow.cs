@@ -24,6 +24,10 @@ internal sealed class MainWindow : Form
     private readonly Label sidebarConnectionsLabel;
     private readonly FlowLayoutPanel shutdownTimerRow;
     private readonly Label shutdownTimerLabel;
+    private readonly Label sidebarAddressLabel;
+    private readonly TextBox addressTextBox;
+    private readonly Label lanAddressLabel;
+    private readonly PillButton lanAddressButton;
     private readonly Label pinLabel;
     private readonly Label pinExpiryLabel;
     private readonly PictureBox pinQrCode;
@@ -84,10 +88,9 @@ internal sealed class MainWindow : Form
         brand.Controls.Add(new Label { AutoSize = true, Text = $"v{tray.Version}", ForeColor = Theme.Muted, Margin = new Padding(1, 0, 0, 0) }, 1, 1);
 
         sidebarStatusLabel = new Label { AutoSize = true, Font = new Font("Segoe UI Semibold", 9F), Margin = new Padding(6, 0, 0, 2) };
-        var sidebarAddressLabel = new Label
+        sidebarAddressLabel = new Label
         {
             AutoSize = true,
-            Text = tray.DeviceAddress.Replace("http://", string.Empty).Replace("https://", string.Empty),
             Font = new Font("Consolas", 9.5F),
             Margin = new Padding(6, 0, 0, 2)
         };
@@ -105,12 +108,11 @@ internal sealed class MainWindow : Form
         sidebar.Controls.Add(navigation);
 
         // Dieser PC
-        var addressTextBox = new TextBox
+        addressTextBox = new TextBox
         {
             ReadOnly = true,
             // Sonst bekommt das Feld beim Öffnen den Fokus und die Adresse steht markiert da.
             TabStop = false,
-            Text = tray.DeviceAddress,
             Font = new Font("Consolas", 12F),
             BorderStyle = BorderStyle.None,
             BackColor = Theme.Card,
@@ -246,24 +248,19 @@ internal sealed class MainWindow : Form
             Theme.Hint("Diese Adresse auf dem Handy, Tablet oder einem anderen PC im selben Netzwerk öffnen."),
             addressTextBox,
         };
-        var connectionButtons = new List<Control>
+        lanAddressLabel = new Label
         {
+            AutoSize = true,
+            Font = new Font("Consolas", 10F),
+            ForeColor = Theme.Muted,
+            Margin = new Padding(0, 0, 0, 10)
+        };
+        lanAddressButton = new PillButton("LAN-Adresse kopieren", ButtonKind.Secondary, tray.CopyLanAddress);
+        connectionControls.Add(lanAddressLabel);
+        connectionControls.Add(Row(
             new PillButton("Im Browser öffnen", ButtonKind.Primary, tray.OpenInBrowser),
             new PillButton("Adresse kopieren", ButtonKind.Secondary, tray.CopyDeviceAddress),
-        };
-        if (tray.LanAddress is { } lanAddress)
-        {
-            connectionControls.Add(new Label
-            {
-                AutoSize = true,
-                Text = $"LAN-Kabel: {lanAddress}",
-                Font = new Font("Consolas", 10F),
-                ForeColor = Theme.Muted,
-                Margin = new Padding(0, 0, 0, 10)
-            });
-            connectionButtons.Add(new PillButton("LAN-Adresse kopieren", ButtonKind.Secondary, tray.CopyLanAddress));
-        }
-        connectionControls.Add(Row([.. connectionButtons]));
+            lanAddressButton));
         connectionControls.Add(shutdownTimerRow);
 
         AddPage(content, PcPageId, "Dieser PC", "", Page(
@@ -552,6 +549,11 @@ internal sealed class MainWindow : Form
             _ => $"{connected} Geräte verbunden"
         };
         pages.First(page => page.Id == PcPageId).Button.Badge = connected > 0 ? connected.ToString() : null;
+
+        addressTextBox.Text = tray.DeviceAddress;
+        sidebarAddressLabel.Text = tray.DeviceAddress.Replace("http://", string.Empty).Replace("https://", string.Empty);
+        lanAddressLabel.Text = $"LAN-Kabel: {tray.LanAddress}";
+        lanAddressLabel.Visible = lanAddressButton.Visible = tray.LanAddress is not null;
 
         var timerText = tray.GetShutdownTimerText();
         shutdownTimerRow.Visible = timerText is not null;

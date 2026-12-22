@@ -260,11 +260,6 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
             }
 
             lastActivityUtc = DateTime.UtcNow;
-            if (!string.IsNullOrWhiteSpace(deviceId))
-            {
-                activeDeviceId = deviceId;
-            }
-
             return true;
         }
     }
@@ -457,7 +452,8 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
             activePosition,
             activeSupportedModes,
             WindowsVirtualDisplayDriverInstaller.HasHighRefreshModes()
-                || activeSupportedModes.Any(mode => mode.MaxRefreshRate >= 120));
+                || activeSupportedModes.Any(mode => mode.MaxRefreshRate >= 120),
+            activeDeviceId);
 
     private void CheckLeaseExpiry()
     {

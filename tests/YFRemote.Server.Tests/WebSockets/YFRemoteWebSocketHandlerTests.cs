@@ -739,4 +739,98 @@ public sealed class YFRemoteWebSocketHandlerTests
         {
         }
     }
+
+    // Laengerer Text braucht am PC Sekunden: Lebenszeichen und Mausbewegungen duerfen so lange nicht
+    // liegen bleiben, Tasten und Klicks aber den Text auch nicht ueberholen.
+    [TestMethod]
+    [Timeout(20_000)]
+    public async Task HandleAsync_WhileTyping_AnswersPingAndMovesButKeepsKeysAndClicksInOrder()
+    {
+        await using var pair = await WebSocketPair.CreateAsync();
+        var input = new BlockingInputService();
+        var handleTask = CreateHandler(inputService: input).HandleAsync(pair.Server, "test-client", CancellationToken.None);
+
+        await SendTextAsync(pair.Client, """{"type":"text","text":"hallo","requestId":"text"}""");
+        await SendTextAsync(pair.Client, """{"type":"ping","requestId":"ping"}""");
+        await SendTextAsync(pair.Client, """{"type":"mouseMove","deltaX":1,"deltaY":1,"requestId":"move"}""");
+        Assert.AreEqual("ping", (await ReceiveResponseAsync(pair.Client)).RequestId);
+        Assert.AreEqual("move", (await ReceiveResponseAsync(pair.Client)).RequestId);
+
+        await SendTextAsync(pair.Client, """{"type":"key","keys":["ENTER"],"requestId":"key"}""");
+        await SendTextAsync(pair.Client, """{"type":"mouseMove","deltaX":1,"deltaY":1,"requestId":"late-move"}""");
+        await SendTextAsync(pair.Client, """{"type":"ping","requestId":"ping2"}""");
+        Assert.AreEqual("ping2", (await ReceiveResponseAsync(pair.Client)).RequestId);
+        Assert.IsEmpty(input.Calls);
+
+        input.Release.Set();
+        var order = new List<string?>();
+        for (var index = 0; index < 3; index++)
+        {
+            order.Add((await ReceiveResponseAsync(pair.Client)).RequestId);
+        }
+
+        CollectionAssert.AreEqual(new[] { "text", "key", "late-move" }, order);
+        CollectionAssert.AreEqual(new[] { "text hallo", "key ENTER" }, input.Calls.ToArray());
+
+        await CloseClientAsync(pair.Client);
+        await AwaitHandlerAsync(handleTask);
+    }
+
+    [TestMethod]
+    [Timeout(20_000)]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task HandleAsync_ConnectionEndsWhileTyping_FinishesQueueOnlyWhenNotRevoked(bool revoked)
+    {
+        await using var pair = await WebSocketPair.CreateAsync();
+        using var connection = new CancellationTokenSource();
+        var input = new BlockingInputService();
+        var handleTask = CreateHandler(inputService: input).HandleAsync(pair.Server, "test-client", connection.Token);
+
+        await SendTextAsync(pair.Client, """{"type":"text","text":"hallo"}""");
+        await SendTextAsync(pair.Client, """{"type":"key","keys":["ENTER"]}""");
+        await SendTextAsync(pair.Client, """{"type":"ping","requestId":"ping"}""");
+        Assert.AreEqual("ping", (await ReceiveResponseAsync(pair.Client)).RequestId);
+
+        if (revoked)
+        {
+            await connection.CancelAsync();
+        }
+        else
+        {
+            await CloseClientAsync(pair.Client);
+        }
+
+        input.Release.Set();
+        await AwaitHandlerAsync(handleTask);
+
+        CollectionAssert.AreEqual(revoked ? ["text hallo"] : new[] { "text hallo", "key ENTER" }, input.Calls.ToArray());
+    }
+
+    private sealed class BlockingInputService : IInputService
+    {
+        public ManualResetEventSlim Release { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> Calls { get; } = new();
+
+        public void PressKey(string key) => Calls.Enqueue($"key {key}");
+
+        public void PressHotkey(IReadOnlyList<string> keys)
+        {
+        }
+
+        public void TypeText(string text)
+        {
+            Release.Wait(TimeSpan.FromSeconds(10));
+            Calls.Enqueue($"text {text}");
+        }
+
+        public void KeyDown(string key)
+        {
+        }
+
+        public void KeyUp(string key)
+        {
+        }
+    }
 }

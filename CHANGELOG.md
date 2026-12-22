@@ -23,6 +23,27 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
+- Button profiles could be lost after connecting to an Android device when 20 profiles existed or
+  an own profile was named "Android". The Android profile no longer counts toward the limit or
+  clashes with that name.
+- Screen view and drawing tablet stayed on the slower JPEG stream for good when the video was
+  restarted before its first frame, e.g. by changing the quality quickly.
+- Android drawing tablet and second monitor: pen and touch stayed dead after the PC restarted, and
+  a silent Wi-Fi loss froze the picture. The app now reconnects both, says what is wrong while the
+  connection is down, and retries slowly when the PC refuses the device.
+- The tray menu, the app window and the pairing QR code kept the address from the start of the app.
+  They now follow network changes.
+- Long texts: more than 500 characters from the touchpad's text field were rejected and lost,
+  macros with long texts stopped early, and other input waited until the PC had finished typing.
+  Mouse movement and everything that is not input now keeps working meanwhile; keys and clicks
+  still wait so that they do not land in the middle of the text.
+- Closing the "Zweiter Monitor" tab on one device removed the virtual monitor of another device.
+  The tab now also notices when the PC has removed the monitor.
+
+## [2.86.5] - 2026-12-22
+
+### Fixed
+
 - Clicking the "Datei empfangen" notification on the PC did nothing. It now opens the target folder
   in Explorer with the received file selected (REMOTE-19).
 

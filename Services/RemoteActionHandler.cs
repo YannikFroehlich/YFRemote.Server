@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Nodes;
+﻿using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using YFRemote.Server.Models;
 using YFRemote.Server.WebSockets;
@@ -33,8 +34,12 @@ public sealed partial class RemoteActionHandler(
     PollingBroadcaster<ObsMessage>? obsStatus = null,
     PollingBroadcaster<ScreenCursorMessage>? screenCursor = null,
     WebSocketConnectionRegistry? connectionRegistry = null,
-    PhoneReplies? phoneReplies = null)
+    PhoneReplies? phoneReplies = null,
+    IClipboardService? clipboard = null)
 {
+    // Bis zu welcher Aenderung (IClipboardService.ChangeCount) ein Geraet die Zwischenablage kennt.
+    private readonly ConcurrentDictionary<Guid, long> knownClipboard = new();
+
     private const int MaxShutdownTimerMinutes = 24 * 60;
     private const double MaxSeekSeconds = 24 * 60 * 60;
     private const int MinMouseMoveDelta = -5000;
@@ -796,13 +801,29 @@ public sealed partial class RemoteActionHandler(
 
         if (session.ClipboardSubscription is null)
         {
-            session.ClipboardSubscription = clipboardSync.Subscribe(message =>
+            // Schlaeft das Handy, reisst die Verbindung ab. Was der Nutzer solange am PC kopiert, fehlte
+            // sonst am Handy; beim allerersten Verbinden bleibt der alte Inhalt weiter hier.
+            var deviceId = request.CatchUp == true ? session.DeviceId : null;
+            var missed = deviceId is { } id && knownClipboard.TryGetValue(id, out var known) && known != clipboard?.ChangeCount;
+            void Remember()
             {
-                if (message is not null)
+                if (deviceId is { } device && clipboard?.ChangeCount is { } count)
                 {
-                    session.PushClipboard(message);
+                    knownClipboard[device] = count;
                 }
-            });
+            }
+
+            Remember();
+            session.ClipboardSubscription = clipboardSync.Subscribe(
+                message =>
+                {
+                    Remember();
+                    if (message is not null)
+                    {
+                        session.PushClipboard(message);
+                    }
+                },
+                announceNow: missed);
             logger.LogInformation("Clipboard sync enabled for {DeviceName}.", session.DeviceName);
             clipboardReadNotifier?.NotifySyncEnabled(session.DeviceName);
         }

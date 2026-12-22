@@ -21,6 +21,20 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Clipboard sync: text copied on the phone often did not reach the PC.
+  - The Android app missed copies that an app only confirms with its own message, and copies followed
+    by a notification within 100 ms.
+  - A copy made while the PC was not reachable was lost. It is now sent as soon as the PC is back,
+    for up to five minutes.
+  - Copying the same text again was ignored, even when the PC held something else by then.
+  - The Client treated a text as sent even when sending it had failed.
+- Clipboard sync: what was copied on the PC while the phone slept now reaches the phone once it is
+  connected again, and the phone reconnects as soon as its screen turns on or it is back on a network.
+- The server log now names the device when it receives a text or image for the clipboard (never the
+  content).
+
 ## [2.86.6] - 2026-12-22
 
 ### Fixed

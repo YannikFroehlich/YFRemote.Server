@@ -98,7 +98,8 @@ process, so the WebView and the background socket never play two tones. That soc
 `remote/RingListenerService` (configured in the Settings view opened via the gear icon in `SetupActivity`'s header, off by default,
 `ring_listener` prefs): a `dataSync` foreground service (silent `IMPORTANCE_LOW` notification on channel `yfremote_connection`,
 id 5; legacy `yfremote_listener` channel deleted) holding a single OkHttp WebSocket to the one PC explicitly chosen by the user (`targetUrl`/`targetChosen` prefs; initial upgrade migrates once to the first device with a token), `/ws?background=1` with a 30 s
-ping, reconnecting after 2 s / 5 s doubling to 1 min, and switching to `AUTH_REQUIRED` on 401. Opening another PC under "Steuern" (`RemoteDevices.setLast`) never changes the Sync PC, and removing the chosen PC clears `targetUrl` instead of jumping to another device. It restarts on boot
+ping, reconnecting after 2 s / 5 s doubling to 1 min (that wait stands still in deep sleep, so `ACTION_SCREEN_ON` and a new default
+network end it at once), and switching to `AUTH_REQUIRED` on 401. Opening another PC under "Steuern" (`RemoteDevices.setLast`) never changes the Sync PC, and removing the chosen PC clears `targetUrl` instead of jumping to another device. It restarts on boot
 (`BootReceiver`), after an app update (`MY_PACKAGE_REPLACED` on the same receiver; an update kills
 the service and Android does not restart it, checked on an emulator on 2026-12-01), on app start, and whenever the chosen target is changed, renamed, removed, or receives a token.
 Without it, a ring only reaches the phone while `RemoteWebActivity` is connected. Its permanent notification
@@ -121,7 +122,8 @@ shows the live connection state ("YFRemote – Verbunden mit <PC>", "Verbinde mi
   them as Windows notifications, see ARCHITECTURE.md.
 - The service also reports the battery (`ACTION_BATTERY_CHANGED`, only on a new level or charging
   state, and on every connect) as `{"type":"phoneStatus","batteryLevel","charging"}` to that single Sync PC.
-- "Zwischenablage abgleichen": the Sync PC socket sends `clipboardSync` on open; a pushed `clipboard` text is
+- "Zwischenablage abgleichen": the Sync PC socket sends `clipboardSync` with `catchUp: true` on open (see
+  ARCHITECTURE.md), after anything still unsent from the phone; a pushed `clipboard` text is
   written to the phone clipboard with a silent "Am PC kopiert (PC)" notification (channel
   `yfremote_clipboard`, id 6, gone after 10 s). A pushed `clipboard` with `imageId` fetches the PNG from
   `GET /clipboard/image` on a serialized queue, stores it via `ClipboardBridge.setImage` (pruning older cached PNGs
@@ -129,17 +131,24 @@ shows the live connection state ("YFRemote – Verbunden mit <PC>", "Verbinde mi
   Phone to PC: since
   Android 10 only the focused app or the selected IME may read the clipboard, so
   `YFRemoteAccessibilityService` watches `TYPE_VIEW_CLICKED` of other apps and
-  `TYPE_NOTIFICATION_STATE_CHANGED` of `com.android.systemui` for a text matching
-  "kopieren/kopiert/copy/copied" (`ClipboardSendActivity.isCopyLabel`). Chrome's selection toolbar
+  `TYPE_NOTIFICATION_STATE_CHANGED` of `com.android.systemui` or of any app's toast for a text matching
+  "kopieren/kopiert/copy/copied" (`ClipboardSendActivity.isCopyLabel`). Its `notificationTimeout` must stay 0:
+  with 100 ms Android delivers only the last event of a type, and a notification right after the copy
+  swallowed the toast (emulator, API 35, 2026-12-22: 0 of 4 copies arrived, 4 of 4 with 0). Chrome's selection toolbar
   sends no click event for "Kopieren"; One UI shows a systemui toast after every copy ("Auf deine
   verbundenen Geräte kopiert." with Link to Windows), which is what catches it there (measured on the
-  S25, One UI 9, 2026-11-30). Within 3 s of a text or image from the PC (`receivedAt`) it does nothing, since
-  writing that content raises the same toast. 300 ms later it starts the transparent
+  S25, One UI 9, 2026-11-30). Within 1 s of a text or image from the PC (`receivedAt`) it ignores such a
+  toast, since writing that content raises the same one. 300 ms later it starts the transparent
   `ClipboardSendActivity` (own empty task affinity, an accessibility service may start activities
-  from the background), which reads the clipboard once it has window focus — either text (`POST /clipboard/text`)
-  or an image URI (`POST /clipboard/image`, transcoding WebP/HEIC to PNG for Windows `System.Drawing`, skipping our
-  own `FileProvider` authority) — and posts it exclusively to the chosen Sync PC; the PC shows nothing for that. A copy by keyboard
-  shortcut or through an unlabeled button is missed. `RingListenerService.lastClipboard`, `lastImageId` (from the
+  from the background), which reads the clipboard once it has window focus (up to 10 s later, e.g. when the
+  notification shade closes; after a click it waits 1 s more for an app that writes late) — either text (`POST /clipboard/text`)
+  or an image URI (`POST /clipboard/image`, transcoding WebP/HEIC to PNG for Windows `System.Drawing`) — and posts it exclusively to the chosen Sync PC; the PC shows nothing for that. What counts as a new copy is
+  `ClipDescription.getTimestamp()`, not the text (`isNewCopy`): no older than 3 s before a click or 15 s before a
+  toast (Android shows toasts one after another, measured 4.2 s late), and not sent yet. Content labeled
+  "YFRemote" (`ClipboardBridge.LABEL`) came from a PC and is skipped. While the PC is unreachable the last copy
+  stays in `RingListenerService.outgoing` for up to 5 min and goes out with the retry delays above or on
+  reconnect; anything newer from either side replaces it. A copy by keyboard
+  shortcut or through an unlabeled button is missed when nothing reports it. `RingListenerService.lastClipboard`, `lastImageId` (from the
   server's `POST /clipboard/image` response), and `lastImageHash` (SHA-256) keep the PC's echo silent on the shared
   serial queue.
 Checked on the S25 against a dev server on 2026-11-30: battery in the tray tooltip, notifications as

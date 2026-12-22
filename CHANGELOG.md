@@ -21,6 +21,11 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Clicking the "Datei empfangen" notification on the PC did nothing. It now opens the target folder
+  in Explorer with the received file selected (REMOTE-19).
+
 ## [2.86.4] - 2026-12-21
 
 ### Fixed

@@ -13,6 +13,7 @@ public sealed class FileTransferService(FileTransferOptions options, ILogger<Fil
         AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
     };
 
+    // Meldet den vollen Pfad der gespeicherten Datei.
     public event Action<string>? FileReceived;
 
     // Die Dateien direkt im Empfangsordner, die neuesten zuerst. Keine Unterordner und keine
@@ -56,7 +57,7 @@ public sealed class FileTransferService(FileTransferOptions options, ILogger<Fil
 
         var savedFileName = Path.GetFileName(targetPath);
         logger.LogInformation("Received file saved as {FileName}.", savedFileName);
-        FileReceived?.Invoke(savedFileName);
+        FileReceived?.Invoke(targetPath);
 
         return savedFileName;
     }

@@ -57,6 +57,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private UpdateInfo? availableUpdate;
     private bool updateOperationRunning;
+    private string? balloonFilePath;
     private bool exiting;
     private MainWindow? mainWindow;
     private IReadOnlySet<string> disabledNotifications = UserSettingsStore.GetDisabledNotifications();
@@ -279,6 +280,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             Visible = true
         };
         notifyIcon.DoubleClick += (_, _) => ShowMainWindow();
+        notifyIcon.BalloonTipClicked += (_, _) => ShowReceivedFile();
 
         initialUpdateTimer = new System.Windows.Forms.Timer
         {
@@ -501,9 +503,35 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     // Kommt vom HTTP-Request-Thread des /files-Endpoints, nicht vom UI-Thread - deshalb ueber
     // uiDispatcher.BeginInvoke statt notifyIcon direkt anzufassen.
-    private void OnFileReceived(string fileName) =>
+    private void OnFileReceived(string filePath) =>
         uiDispatcher.BeginInvoke(() =>
-            Notify(TrayNotification.FileReceived, "Datei empfangen", fileName));
+            Notify(TrayNotification.FileReceived, "Datei empfangen", Path.GetFileName(filePath), filePath: filePath));
+
+    // Klick auf "Datei empfangen": Explorer mit markierter Datei, oder nur der Ordner, wenn sie
+    // inzwischen verschoben oder geloescht ist (mit /select oeffnete sich sonst "Dokumente").
+    private void ShowReceivedFile()
+    {
+        if (balloonFilePath is not { } filePath)
+        {
+            return;
+        }
+
+        try
+        {
+            using var process = Process.Start(File.Exists(filePath)
+                ? new ProcessStartInfo("explorer.exe", $"/select,\"{filePath}\"")
+                : new ProcessStartInfo(Path.GetDirectoryName(filePath)!) { UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Failed to open the folder of a received file.");
+            MessageDialog.Show(
+                $"Der Ordner konnte nicht geöffnet werden.\n\n{exception.Message}",
+                "YFRemote",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
 
     // Wie OnFileReceived vom HTTP-Request-Thread aufgerufen, daher ueber den uiDispatcher.
     private void OnOfferedFileDownloaded(string fileName, string deviceName) =>
@@ -592,8 +620,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (!exiting)
         {
             uiDispatcher.BeginInvoke(() =>
-                notifyIcon.ShowBalloonTip(
-                    4000,
+                ShowBalloon(
                     "Antwort wohl nicht gesendet",
                     $"\"{notification.DeviceName}\" hat sie nicht bestätigt: {(text.Length > 150 ? text[..150] + "…" : text)}",
                     ToolTipIcon.Warning));
@@ -1051,12 +1078,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     // Eine Dauer fuer alle: Windows richtet sich seit Vista ohnehin nach den Systemeinstellungen.
-    private void Notify(TrayNotification kind, string title, string text, ToolTipIcon icon = ToolTipIcon.Info)
+    private void Notify(
+        TrayNotification kind,
+        string title,
+        string text,
+        ToolTipIcon icon = ToolTipIcon.Info,
+        string? filePath = null)
     {
         if (IsNotificationEnabled(kind))
         {
-            notifyIcon.ShowBalloonTip(4000, title, text, icon);
+            ShowBalloon(title, text, icon, filePath);
         }
+    }
+
+    // BalloonTipClicked sagt nicht, welche Sprechblase gemeint war - es gilt immer die letzte.
+    private void ShowBalloon(string title, string text, ToolTipIcon icon, string? filePath = null)
+    {
+        balloonFilePath = filePath;
+        notifyIcon.ShowBalloonTip(4000, title, text, icon);
     }
 
     internal bool IsNotificationEnabled(TrayNotification kind) => !disabledNotifications.Contains(kind.ToString());

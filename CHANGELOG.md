@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.7] - 2026-12-22
+
 ### Fixed
 
 - Clipboard sync: text copied on the phone often did not reach the PC.

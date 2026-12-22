@@ -33,7 +33,10 @@ feature.
   modes in `HKLM\SOFTWARE\Parsec\vdd\0..4` and restarting the adapter without reboot (`--configure-vdd-120hz`);
   tray/settings also offer a one-click installer when missing. On Android, `RemoteWebActivity` exposes
   `YFRemoteDisplay` to launch native 120 Hz `MediaCodec -> SurfaceView` fullscreen playback (`TabletActivity`
-  display mode over `/screen/video/raw`).
+  display mode over `/screen/video/raw`). The monitor belongs to the device that started it (`owned` in
+  the status); a heartbeat from another device keeps it alive but does not take it over.
+  `DELETE /display/virtual?own=1`, sent when a device leaves the tab, removes it only for its owner;
+  without `own` (the stop button) it is always removed.
 - `/ws` → upgraded to a WebSocket and handed to `YFRemoteWebSocketHandler`, but only after both
   an `Origin` check and a `?token=` pairing-token check (`PairingService.IsValidToken`) pass.
 - `POST /pair` → exchanges a PIN for a device token (`PairingService.TryPair`).
@@ -620,7 +623,9 @@ unplugs it early (the Client sends it when leaving the controller view). When a 
 vibration, ViGEm's `FeedbackReceived` (driver thread) is deduplicated in `WindowsGamepadService`
 and pushed to the device as `{"type":"rumble","largeMotor","smallMotor"}` - like `fileOffer`, a
 server message that is not a response. That is why `YFRemoteWebSocketHandler` serializes every send behind one
-`SemaphoreSlim`: a WebSocket allows only one `SendAsync` at a time. `WindowsGamepadService`
+`SemaphoreSlim`: a WebSocket allows only one `SendAsync` at a time. `text` actions run in a queue per
+connection next to the receive loop, because typing takes about 30 ms per character: pings and
+other actions are answered meanwhile, keys and clicks queue up behind the text to keep their order. `WindowsGamepadService`
 uses the ViGEmBus driver via `Nefarius.ViGEm.Client` and caps at 4 controllers (XInput slots). The
 driver needs admin rights and is not bundled with the per-user Velopack install: without it
 `/health` reports `gamepad: false`, the Client hides the tab, and the tray shows

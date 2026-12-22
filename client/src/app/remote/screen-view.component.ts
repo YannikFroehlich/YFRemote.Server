@@ -531,7 +531,8 @@ export class ScreenViewComponent implements OnDestroy {
           continue;
         }
 
-        if (!played) {
+        // Abgebrochen (Qualitaet, Monitor, Vollbild) heisst nicht, dass Video hier nicht geht.
+        if (!played && !abort.signal.aborted) {
           return false;
         }
       }

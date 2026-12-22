@@ -475,6 +475,31 @@ describe('TouchpadComponent', () => {
     expect(textInput!.value).toBe('');
   });
 
+  it('splits text over the server limit without cutting an emoji', async () => {
+    const { fixture, sockets } = await setupTouchpad();
+    const { textInput, form } = textControls(fixture);
+    const text = `${'a'.repeat(499)}\u{1F642}${'b'.repeat(600)}`;
+
+    textInput.value = text;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    const parts = sockets[0].sentMessages.map((message) => JSON.parse(message).text as string);
+    expect(parts.map((part) => part.length)).toEqual([499, 500, 102]);
+    expect(parts.join('')).toBe(text);
+    expect(textInput.value).toBe('');
+  });
+
+  it('keeps the text in the field when the connection is gone', async () => {
+    const { fixture, sockets } = await setupTouchpad();
+    const { textInput, form } = textControls(fixture);
+
+    sockets[0].readyState = 3;
+    textInput.value = 'Hallo Welt!';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(textInput.value).toBe('Hallo Welt!');
+  });
+
   it('sends live typing as a diff, including autocorrect rewrites', async () => {
     const { fixture, sockets } = await setupTouchpad();
     const { textInput, liveSwitch, form } = textControls(fixture);

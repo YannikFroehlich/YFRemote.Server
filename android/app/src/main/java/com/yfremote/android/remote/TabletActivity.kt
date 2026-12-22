@@ -110,6 +110,13 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private val streamGeneration = AtomicInteger(0)
     private val activeCall = AtomicReference<Call?>(null)
     private val activeSocket = AtomicReference<WebSocket?>(null)
+    private val socketAttempt = AtomicInteger(0)
+
+    // Was dem Bild oder der Eingabe gerade fehlt, null = laeuft; steht in statusView.
+    @Volatile
+    private var videoProblem: String? = null
+    @Volatile
+    private var socketProblem: String? = null
 
     @Volatile
     private var currentSurface: Surface? = null
@@ -298,8 +305,9 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         )
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateSurfaceAspect() }
 
+        videoProblem = "$targetFps Hz Verbindung..."
         statusView = TextView(this).apply {
-            text = "$targetFps Hz Verbindung..."
+            text = videoProblem
             setTextColor(withAlpha(themeText, 215))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             gravity = Gravity.CENTER
@@ -698,13 +706,19 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         val generation = streamGeneration.incrementAndGet()
         videoThread = Thread({
             while (running.get() && streamGeneration.get() == generation) {
+                var status: Int? = null
                 try {
                     runRawVideoSession(surface, generation)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // Bei Aufloesungswechsel oder kurzer Unterbrechung direkt neu verbinden.
+                    status = (e as? HttpStatusException)?.code
+                    if (running.get() && streamGeneration.get() == generation) {
+                        videoProblem = connectionProblem(status)
+                        updateStatus()
+                    }
                 }
                 if (running.get() && streamGeneration.get() == generation) {
-                    SystemClock.sleep(250)
+                    SystemClock.sleep(retryDelayMs(status, 250))
                 }
             }
         }, "YFRemote-RawVideo").apply { start() }
@@ -737,17 +751,16 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         activeCall.set(call)
         call.execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}")
+                throw HttpStatusException(response.code)
             }
             val width = response.header("X-Width")?.toIntOrNull()?.coerceAtLeast(16) ?: 1920
             val height = response.header("X-Height")?.toIntOrNull()?.coerceAtLeast(16) ?: 1080
             val fps = response.header("X-Fps")?.toIntOrNull()?.coerceIn(30, 120) ?: requestedFps
             videoWidth = width
             videoHeight = height
-            runOnUiThread {
-                updateSurfaceAspect()
-                statusView.visibility = View.GONE
-            }
+            videoProblem = null
+            runOnUiThread { updateSurfaceAspect() }
+            updateStatus()
 
             val bodyStream = response.body?.byteStream() ?: throw IOException("Empty stream")
             val input = DataInputStream(BufferedInputStream(bodyStream, 64 * 1024))
@@ -833,7 +846,14 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
+    private fun updateStatus() = runOnUiThread {
+        val problem = videoProblem ?: socketProblem
+        if (problem != null) statusView.text = problem
+        statusView.visibility = if (problem == null) View.GONE else View.VISIBLE
+    }
+
     private fun connectWebSocket() {
+        val attempt = socketAttempt.incrementAndGet()
         val wsUrl = origin.replaceFirst("http", "ws") +
             "/ws?token=" + URLEncoder.encode(token, "UTF-8")
         val request = Request.Builder()
@@ -843,24 +863,36 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         val ws = http.newWebSocket(
             request,
             object : WebSocketListener() {
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    scheduleWsReconnect(webSocket)
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    socketProblem = null
+                    updateStatus()
                 }
 
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    scheduleWsReconnect(webSocket)
+                // Schliesst der PC (Neustart, Update), muss die App das bestaetigen, sonst kommt onClosed nie
+                // und Stift und Touch bleiben tot, obwohl das Bild zurueckkommt.
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
                 }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
+                    scheduleWsReconnect(attempt, null)
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+                    scheduleWsReconnect(attempt, response?.code)
             },
         )
         activeSocket.getAndSet(ws)?.close(1000, "replaced")
     }
 
-    private fun scheduleWsReconnect(failed: WebSocket) {
-        if (!running.get()) return
-        if (!activeSocket.compareAndSet(failed, null)) return
+    // Ueber die Nummer des Versuchs statt ueber activeSocket: lehnt der PC sofort ab (USB-Tunnel ohne
+    // laufendes YFRemote), kommt onFailure, bevor connectWebSocket den Socket eingetragen hat.
+    private fun scheduleWsReconnect(attempt: Int, status: Int?) {
+        if (!running.get() || socketAttempt.get() != attempt) return
+        socketProblem = connectionProblem(status)
+        updateStatus()
         wsReconnectThread = Thread {
-            SystemClock.sleep(500)
-            if (running.get() && activeSocket.get() == null) {
+            SystemClock.sleep(retryDelayMs(status, 500))
+            if (running.get() && socketAttempt.get() == attempt) {
                 connectWebSocket()
             }
         }.apply { start() }
@@ -1182,7 +1214,10 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private fun buildHttpClient(encodedCa: String?): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
+            // Auch bei stehendem Bild kommt jede Sekunde ein Paket. Reisst das WLAN still ab, faellt das so
+            // nach Sekunden auf, statt dass Bild und Eingabe einfrieren; fuer /ws gilt nur der Ping.
+            .readTimeout(8, TimeUnit.SECONDS)
+            .pingInterval(5, TimeUnit.SECONDS)
             .socketFactory(NoDelaySocketFactory(SocketFactory.getDefault()))
             .apply {
                 encodedCa?.let { raw ->
@@ -1243,4 +1278,16 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
             }
         }
     }
+}
+
+private class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+// 401/403 aendern sich nur, wenn jemand am PC etwas tut - dafuer nicht viermal pro Sekunde fragen.
+internal fun retryDelayMs(status: Int?, normalMs: Long): Long = if (status == 401 || status == 403) 5_000L else normalMs
+
+internal fun connectionProblem(status: Int?): String = when (status) {
+    401 -> "Nicht mehr gekoppelt – bitte in YFRemote neu koppeln"
+    403 -> "Dieses Gerät darf den Bildschirm am PC nicht sehen"
+    503 -> "Bild am PC gerade nicht verfügbar (Sperrbildschirm?)"
+    else -> "Verbindung zum PC unterbrochen – verbinde neu …"
 }

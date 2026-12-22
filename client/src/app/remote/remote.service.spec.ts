@@ -396,6 +396,20 @@ describe('RemoteService', () => {
     expect(remote.lastError()).toContain('Das darf dieses Gerät nicht');
   });
 
+  it('waits longer for the confirmation of a long text step', async () => {
+    const { remote, sockets } = setupRemoteService();
+    remote.connect();
+    sockets[0].open();
+
+    void remote.runSteps([
+      { action: { type: 'text', text: 'a'.repeat(400) }, delayMs: 0 },
+      { action: { type: 'key', keys: ['ENTER'] }, delayMs: 0 },
+    ]);
+    vi.advanceTimersByTime(12_500);
+
+    expect(remote.lastError()).toBeNull();
+  });
+
   it('stops a macro when the server confirmation times out', async () => {
     const { remote, sockets } = setupRemoteService();
     remote.connect();

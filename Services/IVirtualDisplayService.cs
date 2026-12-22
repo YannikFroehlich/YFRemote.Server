@@ -18,7 +18,8 @@ public sealed record VirtualDisplayStatus(
     int RefreshRate,
     string Position,
     IReadOnlyList<VirtualDisplayMode> SupportedModes,
-    bool HighRefreshConfigured = false);
+    bool HighRefreshConfigured = false,
+    string? OwnerDeviceId = null);
 
 public sealed class VirtualDisplayUnavailableException(string message) : InvalidOperationException(message);
 
@@ -35,6 +36,7 @@ public interface IVirtualDisplayService : IDisposable
     Task<VirtualDisplayStatus> ConfigureHighRefreshAsync(CancellationToken cancellationToken) =>
         Task.FromResult(GetStatus());
 
+    // Haelt den Monitor am Leben, ohne ihn zu uebernehmen: er gehoert dem Geraet, das ihn angelegt hat.
     bool Heartbeat(string deviceId);
 
     void TouchMonitor(string? monitorId);

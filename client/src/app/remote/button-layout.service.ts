@@ -28,6 +28,7 @@ import {
   LayoutProfileState,
   ProfileView,
   withProfileExtras,
+  countOwnProfiles,
   MAX_LAYOUT_PROFILES,
   findProfileForApp,
   importProfileState,
@@ -108,6 +109,7 @@ export class ButtonLayoutService {
   readonly layout = this.layoutSignal.asReadonly();
   readonly snapToGrid = computed(() => this.layoutSignal().snapToGrid);
   readonly profiles = this.profilesSignal.asReadonly();
+  readonly ownProfileCount = computed(() => countOwnProfiles(this.profilesSignal()));
   readonly activeProfileId = this.activeProfileIdSignal.asReadonly();
   readonly profileError = this.profileErrorSignal.asReadonly();
   readonly builtInButtons = this.builtIns;
@@ -192,7 +194,7 @@ export class ButtonLayoutService {
       this.profileErrorSignal.set(this.i18n.t('buttonLayoutService.error.duplicateName'));
       return false;
     }
-    if (profiles.length >= MAX_LAYOUT_PROFILES) {
+    if (countOwnProfiles(profiles) >= MAX_LAYOUT_PROFILES) {
       this.profileErrorSignal.set(
         this.i18n.t('buttonLayoutService.error.tooManyProfiles', { max: MAX_LAYOUT_PROFILES }),
       );

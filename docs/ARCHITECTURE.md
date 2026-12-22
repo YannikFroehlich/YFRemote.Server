@@ -46,7 +46,8 @@ feature.
   `FileTransfer:TargetDirectory` (default `Documents\YFRemote`, 2 GB cap via `FileTransfer:MaxFileSizeBytes`,
   also passed to `FormOptions.MultipartBodyLengthLimit` (own default 128 MB), counted on the actual
   bytes read, not `Content-Length`) under a sanitized, collision-free name; the tray shows a
-  "Datei empfangen" balloon via its `FileReceived` event.
+  "Datei empfangen" balloon via its `FileReceived` event, and a click on it opens the folder in
+  Explorer with the file selected.
 - `GET /files/{id}` → downloads the file the tray currently offers ("Datei an Geräte senden...",
   `FileOfferService`: one offer at a time, 10-minute lifetime). The offer itself reaches devices as
   an unsolicited `{"type":"fileOffer","id","name","size"}` WebSocket message, pushed on offer and

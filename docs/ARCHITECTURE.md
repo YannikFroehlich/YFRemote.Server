@@ -83,7 +83,8 @@ feature.
 - `POST /clipboard/text` (JSON, `Clipboard:MaxTextLength` 200 000) and `POST /clipboard/image`
   (multipart, `Clipboard:MaxImageSizeBytes` 20 MB) → write the PC clipboard via
   `IClipboardService`. The image answer carries `imageId` (`GetImageIdAsync`, see clipboard sync
-  below), from which the device's sync recognizes the PC's echo of its own image.
+  below), from which the device's sync recognizes the PC's echo of its own image. Each success logs
+  "Clipboard text/image received from paired device <name>.", never the content.
 - `POST /clipboard/files` (JSON `{ names: [...] }`, 1-100 names) → puts files already received
   through `POST /files` on the clipboard like "Kopieren" in the Explorer
   (`Clipboard.SetFileDropList`), so Ctrl+V pastes them into a folder or chat. Each name is looked
@@ -432,7 +433,10 @@ Until v2.68.1 it was 1 s everywhere. Media is
 subscribed for every connection and announces the current state on subscribe; the clipboard
 broadcaster is subscribed only after the device sends `{"type":"clipboardSync","enabled":true}`
 (kept in the connection's `RemoteActionSession`), and it never sends content that was already in
-the clipboard when sync started. Nor does it send content the source app marked as confidential
+the clipboard when sync started. The exception is `"catchUp":true` from the Android app's background
+socket: `RemoteActionHandler` remembers per device (in memory) up to which `ChangeCount` it knows the
+clipboard, and on reconnecting sends the current content if it changed since, because the socket drops
+while the phone sleeps. Without a `ChangeCount` (Linux) there is no catching up. Nor does it send content the source app marked as confidential
 (`IClipboardService.IsSensitiveAsync`, checked before and after reading): on Windows
 `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, or a 0 in
 `CanIncludeInClipboardHistory`/`CanUploadToCloudClipboard`, on Linux `x-kde-passwordManagerHint`. The

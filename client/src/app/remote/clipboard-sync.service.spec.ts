@@ -44,6 +44,7 @@ describe('ClipboardSyncService', () => {
       pcClipboard: signal<ClipboardPushMessage | null>(null),
     };
     const sent: (string | Blob)[] = [];
+    const pc = { reachable: true };
     const written: (string | Blob)[] = [];
     const device: { text: string | Blob } = { text: 'alt' };
     const pcImage = { blob: new Blob(['png vom PC'], { type: 'image/png' }), reads: 0 };
@@ -55,7 +56,12 @@ describe('ClipboardSyncService', () => {
         {
           provide: ClipboardService,
           useValue: {
-            sendText: async (text: string) => sent.push(text) && { success: true },
+            sendText: async (text: string) => {
+              if (pc.reachable) {
+                sent.push(text);
+              }
+              return { success: pc.reachable };
+            },
             sendImage: async (image: Blob) => sent.push(image) && { success: true, imageId: '9' },
             readImage: async () => {
               pcImage.reads++;
@@ -91,7 +97,7 @@ describe('ClipboardSyncService', () => {
     TestBed.tick();
     await settle();
     TestBed.tick();
-    return { remote, sent, written, device, document, service, pcImage };
+    return { remote, sent, written, device, document, service, pcImage, pc };
   }
 
   const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -113,6 +119,22 @@ describe('ClipboardSyncService', () => {
     document.returnToApp();
     await settle();
 
+    expect(sent).toEqual(['neu kopiert']);
+  });
+
+  it('sends the text again when the PC did not get it', async () => {
+    const { sent, device, document, pc } = await setup();
+    await settle();
+
+    pc.reachable = false;
+    device.text = 'neu kopiert';
+    document.returnToApp();
+    await settle();
+    expect(sent).toEqual([]);
+
+    pc.reachable = true;
+    document.returnToApp();
+    await settle();
     expect(sent).toEqual(['neu kopiert']);
   });
 

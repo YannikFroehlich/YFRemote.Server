@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using Velopack;
 using YFRemote.Server.Configuration;
@@ -46,11 +47,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly System.Windows.Forms.Timer periodicUpdateTimer;
     private readonly Control uiDispatcher = new();
     private readonly CancellationTokenSource offerPipeStop = new();
+    private readonly ToolStripMenuItem addressItem;
     private readonly string localAddress;
-    private readonly string deviceAddress;
     private readonly string addressScheme;
     private readonly int addressPort;
-    private readonly string? certificateUrl;
     private readonly ServerOptions serverOptions;
     private readonly HttpsOptions httpsOptions;
     private readonly string? authoritySha256;
@@ -63,20 +63,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private IReadOnlySet<string> disabledNotifications = UserSettingsStore.GetDisabledNotifications();
 
     internal string Version => updateService.CurrentVersion;
-    internal string DeviceAddress => deviceAddress;
-    internal string? LanAddress
-    {
-        get
-        {
-            var lan = NetworkAddressService.GetWiredLanAddress(addressPort, addressScheme);
-            return lan is not null && !string.Equals(lan, deviceAddress, StringComparison.OrdinalIgnoreCase)
-                ? lan
-                : null;
-        }
-    }
+    // Beides folgt dem Netz: beim Autostart ist oft noch keins da, spaeter wechselt die Adresse.
+    internal string DeviceAddress { get; private set; } = string.Empty;
+    internal string? LanAddress { get; private set; }
     internal bool HttpsEnabled => httpsOptions.Enabled;
     internal int HttpsPort => httpsOptions.Port;
-    internal bool CertificateAvailable => certificateUrl is not null;
+    internal bool CertificateAvailable => httpsOptions.Enabled;
     internal bool GamepadDriverMissing => !gamepadService.IsAvailable;
     internal bool DisplayDriverMissing => virtualDisplayService is not null && !virtualDisplayService.IsDriverInstalled;
     internal string StatusText => statusItem.Text ?? string.Empty;
@@ -102,16 +94,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         addressScheme = scheme;
         addressPort = port;
         localAddress = NetworkAddressService.GetLocalAddress(port, scheme);
-        deviceAddress = NetworkAddressService.GetDeviceAddress(port, scheme);
-        certificateUrl = httpsOptions.Enabled
-            ? NetworkAddressService.GetCertificateUrl(serverOptions.Port)
-            : null;
         var authority = httpsOptions.Enabled
             ? app.Services.GetService<ServerCertificateProvider>()?.ExportAuthorityCertificate()
             : null;
         authoritySha256 = authority is null ? null : Convert.ToHexStringLower(SHA256.HashData(authority));
 
         uiDispatcher.CreateControl();
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
         fileTransferService.FileReceived += OnFileReceived;
         fileOfferService.Downloaded += OnOfferedFileDownloaded;
         pairingService.UsbDeviceWaiting += OnUsbDeviceWaiting;
@@ -136,10 +125,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             Enabled = false
         };
-        var addressItem = new ToolStripMenuItem(deviceAddress)
+        addressItem = new ToolStripMenuItem
         {
             Enabled = false
         };
+        RefreshAddresses();
         shutdownTimerItem = new ToolStripMenuItem();
         shutdownTimerItem.Click += (_, _) => CancelShutdownTimer();
         var showWindowItem = new ToolStripMenuItem("YFRemote öffnen...")
@@ -168,7 +158,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         var certificateItem = new ToolStripMenuItem("Zertifikat installieren...")
         {
-            Visible = certificateUrl is not null
+            Visible = CertificateAvailable
         };
         certificateItem.Click += (_, _) => ShowCertificateInstallDialog();
 
@@ -304,7 +294,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             periodicUpdateTimer.Start();
         }
 
-        Notify(TrayNotification.Started, "YFRemote läuft", $"Der Server ist unter {deviceAddress} erreichbar.");
+        Notify(TrayNotification.Started, "YFRemote läuft", $"Der Server ist unter {DeviceAddress} erreichbar.");
         _ = WindowsExplorerSendMenu.ListenAsync(
             path => uiDispatcher.BeginInvoke(() =>
             {
@@ -324,6 +314,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (disposing)
         {
+            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
             offerPipeStop.Cancel();
             offerPipeStop.Dispose();
             fileTransferService.FileReceived -= OnFileReceived;
@@ -726,13 +717,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal static string FormatPhoneStatus(PhoneStatus status) =>
         $"Akku {status.BatteryLevel} %" + (status.Charging ? ", lädt" : "");
 
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (!uiDispatcher.IsDisposed)
+        {
+            uiDispatcher.BeginInvoke(RefreshAddresses);
+        }
+    }
+
+    private void RefreshAddresses()
+    {
+        DeviceAddress = NetworkAddressService.GetDeviceAddress(addressPort, addressScheme);
+        var lan = NetworkAddressService.GetWiredLanAddress(addressPort, addressScheme);
+        LanAddress = string.Equals(lan, DeviceAddress, StringComparison.OrdinalIgnoreCase) ? null : lan;
+        addressItem.Text = DeviceAddress;
+    }
+
     internal void CopyDeviceAddress()
     {
-        CopyAddress(deviceAddress, "Adresse kopiert");
+        RefreshAddresses();
+        CopyAddress(DeviceAddress, "Adresse kopiert");
     }
 
     internal void CopyLanAddress()
     {
+        RefreshAddresses();
         if (LanAddress is { } lan)
         {
             CopyAddress(lan, "LAN-Adresse kopiert");
@@ -758,13 +767,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     internal string CreatePairingQrPayload(string? pin) =>
-        PairingQrCodePayload.Create(deviceAddress, pin, authoritySha256, serverOptions.Port);
+        PairingQrCodePayload.Create(DeviceAddress, pin, authoritySha256, serverOptions.Port);
 
     internal void ShowPairingQrCode()
     {
         try
         {
-            using var dialog = new PairingQrCodeDialog(deviceAddress, pairingService, authoritySha256, serverOptions.Port);
+            RefreshAddresses();
+            using var dialog = new PairingQrCodeDialog(DeviceAddress, pairingService, authoritySha256, serverOptions.Port);
             dialog.ShowDialog();
             RefreshPairingMenu();
         }
@@ -781,14 +791,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     internal void ShowCertificateInstallDialog()
     {
-        if (certificateUrl is null)
+        if (!CertificateAvailable)
         {
             return;
         }
 
         try
         {
-            using var dialog = new CertificateInstallDialog(certificateUrl);
+            using var dialog = new CertificateInstallDialog(NetworkAddressService.GetCertificateUrl(serverOptions.Port));
             dialog.ShowDialog();
         }
         catch (Exception exception)

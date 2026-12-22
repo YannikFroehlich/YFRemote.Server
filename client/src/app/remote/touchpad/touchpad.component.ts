@@ -311,8 +311,10 @@ export class TouchpadComponent implements OnDestroy {
       return;
     }
 
-    this.sendAction({ type: 'text', text });
-    input.value = '';
+    // Ohne Verbindung bleibt der Text stehen, statt verloren zu gehen.
+    if (this.remote.sendAction({ type: 'text', text })) {
+      input.value = '';
+    }
   }
 
   protected toggleLiveTyping(input: HTMLInputElement): void {

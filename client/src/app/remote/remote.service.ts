@@ -33,7 +33,7 @@ import {
   DEVICE_PERMISSIONS,
   DevicePermission,
 } from './remote.models';
-import { MAX_MACRO_STEPS, normalizeMacroStep } from './button-layout';
+import { MAX_MACRO_STEPS, normalizeMacroStep, splitText } from './button-layout';
 import { PAIRING_FETCH, PairingService } from './pairing.service';
 import {
   AUTO_PROFILE_STORAGE_KEY,
@@ -144,6 +144,8 @@ const ERROR_VISIBLE_MS = 4200;
 const PC_NOTIFICATION_VISIBLE_MS = 8000;
 const CLIPBOARD_HISTORY_SIZE = 10;
 const ACTION_CONFIRMATION_TIMEOUT_MS = 5000;
+// Der PC tippt mit 30 ms je Zeichen (Input:TypeTextCharacterDelayMs, auf langsamen PCs mehr).
+const TEXT_CONFIRMATION_TIMEOUT_PER_CHARACTER_MS = 100;
 const HAPTIC_PULSE_MS = 10;
 /** Wortgleich mit InputBlockedException des Servers: Windows weist waehrend der
  *  Benutzerkontensteuerung und des Sperrbildschirms jede Eingabe ab. */
@@ -1089,20 +1091,24 @@ export class RemoteService implements OnDestroy {
     }
   }
 
-  /** Entfernt den virtuellen Monitor am PC wieder (`DELETE /display/virtual`). */
-  async stopVirtualDisplay(keepalive = false): Promise<void> {
+  /** Entfernt den virtuellen Monitor am PC wieder (`DELETE /display/virtual`). Beim Verlassen des
+   *  Tabs (`leaving`) nur den eigenen, nicht den eines anderen Geraets. */
+  async stopVirtualDisplay(leaving = false): Promise<void> {
     const token = this.pairing.token();
     if (token === null) {
       return;
     }
 
     try {
-      await this.fetchFn(`${getServerHttpBaseUrl(this.serverLocation)}/display/virtual`, {
-        method: 'DELETE',
-        cache: 'no-store',
-        keepalive,
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await this.fetchFn(
+        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual${leaving ? '?own=1' : ''}`,
+        {
+          method: 'DELETE',
+          cache: 'no-store',
+          keepalive: leaving,
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
     } catch {
       // Beim Schliessen der Seite oder Netzverlust greift das Server-Timeout.
     }
@@ -1230,8 +1236,12 @@ export class RemoteService implements OnDestroy {
       this.hapticPulse();
     }
 
-    this.record(action);
-    return this.sendActionRequest(action);
+    const parts: readonly RemoteAction[] =
+      action.type === 'text' ? splitText(action.text).map((text) => ({ ...action, text })) : [action];
+    return parts.every((part) => {
+      this.record(part);
+      return this.sendActionRequest(part);
+    });
   }
 
   /** Nimmt ab jetzt alles auf, was ein eigener Button wiederholen kann (Tasten, Text, Klicks,
@@ -1272,13 +1282,15 @@ export class RemoteService implements OnDestroy {
 
   private sendActionAndWait(action: RemoteAction): Promise<boolean> {
     const requestId = this.createRequestId();
+    const typingMs =
+      action.type === 'text' ? action.text.length * TEXT_CONFIRMATION_TIMEOUT_PER_CHARACTER_MS : 0;
 
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
         if (this.settlePendingAction(requestId, false)) {
           this.showError(this.i18n.t('remoteService.error.noConfirmation'));
         }
-      }, ACTION_CONFIRMATION_TIMEOUT_MS);
+      }, ACTION_CONFIRMATION_TIMEOUT_MS + typingMs);
 
       this.pendingActions.set(requestId, { resolve, timeout });
 

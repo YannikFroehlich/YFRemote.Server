@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUTTON_LAYOUT_STORAGE_KEY } from './button-layout';
-import { ANDROID_PROFILE_ID, BUTTON_LAYOUT_PROFILES_STORAGE_KEY } from './button-layout-profiles';
+import {
+  ANDROID_PROFILE_ID,
+  BUTTON_LAYOUT_PROFILES_STORAGE_KEY,
+  MAX_LAYOUT_PROFILES,
+} from './button-layout-profiles';
 import {
   BUTTON_ID_FACTORY,
   ButtonLayoutService,
@@ -45,7 +49,12 @@ class MemoryStorage implements Storage {
   }
 }
 
-function setupService(storage: MemoryStorage = new MemoryStorage()): {
+let nextProfileId = 1;
+
+function setupService(
+  storage: MemoryStorage = new MemoryStorage(),
+  uniqueProfileIds = false,
+): {
   readonly service: ButtonLayoutService;
   readonly storage: MemoryStorage;
 } {
@@ -53,7 +62,10 @@ function setupService(storage: MemoryStorage = new MemoryStorage()): {
     providers: [
       { provide: REMOTE_STORAGE, useValue: storage },
       { provide: BUTTON_ID_FACTORY, useValue: () => 'custom:test1' },
-      { provide: PROFILE_ID_FACTORY, useValue: () => 'profile:test1' },
+      {
+        provide: PROFILE_ID_FACTORY,
+        useValue: () => `profile:test${uniqueProfileIds ? nextProfileId++ : 1}`,
+      },
     ],
   });
 
@@ -426,5 +438,28 @@ describe('ButtonLayoutService', () => {
     service.movePlacement('up', 1, 1);
 
     expect(service.visibleButtons().some((item) => item.placement.id === 'up')).toBe(true);
+  });
+
+  it('keeps all profiles after a reload when the Android profile exceeds the limit', () => {
+    const { service, storage } = setupService(new MemoryStorage(), true);
+    for (let index = 1; index < MAX_LAYOUT_PROFILES; index++) {
+      expect(service.createProfile(`Profil ${index}`)).toBe(true);
+    }
+
+    service.applyServerPlatform('android');
+    expect(service.createProfile('Zu viel')).toBe(false);
+    TestBed.resetTestingModule();
+
+    expect(setupService(storage).service.profiles()).toHaveLength(MAX_LAYOUT_PROFILES + 1);
+  });
+
+  it('keeps an own profile named "Android" next to the built-in one after a reload', () => {
+    const { service, storage } = setupService();
+    service.createProfile('Android');
+    service.applyServerPlatform('android');
+    TestBed.resetTestingModule();
+
+    const names = setupService(storage).service.profiles().map((profile) => profile.name);
+    expect(names).toEqual(['Standard', 'Android', 'Android']);
   });
 });

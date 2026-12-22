@@ -118,6 +118,7 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
 
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private ownsDisplay = false;
+  private destroyed = false;
 
   constructor() {
     this.loadStoredSettings();
@@ -128,6 +129,7 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.stopHeartbeat();
     if (this.ownsDisplay) {
       this.ownsDisplay = false;
@@ -200,10 +202,21 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
 
   protected async refreshStatus(): Promise<void> {
     const status = await this.remote.readVirtualDisplayStatus();
-    if (status?.active && status.monitorId) {
+    // Ohne Antwort oder waehrend eines Starts bleibt alles, wie es ist.
+    if (status === null || this.starting() || this.destroyed) {
+      return;
+    }
+
+    if (status.active && status.monitorId) {
       this.activeStatus.set(status);
-      this.ownsDisplay = true;
+      // Den Monitor eines anderen Geraets nur mit ansehen, nicht beim Verlassen abschalten.
+      this.ownsDisplay = status.owned === true;
       this.startHeartbeat();
+    } else if (this.activeStatus() !== null) {
+      this.stopHeartbeat();
+      this.ownsDisplay = false;
+      this.activeStatus.set(null);
+      this.liveStats.set(null);
     }
   }
 
@@ -300,9 +313,13 @@ export class ExtendedDisplayComponent implements OnInit, OnDestroy {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => {
-      void this.remote.heartbeatVirtualDisplay();
-    }, HEARTBEAT_INTERVAL_MS);
+    this.heartbeatTimer = setInterval(() => void this.heartbeat(), HEARTBEAT_INTERVAL_MS);
+  }
+
+  private async heartbeat(): Promise<void> {
+    if (!this.ownsDisplay || !(await this.remote.heartbeatVirtualDisplay())) {
+      await this.refreshStatus();
+    }
   }
 
   private stopHeartbeat(): void {

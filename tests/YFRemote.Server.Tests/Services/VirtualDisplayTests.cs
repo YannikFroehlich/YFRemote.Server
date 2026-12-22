@@ -124,6 +124,17 @@ public sealed class VirtualDisplayTests
             Assert.AreEqual(@"\\.\DISPLAY9", body.GetProperty("monitorId").GetString());
             Assert.AreEqual(120, body.GetProperty("refreshRate").GetInt32());
             Assert.AreEqual("left", body.GetProperty("position").GetString());
+            Assert.IsTrue(body.GetProperty("owned").GetBoolean());
+
+            // Ein zweites Geraet sieht den Monitor, nimmt ihn beim Verlassen des Tabs aber nicht mit.
+            var otherPairing = pairing.TryPair(new PairRequest { Pin = pairing.GetCurrentPin().Pin, DeviceName = "Tablet" }, "127.0.0.1");
+            using var other = new HttpClient { BaseAddress = client.BaseAddress };
+            other.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherPairing.Token);
+            var otherStatus = await other.GetFromJsonAsync<JsonElement>("/display/virtual", JsonOptions);
+            Assert.IsTrue(otherStatus.GetProperty("active").GetBoolean());
+            Assert.IsFalse(otherStatus.GetProperty("owned").GetBoolean());
+            await other.DeleteAsync("/display/virtual?own=1");
+            Assert.IsTrue(fake.Active);
 
             var hb = await client.PostAsync("/display/virtual/heartbeat", null);
             Assert.AreEqual(HttpStatusCode.NoContent, hb.StatusCode);
@@ -134,8 +145,14 @@ public sealed class VirtualDisplayTests
             var cfgBody = await cfg.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
             Assert.IsTrue(cfgBody.GetProperty("highRefreshConfigured").GetBoolean());
 
-            var del = await client.DeleteAsync("/display/virtual");
+            var del = await client.DeleteAsync("/display/virtual?own=1");
             Assert.AreEqual(HttpStatusCode.NoContent, del.StatusCode);
+            Assert.IsFalse(fake.Active);
+
+            // Der Stopp-Knopf entfernt ihn von jedem Geraet aus.
+            await client.PostAsJsonAsync("/display/virtual", new { width = 1920, height = 1080 });
+            Assert.IsTrue(fake.Active);
+            await other.DeleteAsync("/display/virtual");
             Assert.IsFalse(fake.Active);
 
             // Missing driver returns 503 driver_missing.
@@ -185,7 +202,8 @@ public sealed class VirtualDisplayTests
             lastRequest?.RefreshRate ?? 0,
             lastRequest?.Position ?? "right",
             [new(1920, 1080, 120)],
-            HighRefreshConfigured);
+            HighRefreshConfigured,
+            Active ? lastRequest?.DeviceId : null);
 
         public Task<VirtualDisplayStatus> ConfigureHighRefreshAsync(CancellationToken cancellationToken)
         {
@@ -220,7 +238,7 @@ public sealed class VirtualDisplayTests
         {
         }
 
-        public void Stop(string? deviceId = null) => Active = false;
+        public void Stop(string? deviceId = null) => Active = Active && deviceId is not null && deviceId != lastRequest?.DeviceId;
 
         public void Dispose()
         {

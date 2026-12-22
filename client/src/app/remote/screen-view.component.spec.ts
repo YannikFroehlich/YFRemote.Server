@@ -1643,4 +1643,27 @@ describe('ScreenViewComponent', () => {
       fixture.destroy();
     }
   });
+
+  it('keeps the video when the quality changes before the first frame', async () => {
+    const play = vi.fn(
+      (_body: unknown, _video: unknown, _codec: string, abort: AbortSignal) =>
+        new Promise<void>((resolve) => abort.addEventListener('abort', () => resolve())),
+    );
+    const { fixture, readScreen, openScreenVideo } = await setup(null, null, {
+      player: { play },
+      stream: { body: new ReadableStream(), codec: 'avc1.4d002a' },
+    });
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+
+    const select = document.createElement('select');
+    select.innerHTML = '<option value="quality" selected></option>';
+    (
+      fixture.componentInstance as unknown as { selectQuality(event: Event): void }
+    ).selectQuality({ target: select } as unknown as Event);
+
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    expect(openScreenVideo).toHaveBeenCalledTimes(2);
+    expect(readScreen).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
 });

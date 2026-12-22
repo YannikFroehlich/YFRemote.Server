@@ -147,8 +147,9 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
                 if (step.delayMs > 0) Thread.sleep(step.delayMs)
                 val requestId = UUID.randomUUID().toString()
                 socket.send(JSONObject(step.action.toString()).put("requestId", requestId).toString())
+                val timeoutMs = confirmationTimeoutMs(step.action)
                 while (true) {
-                    val (id, result) = answers.poll(6, TimeUnit.SECONDS) ?: return Result.Unreachable
+                    val (id, result) = answers.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: return Result.Unreachable
                     // id == null: Verbindung weg; eine fremde id kann nicht vorkommen, nur ueberspringen.
                     if (id == null || id == requestId) {
                         if (result != Result.Ok) return result
@@ -294,6 +295,13 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
                 out.write(buf, 0, n)
             }
         }
+
+        /**
+         * Frist bis zur Bestaetigung eines Schritts: Text tippt der PC mit 30 ms je Zeichen (auf langsamen
+         * PCs mehr) und bestaetigt erst danach - wie ACTION_CONFIRMATION_TIMEOUT_MS im Web-Client.
+         */
+        fun confirmationTimeoutMs(action: JSONObject): Long =
+            6_000L + if (action.optString("type") == "text") action.optString("text").length * 100L else 0L
 
         // RemoteActionHandler.NotAllowedError - dieselbe Ablehnung bei /ws und den Bearer-Endpunkten.
         private const val MEDIA_ONLY_ERROR = "Not allowed for this device."

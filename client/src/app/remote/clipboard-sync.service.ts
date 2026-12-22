@@ -95,11 +95,10 @@ export class ClipboardSyncService {
       if (content !== '' && this.pasteActive()) {
         const key = await contentKey(content);
         if (key !== this.deviceKey) {
-          this.deviceKey = key;
-          await this.send(content);
+          await this.sendNew(content, key);
           // Das paste-Ereignis kodiert ein Bild anders, als es spaeter ausgelesen wird; ohne den
           // ausgelesenen Schluessel ginge es beim naechsten Zurueckkehren noch einmal hoch.
-          if (content instanceof Blob) {
+          if (content instanceof Blob && this.deviceKey === key) {
             this.deviceKey = await contentKey((await this.tryReadDevice()) ?? content);
           }
         }
@@ -205,10 +204,19 @@ export class ClipboardSyncService {
       return;
     }
 
-    const baseline = this.deviceKey === null;
+    if (this.deviceKey === null) {
+      this.deviceKey = key;
+    } else {
+      await this.sendNew(content, key);
+    }
+  }
+
+  /** Kam es nicht an, gilt es nicht als gesendet - sonst ginge derselbe Inhalt nie wieder an den PC. */
+  private async sendNew(content: DeviceClipboardContent, key: string): Promise<void> {
+    const previous = this.deviceKey;
     this.deviceKey = key;
-    if (!baseline) {
-      await this.send(content);
+    if (!(await this.send(content)) && this.deviceKey === key) {
+      this.deviceKey = previous;
     }
   }
 
@@ -220,18 +228,20 @@ export class ClipboardSyncService {
     }
   }
 
-  private async send(content: DeviceClipboardContent): Promise<void> {
+  private async send(content: DeviceClipboardContent): Promise<boolean> {
     if (typeof content === 'string') {
-      if ((await this.clipboard.sendText(content)).success) {
+      const { success } = await this.clipboard.sendText(content);
+      if (success) {
         this.pcKey = textKey(content);
       }
-      return;
+      return success;
     }
 
     const result = await this.clipboard.sendImage(content);
     if (result.success && result.imageId) {
       this.pcKey = `p:${result.imageId}`;
     }
+    return result.success;
   }
 }
 

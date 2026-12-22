@@ -19,7 +19,7 @@ class ClipboardBridge(private val context: Context) {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     fun setText(text: String) {
-        clipboardManager.setPrimaryClip(ClipData.newPlainText("YFRemote", text))
+        clipboardManager.setPrimaryClip(ClipData.newPlainText(LABEL, text))
     }
 
     // Seit Android 10 liest nur die App mit Fokus oder die ausgewaehlte Tastatur die
@@ -51,14 +51,17 @@ class ClipboardBridge(private val context: Context) {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cacheFile)
             context.grantUriPermission(context.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
-            clipboardManager.setPrimaryClip(ClipData.newUri(context.contentResolver, "YFRemote-Bild", uri))
+            clipboardManager.setPrimaryClip(ClipData.newUri(context.contentResolver, "$LABEL-Bild", uri))
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private companion object {
-        const val MAX_CACHED_IMAGES = 5
+    companion object {
+        private const val MAX_CACHED_IMAGES = 5
+
+        /** Beschriftung von allem, was YFRemote selbst in die Zwischenablage legt (ClipboardSendActivity). */
+        const val LABEL = "YFRemote"
     }
 }

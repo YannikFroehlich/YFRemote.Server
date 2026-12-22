@@ -6,14 +6,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -31,6 +31,8 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 // Dauerhafte Hintergrundverbindung zu genau einem in den App-Einstellungen gewaehlten PC:
 // darueber laufen Zwischenablage, Handy-Benachrichtigungen (MediaAccessListener), Akkustand und
@@ -79,11 +81,29 @@ class RingListenerService : Service() {
         }
     }
 
+    // Im Tiefschlaf steht die Wartezeit bis zum naechsten Versuch still. Ohne das fehlte nach dem Aufwachen
+    // oder zurueck im WLAN bis zu eine Minute lang alles vom PC.
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = reconnectNow()
+    }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            main.post { reconnectNow() }
+        }
+    }
+
+    /** Wartet die Verbindung gerade auf den naechsten Versuch, dann jetzt. */
+    private fun reconnectNow() {
+        if (socket == null && liveStatus.state == ConnectionState.CONNECTING) onStartCommand(null, 0, 0)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -125,6 +145,8 @@ class RingListenerService : Service() {
         if (instance === this) instance = null
         updateStatus(Status(ConnectionState.DISABLED))
         unregisterReceiver(batteryReceiver)
+        unregisterReceiver(screenOnReceiver)
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         closeSocket()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
@@ -152,7 +174,14 @@ class RingListenerService : Service() {
                     }
                     battery?.let { webSocket.send(it.toString()) }
                     if (syncsClipboard(this@RingListenerService)) {
-                        webSocket.send(JSONObject().put("type", "clipboardSync").put("enabled", true).toString())
+                        // Erst Liegengebliebenes an den PC, dann nachholen, was dort kopiert wurde ("catchUp") -
+                        // andersherum ueberschriebe der PC das am Handy Kopierte.
+                        clipboardQueue.execute {
+                            sendOutgoing(applicationContext)
+                            webSocket.send(
+                                JSONObject().put("type", "clipboardSync").put("enabled", true).put("catchUp", true).toString(),
+                            )
+                        }
                     }
                 }
 
@@ -242,9 +271,12 @@ class RingListenerService : Service() {
     // Kommt der eigene, gerade gesendete Text vom PC zurueck, bleibt es still - "Am PC kopiert" nur fuer wirklich Neues.
     private fun receiveClipboard(text: String, device: RemoteDevice) {
         if (text == lastClipboard) return
+        outgoing.set(null)
         lastClipboard = text
+        lastImageId = null
+        lastImageHash = null
         receivedAt = System.currentTimeMillis()
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("YFRemote", text))
+        ClipboardBridge(this).setText(text)
         ensureClipboardChannel().notify(
             CLIPBOARD_NOTIFICATION_ID,
             Notification.Builder(this, CLIPBOARD_CHANNEL_ID)
@@ -268,8 +300,10 @@ class RingListenerService : Service() {
                 lastImageId = imageId
                 return@execute
             }
+            outgoing.set(null)
             lastImageId = imageId
             lastImageHash = hash
+            lastClipboard = null
             val preview = decodePreview(bytes)
             main.post {
                 if (expectedGeneration != generation) return@post
@@ -377,7 +411,15 @@ class RingListenerService : Service() {
 
         // Ein gemeinsamer serieller Thread fuer Bild-Senden und -Empfangen: die imageId-Antwort von
         // POST /clipboard/image ist immer gespeichert, bevor das Echo ueber den WebSocket geprueft wird.
-        private val clipboardQueue = Executors.newSingleThreadExecutor()
+        private val clipboardQueue = Executors.newSingleThreadScheduledExecutor()
+
+        // So lange geht am Handy Kopiertes noch an den PC, wenn er gerade nicht erreichbar war.
+        private const val KEEP_UNSENT_MS = 5 * 60_000L
+
+        private class Outgoing(val copiedAt: Long, val send: (RemoteClient) -> RemoteClient.Result)
+
+        /** Am Handy kopiert und noch nicht beim PC. Neueres von einer der beiden Seiten ersetzt es. */
+        private val outgoing = AtomicReference<Outgoing?>()
 
         /** Laufender Dienst, solange die PC-Hintergrundverbindung an ist. */
         @Volatile
@@ -508,12 +550,11 @@ class RingListenerService : Service() {
         /** Handy -> PC: sendet Text ausschliesslich an den gewaehlten Sync-PC. */
         fun sendClipboard(context: Context, text: String) {
             if (!syncsClipboard(context)) return
-            if (text == lastClipboard) return
-            val devices = RemoteDevices(context)
-            val target = resolveTarget(devices.load(), { devices.token(it) != null }, targetUrl(context), allowFallback = false) ?: return
-            val token = devices.token(target.url) ?: return
             lastClipboard = text
-            clipboardQueue.execute { RemoteClient(target, token).clipboardText(text) }
+            lastImageId = null
+            lastImageHash = null
+            outgoing.set(Outgoing(System.currentTimeMillis()) { it.clipboardText(text) })
+            flushOutgoing(context.applicationContext, 0)
         }
 
         /** Handy -> PC: sendet ein kopiertes Bild ausschliesslich an den gewaehlten Sync-PC. */
@@ -523,17 +564,40 @@ class RingListenerService : Service() {
             clipboardQueue.execute {
                 val (payload, payloadMime) = normalizeImageForPc(bytes, mimeType) ?: return@execute
                 if (payload.size > RemoteClient.MAX_CLIPBOARD_IMAGE_BYTES) return@execute
-                val hash = sha256Hex(payload)
-                if (hash == lastImageHash) return@execute
-                val devices = RemoteDevices(appContext)
-                val target = resolveTarget(devices.load(), { devices.token(it) != null }, targetUrl(appContext), allowFallback = false) ?: return@execute
-                val token = devices.token(target.url) ?: return@execute
-                val (result, imageId) = RemoteClient(target, token).clipboardImage(payload, payloadMime)
-                if (result == RemoteClient.Result.Ok) {
-                    lastImageHash = hash
-                    if (imageId != null) lastImageId = imageId
-                }
+                lastClipboard = null
+                outgoing.set(
+                    Outgoing(System.currentTimeMillis()) { client ->
+                        val (result, imageId) = client.clipboardImage(payload, payloadMime)
+                        if (result == RemoteClient.Result.Ok) {
+                            lastImageHash = sha256Hex(payload)
+                            if (imageId != null) lastImageId = imageId
+                        }
+                        result
+                    },
+                )
+                flushOutgoing(appContext, 0)
             }
+        }
+
+        /** Sendet jetzt und, solange der PC nicht erreichbar ist, in wachsenden Abstaenden noch einmal. */
+        private fun flushOutgoing(context: Context, attempt: Int) {
+            clipboardQueue.schedule(
+                { if (sendOutgoing(context) == RemoteClient.Result.Unreachable) flushOutgoing(context, attempt + 1) },
+                if (attempt == 0) 0L else retryDelayMs(attempt - 1),
+                TimeUnit.MILLISECONDS,
+            )
+        }
+
+        /** Nur auf [clipboardQueue]. null: nichts (mehr) zu senden. */
+        private fun sendOutgoing(context: Context): RemoteClient.Result? {
+            val next = outgoing.get() ?: return null
+            val devices = RemoteDevices(context)
+            val target = resolveTarget(devices.load(), { devices.token(it) != null }, targetUrl(context), allowFallback = false)
+            val token = target?.let { devices.token(it.url) }
+            val expired = System.currentTimeMillis() - next.copiedAt > KEEP_UNSENT_MS
+            val result = if (token == null || expired || !syncsClipboard(context)) null else next.send(RemoteClient(target, token))
+            if (result != RemoteClient.Result.Unreachable) outgoing.compareAndSet(next, null)
+            return result
         }
 
         private fun normalizeImageForPc(bytes: ByteArray, mimeType: String): Pair<ByteArray, String>? {

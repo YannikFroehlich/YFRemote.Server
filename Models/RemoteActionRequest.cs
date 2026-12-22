@@ -38,6 +38,9 @@ public sealed record RemoteActionRequest
 
     public bool? Enabled { get; init; }
 
+    // clipboardSync: auch melden, was seit der letzten Verbindung dieses Geraets kopiert wurde.
+    public bool? CatchUp { get; init; }
+
     public int? Volume { get; init; }
 
     public int? Minutes { get; init; }

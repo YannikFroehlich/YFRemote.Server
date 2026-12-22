@@ -14,7 +14,7 @@ internal static class ClipboardEndpoints
     {
         app.MapPost("/clipboard/text", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is not { } deviceId)
             {
                 return;
             }
@@ -52,12 +52,16 @@ internal static class ClipboardEndpoints
             }
 
             var clipboardService = context.RequestServices.GetRequiredService<IClipboardService>();
-            await TrySetClipboardAsync(context, app.Logger, () => clipboardService.SetTextAsync(text));
+            await TrySetClipboardAsync(context, app.Logger, async () =>
+            {
+                await clipboardService.SetTextAsync(text);
+                LogReceived(context, app.Logger, deviceId, "text");
+            });
         });
 
         app.MapPost("/clipboard/image", async context =>
         {
-            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is null)
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.Clipboard) is not { } deviceId)
             {
                 return;
             }
@@ -121,6 +125,7 @@ internal static class ClipboardEndpoints
             await RunClipboardOperationAsync(context, app.Logger, async () =>
             {
                 await clipboardService.SetImageAsync(imageStream);
+                LogReceived(context, app.Logger, deviceId, "image");
                 // Daran erkennt der Abgleich des Geraets das Echo seines eigenen Bilds.
                 return ClipboardResponse.WithImageId(await clipboardService.GetImageIdAsync());
             });
@@ -247,6 +252,12 @@ internal static class ClipboardEndpoints
             await context.Response.Body.WriteAsync(image, context.RequestAborted);
         });
     }
+
+    private static void LogReceived(HttpContext context, ILogger logger, Guid deviceId, string kind) =>
+        logger.LogInformation(
+            "Clipboard {Kind} received from paired device {DeviceName}.",
+            kind,
+            context.RequestServices.GetRequiredService<PairingService>().GetDeviceName(deviceId));
 
     private static void NotifyRead(HttpContext context, ILogger logger, Guid deviceId, string kind)
     {

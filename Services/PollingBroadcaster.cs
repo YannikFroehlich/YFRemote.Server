@@ -14,14 +14,17 @@ public sealed class PollingBroadcaster<T>(
 {
     private readonly object syncRoot = new();
     private readonly List<Action<T>> subscribers = [];
+    // Wollen den aktuellen Stand, obwohl die Quelle ihn sonst nicht meldet, und warten auf die erste Abfrage.
+    private readonly List<Action<T>> awaitingFirst = [];
     private System.Threading.Timer? timer;
     private bool hasValue;
     private T? lastValue;
     private int polling;
 
     // announceCurrent: ein neuer Zuhoerer bekommt sofort den letzten Stand (Medienstatus). Ohne
-    // nur echte Aenderungen ab jetzt (Zwischenablage - kein Abgleich alter Inhalte beim Einschalten).
-    public IDisposable Subscribe(Action<T> onChanged)
+    // nur echte Aenderungen ab jetzt (Zwischenablage - kein Abgleich alter Inhalte beim Einschalten),
+    // ausser dieser Zuhoerer verlangt ihn mit announceNow.
+    public IDisposable Subscribe(Action<T> onChanged, bool announceNow = false)
     {
         lock (syncRoot)
         {
@@ -34,9 +37,14 @@ public sealed class PollingBroadcaster<T>(
                     ? null
                     : new System.Threading.Timer(_ => _ = PollAsync(), null, TimeSpan.Zero, interval);
             }
-            else if (announceCurrent && hasValue)
+            else if ((announceCurrent || announceNow) && hasValue)
             {
                 onChanged(lastValue!);
+            }
+
+            if (announceNow && !hasValue)
+            {
+                awaitingFirst.Add(onChanged);
             }
         }
 
@@ -72,16 +80,10 @@ public sealed class PollingBroadcaster<T>(
                     return;
                 }
 
-                var announce = hasValue || announceCurrent;
+                targets = hasValue || announceCurrent ? [.. subscribers] : [.. awaitingFirst];
+                awaitingFirst.Clear();
                 hasValue = true;
                 lastValue = value;
-
-                if (!announce)
-                {
-                    return;
-                }
-
-                targets = [.. subscribers];
             }
 
             foreach (var target in targets)
@@ -99,6 +101,7 @@ public sealed class PollingBroadcaster<T>(
     {
         lock (syncRoot)
         {
+            awaitingFirst.Remove(onChanged);
             if (!subscribers.Remove(onChanged) || subscribers.Count > 0)
             {
                 return;

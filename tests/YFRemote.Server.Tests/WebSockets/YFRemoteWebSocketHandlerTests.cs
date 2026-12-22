@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 using YFRemote.Server.WebSockets;
+using YFRemote.Server.Tests.Integration;
 
 namespace YFRemote.Server.Tests.WebSockets;
 
@@ -199,6 +200,48 @@ public sealed class YFRemoteWebSocketHandlerTests
 
         await CloseClientAsync(pair.Client);
         await AwaitHandlerAsync(handleTask);
+    }
+
+    [TestMethod]
+    public async Task HandleAsync_ClipboardCatchUp_SendsOnlyWhatWasCopiedWhileTheDeviceWasAway()
+    {
+        var clipboard = new FakeClipboardService { TextToReturn = "alt", ChangeCount = 1 };
+        var clipboardSync = new PollingBroadcaster<ClipboardMessage?>(
+            ClipboardPoll.Create(clipboard, 1000),
+            Timeout.InfiniteTimeSpan,
+            announceCurrent: false,
+            NullLogger.Instance);
+        var handler = CreateHandler(clipboardSync: clipboardSync, clipboard: clipboard);
+        var deviceId = Guid.NewGuid();
+
+        // Meldet, was das Geraet nach dem Verbinden als Erstes bekommt: einen Push oder "next".
+        async Task<string?> ConnectAsync()
+        {
+            await using var pair = await WebSocketPair.CreateAsync();
+            var handleTask = handler.HandleAsync(pair.Server, "phone", CancellationToken.None, deviceId: deviceId, background: true);
+            await SendTextAsync(pair.Client, """{"type":"clipboardSync","enabled":true,"catchUp":true}""");
+            Assert.IsTrue((await ReceiveResponseAsync(pair.Client)).Success);
+            await clipboardSync.PollAsync();
+            await SendTextAsync(pair.Client, """{"type":"key","keys":["ENTER"],"requestId":"next"}""");
+            var first = await ReceiveJsonAsync(pair.Client);
+            var pushed = first.TryGetProperty("text", out var text) ? text.GetString() : null;
+            if (pushed is not null)
+            {
+                await ReceiveResponseAsync(pair.Client);
+            }
+
+            await CloseClientAsync(pair.Client);
+            await AwaitHandlerAsync(handleTask);
+            return pushed;
+        }
+
+        Assert.IsNull(await ConnectAsync(), "Beim ersten Verbinden bleibt der alte Inhalt am PC.");
+        Assert.IsNull(await ConnectAsync(), "Nichts Neues kopiert.");
+
+        clipboard.TextToReturn = "waehrend das Handy schlief";
+        clipboard.ChangeCount = 2;
+        Assert.AreEqual("waehrend das Handy schlief", await ConnectAsync());
+        Assert.IsNull(await ConnectAsync(), "Schon gemeldet.");
     }
 
     [TestMethod]
@@ -542,7 +585,8 @@ public sealed class YFRemoteWebSocketHandlerTests
         ShutdownTimer? shutdownTimer = null,
         PollingBroadcaster<PcNotificationMessage?>? notifications = null,
         PollingBroadcaster<ForegroundAppMessage>? foregroundApp = null,
-        WebSocketConnectionRegistry? connectionRegistry = null)
+        WebSocketConnectionRegistry? connectionRegistry = null,
+        IClipboardService? clipboard = null)
     {
         var actionHandler = new RemoteActionHandler(
             inputService ?? new RecordingInputService(),
@@ -554,7 +598,8 @@ public sealed class YFRemoteWebSocketHandlerTests
             shutdownTimer: shutdownTimer,
             systemStats: systemStats,
             notifications: notifications,
-            foregroundApp: foregroundApp);
+            foregroundApp: foregroundApp,
+            clipboard: clipboard);
 
         return new YFRemoteWebSocketHandler(
             actionHandler,

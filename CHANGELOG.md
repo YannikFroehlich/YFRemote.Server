@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.6] - 2026-12-22
+
 ### Fixed
 
 - Button profiles could be lost after connecting to an Android device when 20 profiles existed or

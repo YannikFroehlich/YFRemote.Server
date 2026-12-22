@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.86.5] - 2026-12-22
+
 ### Fixed
 
 - Clicking the "Datei empfangen" notification on the PC did nothing. It now opens the target folder

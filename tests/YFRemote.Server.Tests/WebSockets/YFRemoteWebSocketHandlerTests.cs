@@ -144,7 +144,7 @@ public sealed class YFRemoteWebSocketHandlerTests
             var deviceId = Guid.NewGuid();
             var fileOfferService = new FileOfferService(TimeProvider.System);
             fileOfferService.Offer(offeredFile);
-            using var shutdownTimer = new ShutdownTimer(new NoOpPowerService(), NullLogger<ShutdownTimer>.Instance);
+            using var shutdownTimer = new ShutdownTimer(new NoOpPowerService(), NullLogger<ShutdownTimer>.Instance, TimeProvider.System);
             shutdownTimer.Schedule(TimeSpan.FromMinutes(10), "Handy");
             var mediaStatus = new PollingBroadcaster<MediaStatusMessage>(
                 () => Task.FromResult(new MediaStatusMessage(40, false, "Song", "Band", true)),
@@ -180,7 +180,7 @@ public sealed class YFRemoteWebSocketHandlerTests
     [TestMethod]
     public async Task HandleAsync_ShutdownTimer_IsPushedOnConnectAndWhenCancelled()
     {
-        using var shutdownTimer = new ShutdownTimer(new NoOpPowerService(), NullLogger<ShutdownTimer>.Instance);
+        using var shutdownTimer = new ShutdownTimer(new NoOpPowerService(), NullLogger<ShutdownTimer>.Instance, TimeProvider.System);
         shutdownTimer.Schedule(TimeSpan.FromMinutes(10), "Handy");
 
         await using var pair = await WebSocketPair.CreateAsync();

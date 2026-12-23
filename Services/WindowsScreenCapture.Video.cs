@@ -600,10 +600,22 @@ public sealed partial class WindowsScreenCapture
             }
             catch
             {
-                encoder.Dispose();
+                ReleaseEncoder(encoder);
                 deviceManager.Dispose();
                 throw;
             }
+        }
+
+        // Asynchrone Encoder und ihre Ereignisschlange halten sich gegenseitig fest. Ohne Shutdown
+        // blieben nach jedem Stream rund 55 MB und ein Thread liegen (gemessen am Intel-Encoder).
+        private static void ReleaseEncoder(IMFTransform encoder)
+        {
+            using (var shutdown = encoder.QueryInterfaceOrNull<IMFShutdown>())
+            {
+                shutdown?.Shutdown();
+            }
+
+            encoder.Dispose();
         }
 
         public void SetBitrate(int bitrate) => SetCodecValue(encoder, MeanBitRate, (uint)bitrate);
@@ -713,7 +725,7 @@ public sealed partial class WindowsScreenCapture
             }
 
             Events.Dispose();
-            encoder.Dispose();
+            ReleaseEncoder(encoder);
             deviceManager.Dispose();
             foreach (var view in outputViews)
             {

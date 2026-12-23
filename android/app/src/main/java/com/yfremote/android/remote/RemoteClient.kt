@@ -135,6 +135,11 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
                     )
                 }
 
+                // Trennt der PC (entkoppelt, Neustart), nicht erst auf die Zeitgrenze des Schritts warten.
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    answers.put(null to Result.Unreachable)
+                }
+
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     answers.put(null to (response?.let { failure(it.code, null) } ?: Result.Unreachable))
                     opened.countDown()

@@ -10,10 +10,10 @@
   <div class="field keyboard-card__body">
     <span class="sr-only">{{ i18n.t('keyboardPad.srLabel') }}</span>
     <div class="key-picker">
-      @for (group of keyGroups; track group.label) {
+      @for (group of keyGroups(); track group.label) {
         <div class="key-group">
           <p class="key-group__label">{{ i18n.t(group.label) }}</p>
-          <div class="key-group__keys">
+          <div class="key-group__keys" [class.key-group__keys--rows]="group.rows">
             @for (key of group.keys; track key) {
               <button
                 class="key-chip"
@@ -33,7 +33,7 @@
                 [attr.aria-label]="i18n.t('keyboardPad.winKeyAriaLabel')"
                 (click)="pressKey('WIN')"
               >
-                START
+                Start
               </button>
             }
           </div>

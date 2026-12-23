@@ -21,161 +21,192 @@
   }
 </div>
 
-@if (powerMode(); as mode) {
-  <label class="field power-mode">
-    <span>{{ i18n.t('stats.powerMode') }}</span>
-    <select (change)="selectPowerMode($event)">
-      @for (option of powerModes; track option) {
-        <option [value]="option" [selected]="option === mode">
-          {{ i18n.t('stats.powerMode.' + option) }}
-        </option>
+@if (hasControls()) {
+  <section class="setting-group pc-section">
+    <h3>{{ i18n.t('stats.controls') }}</h3>
+    <div class="setting-group__card">
+      @for (monitor of brightness(); track monitor.id) {
+        <label class="setting-row setting-row--range brightness">
+          <span>{{ brightnessLabel(monitor) }}</span>
+          <output>{{ monitor.brightness }} %</output>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            [value]="monitor.brightness"
+            [attr.aria-valuetext]="monitor.brightness + ' %'"
+            (input)="previewBrightness(monitor, $event)"
+            (change)="setBrightness(monitor, $event)"
+          />
+        </label>
       }
-    </select>
-  </label>
-}
-
-@if (displayMode(); as mode) {
-  <label class="field power-mode">
-    <span>{{ i18n.t('stats.displayMode') }}</span>
-    <select (change)="selectDisplayMode($event)">
-      @for (option of displayModes; track option) {
-        <option [value]="option" [selected]="option === mode">
-          {{ i18n.t('stats.displayMode.' + option) }}
-        </option>
+      @if (micMuted() !== undefined) {
+        <app-setting-switch
+          class="mic-switch"
+          [label]="i18n.t('stats.mic')"
+          [checked]="!micMuted()"
+          (toggled)="toggleMic()"
+        />
       }
-    </select>
-  </label>
-}
-
-@if (micMuted() !== undefined) {
-  <button
-    type="button"
-    class="secondary-button mic-switch"
-    role="switch"
-    [attr.aria-checked]="!micMuted()"
-    (click)="toggleMic()"
-  >
-    {{ i18n.t(micMuted() ? 'stats.mic.muted' : 'stats.mic.on') }}
-  </button>
-}
-
-@for (monitor of brightness(); track monitor.id) {
-  <label class="field brightness">
-    <span>{{ brightnessLabel(monitor) }} · {{ monitor.brightness }} %</span>
-    <input
-      type="range"
-      min="0"
-      max="100"
-      step="1"
-      [value]="monitor.brightness"
-      [attr.aria-valuetext]="monitor.brightness + ' %'"
-      (input)="previewBrightness(monitor, $event)"
-      (change)="setBrightness(monitor, $event)"
-    />
-  </label>
+      @if (displayMode(); as mode) {
+        <label class="setting-row power-mode">
+          <span>{{ i18n.t('stats.displayMode') }}</span>
+          <select (change)="selectDisplayMode($event)">
+            @for (option of displayModes; track option) {
+              <option [value]="option" [selected]="option === mode">
+                {{ i18n.t('stats.displayMode.' + option) }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+      @if (powerMode(); as mode) {
+        <label class="setting-row power-mode">
+          <span>{{ i18n.t('stats.powerMode') }}</span>
+          <select (change)="selectPowerMode($event)">
+            @for (option of powerModes; track option) {
+              <option [value]="option" [selected]="option === mode">
+                {{ i18n.t('stats.powerMode.' + option) }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+  </section>
 }
 
 @if (windowsSupported()) {
-  <section class="window-list" [attr.aria-label]="i18n.t('stats.windows')">
-    <div class="window-list__head">
-      <span>{{ i18n.t('stats.windows') }}</span>
-      <button type="button" class="secondary-button" (click)="refreshWindows()">
-        {{ i18n.t('stats.windows.refresh') }}
-      </button>
-    </div>
-    @if (windows(); as windows) {
-      @for (window of windows; track window.id) {
-        <div class="window-list__row">
-          <button type="button" class="window-list__item" (click)="focusWindow(window)">
-            <span class="window-list__title">{{ window.title }}</span>
-            <span class="window-list__app">{{ window.app }}</span>
-          </button>
-          <button
-            type="button"
-            class="window-list__item window-list__action"
-            [attr.aria-label]="i18n.t('stats.windows.minimize', { title: window.title })"
-            (click)="minimizeWindow(window)"
-          >
-            –
-          </button>
-          <button
-            type="button"
-            class="window-list__item window-list__action"
-            [attr.aria-label]="i18n.t('stats.windows.close', { title: window.title })"
-            (click)="closeWindow(window)"
-          >
-            ×
-          </button>
-          <button
-            type="button"
-            class="window-list__item window-list__action"
-            [attr.aria-label]="i18n.t('stats.windows.kill', { title: window.title })"
-            (click)="killWindow(window)"
-          >
-            ☠
-          </button>
-        </div>
-      } @empty {
-        <p class="stats-waiting">{{ i18n.t('stats.windows.empty') }}</p>
+  <section class="window-list pc-section" [attr.aria-label]="i18n.t('stats.windows')">
+    <details class="setting-details" open>
+      <summary class="window-list__head" (click)="refreshWindows()">
+        {{ i18n.t('stats.windows') }}
+      </summary>
+      @if (windows(); as windows) {
+        @for (window of windows; track window.id) {
+          <div class="window-list__row">
+            <button type="button" class="window-list__item" (click)="focusWindow(window)">
+              <span class="window-list__title">{{ window.title }}</span>
+              <span class="window-list__app">{{ window.app }}</span>
+            </button>
+            <button
+              type="button"
+              class="window-list__item window-list__action"
+              [attr.aria-label]="i18n.t('stats.windows.minimize', { title: window.title })"
+              (click)="minimizeWindow(window)"
+            >
+              –
+            </button>
+            <button
+              type="button"
+              class="window-list__item window-list__action"
+              [attr.aria-label]="i18n.t('stats.windows.close', { title: window.title })"
+              (click)="closeWindow(window)"
+            >
+              ×
+            </button>
+            <button
+              type="button"
+              class="window-list__item window-list__action"
+              [attr.aria-label]="i18n.t('stats.windows.kill', { title: window.title })"
+              (click)="killWindow(window)"
+            >
+              ☠
+            </button>
+          </div>
+        } @empty {
+          <p class="stats-waiting">{{ i18n.t('stats.windows.empty') }}</p>
+        }
+      } @else if (windows() === null) {
+        <p class="stats-waiting">{{ i18n.t('stats.windows.unavailable') }}</p>
       }
-    } @else if (windows() === null) {
-      <p class="stats-waiting">{{ i18n.t('stats.windows.unavailable') }}</p>
-    }
+    </details>
+    <button
+      type="button"
+      class="round-button round-button--small window-list__refresh"
+      [attr.aria-label]="i18n.t('stats.refreshList', { name: i18n.t('stats.windows') })"
+      (click)="refreshWindows()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path [attr.d]="iconPaths.refresh"></path>
+      </svg>
+    </button>
   </section>
 }
 
 @if (folderSupported() && processes(); as list) {
-  <section class="window-list" [attr.aria-label]="i18n.t('stats.processes')">
-    <div class="window-list__head">
-      <span>{{ i18n.t('stats.processes') }}</span>
-      <button type="button" class="secondary-button" (click)="refreshProcesses()">
-        {{ i18n.t('stats.windows.refresh') }}
-      </button>
-    </div>
-    @for (process of list; track process.id) {
-      <div class="window-list__row">
-        <div class="window-list__item process-row">
-          <span class="window-list__title">{{ process.name }}</span>
-          <span class="window-list__app">{{ i18n.number(process.cpu, 1) }} % · {{ process.memoryMb }} MB</span>
+  <section class="window-list pc-section" [attr.aria-label]="i18n.t('stats.processes')">
+    <details class="setting-details">
+      <summary class="window-list__head" (click)="refreshProcesses()">
+        {{ i18n.t('stats.processes') }}
+      </summary>
+      @for (process of list; track process.id) {
+        <div class="window-list__row">
+          <div class="window-list__item process-row">
+            <span class="window-list__title">{{ process.name }}</span>
+            <span class="window-list__app"
+              >{{ i18n.number(process.cpu, 1) }} % · {{ process.memoryMb }} MB</span
+            >
+          </div>
+          <button
+            type="button"
+            class="window-list__item window-list__action"
+            [attr.aria-label]="i18n.t('stats.processes.kill', { name: process.name })"
+            (click)="killProcess(process)"
+          >
+            ☠
+          </button>
         </div>
-        <button
-          type="button"
-          class="window-list__item window-list__action"
-          [attr.aria-label]="i18n.t('stats.processes.kill', { name: process.name })"
-          (click)="killProcess(process)"
-        >
-          ☠
-        </button>
-      </div>
-    }
+      }
+    </details>
+    <button
+      type="button"
+      class="round-button round-button--small window-list__refresh"
+      [attr.aria-label]="i18n.t('stats.refreshList', { name: i18n.t('stats.processes') })"
+      (click)="refreshProcesses()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path [attr.d]="iconPaths.refresh"></path>
+      </svg>
+    </button>
   </section>
 }
 
 @if (folderSupported() && folder(); as files) {
-  <section class="window-list" [attr.aria-label]="i18n.t('stats.folder')">
-    <div class="window-list__head">
-      <span>{{ i18n.t('stats.folder') }}</span>
-      <button type="button" class="secondary-button" (click)="refreshFolder()">
-        {{ i18n.t('stats.windows.refresh') }}
-      </button>
-    </div>
-    @for (file of files; track file.name) {
-      <div class="window-list__row">
-        <button
-          type="button"
-          class="window-list__item folder-file"
-          [attr.aria-label]="i18n.t('stats.folder.download', { name: file.name })"
-          (click)="downloadFolderFile(file)"
-        >
-          <span class="window-list__title">{{ file.name }}</span>
-          <span class="window-list__app">{{ fileSize(file.size) }}</span>
-        </button>
-      </div>
-    } @empty {
-      <p class="stats-waiting">{{ i18n.t('stats.folder.empty') }}</p>
-    }
-    @if (folderFailed(); as name) {
-      <p class="stats-waiting" role="alert">{{ i18n.t('stats.folder.failed', { name }) }}</p>
-    }
+  <section class="window-list pc-section" [attr.aria-label]="i18n.t('stats.folder')">
+    <details class="setting-details">
+      <summary class="window-list__head" (click)="refreshFolder()">
+        {{ i18n.t('stats.folder') }}
+      </summary>
+      @for (file of files; track file.name) {
+        <div class="window-list__row">
+          <button
+            type="button"
+            class="window-list__item folder-file"
+            [attr.aria-label]="i18n.t('stats.folder.download', { name: file.name })"
+            (click)="downloadFolderFile(file)"
+          >
+            <span class="window-list__title">{{ file.name }}</span>
+            <span class="window-list__app">{{ fileSize(file.size) }}</span>
+          </button>
+        </div>
+      } @empty {
+        <p class="stats-waiting">{{ i18n.t('stats.folder.empty') }}</p>
+      }
+      @if (folderFailed(); as name) {
+        <p class="stats-waiting" role="alert">{{ i18n.t('stats.folder.failed', { name }) }}</p>
+      }
+    </details>
+    <button
+      type="button"
+      class="round-button round-button--small window-list__refresh"
+      [attr.aria-label]="i18n.t('stats.refreshList', { name: i18n.t('stats.folder') })"
+      (click)="refreshFolder()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path [attr.d]="iconPaths.refresh"></path>
+      </svg>
+    </button>
   </section>
 }

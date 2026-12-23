@@ -7,14 +7,14 @@ import { RemoteControlComponent } from './remote/remote-control.component';
 import { PairingGateComponent } from './remote/pairing-gate.component';
 import { GamepadComponent } from './remote/gamepad/gamepad.component';
 import { BLUETOOTH_GAMEPAD_BRIDGE } from './remote/gamepad/gamepad-transport';
-import { IS_IOS, PAGE_RELOAD, preventEdgeSwipe, watchKeyboardInset } from './remote/device';
+import { IS_IOS, preventEdgeSwipe, watchKeyboardInset } from './remote/device';
 import { PairingService } from './remote/pairing.service';
+import { ReloadHintComponent } from './remote/reload-hint.component';
 import { ThemeService } from './remote/theme.service';
-import { TranslationService } from './remote/translation.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RemoteControlComponent, PairingGateComponent, GamepadComponent],
+  imports: [RemoteControlComponent, PairingGateComponent, GamepadComponent, ReloadHintComponent],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.scss',
@@ -23,10 +23,8 @@ export class App {
   // In der Android-App (Bereich "Controller") nur der Controller, per Bluetooth statt WebSocket.
   protected readonly bluetooth = inject(BLUETOOTH_GAMEPAD_BRIDGE);
   protected readonly pairing = inject(PairingService);
-  protected readonly i18n = inject(TranslationService);
   // Früh erzeugen, damit Hell/Dunkel und Stil auch vor dem Koppeln gelten.
   private readonly theme = inject(ThemeService);
-  private readonly reloadPage = inject(PAGE_RELOAD);
   // Nur mit aktivem Service Worker (Produktions-Build) gibt es SwUpdate. Er laedt eine neue
   // Version im Hintergrund, zeigt aber bis zum naechsten Laden weiter die alte - ohne diesen
   // Hinweis kam ein Update erst nach zweimal Neuladen an.
@@ -50,9 +48,5 @@ export class App {
     if (inject(IS_IOS)) {
       destroyRef.onDestroy(preventEdgeSwipe(document));
     }
-  }
-
-  protected reload(): void {
-    this.reloadPage();
   }
 }

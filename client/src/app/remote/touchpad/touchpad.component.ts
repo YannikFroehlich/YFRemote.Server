@@ -545,7 +545,7 @@ export class TouchpadComponent implements OnDestroy {
 
     this.recognizer = recognizer;
     this.statusMessage.set(null);
-    recognizer.lang = 'de-DE';
+    recognizer.lang = this.i18n.language() === 'en' ? 'en-US' : 'de-DE';
     recognizer.continuous = false;
     recognizer.interimResults = true;
 

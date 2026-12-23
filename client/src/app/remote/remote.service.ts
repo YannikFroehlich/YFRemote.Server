@@ -489,8 +489,11 @@ export class RemoteService implements OnDestroy {
       normalizedConfig.host === activeConfig.host &&
       normalizedConfig.port === activeConfig.port
     ) {
-      this.reconnectAttempt = 0;
-      this.reconnect();
+      // Eine stehende Verbindung bleibt: sonst trennte jedes "Speichern" in den Einstellungen kurz.
+      if (this.status() !== 'connected') {
+        this.reconnectAttempt = 0;
+        this.reconnect();
+      }
       return true;
     }
 

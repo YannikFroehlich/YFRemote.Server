@@ -22,6 +22,7 @@ import { REMOTE_ICON_PATHS } from './remote-icons';
 import { MAX_MACRO_STEPS } from './button-layout';
 import { formatDuration } from './duration';
 import { ConnectionStatus, FileOfferMessage, MacroStep } from './remote.models';
+import { ReloadHintComponent } from './reload-hint.component';
 import { REMOTE_STORAGE, RemoteService } from './remote.service';
 import { IS_IOS, IS_STANDALONE, PAGE_RELOAD } from './device';
 import { HOME_SCREEN_HINT_STORAGE_KEY } from './server-config';
@@ -58,6 +59,7 @@ const SEEK_SETTLE_MS = 1500;
     MixerComponent,
     ObsComponent,
     PresentationComponent,
+    ReloadHintComponent,
     ScreenViewComponent,
     ExtendedDisplayComponent,
     DrawingTabletComponent,
@@ -334,6 +336,15 @@ export class RemoteControlComponent implements OnDestroy {
     this.editMode.set(false);
     this.showView(view);
     this.viewBeforeAuto = null;
+  }
+
+  // Erst wenn der Name aufgeklappt ist, steht fest, ob der Tab ueber den Rand der Leiste ragt.
+  protected keepActiveTabVisible(event: TransitionEvent): void {
+    if (event.propertyName === 'max-width') {
+      (event.currentTarget as HTMLElement)
+        .querySelector('.view-tab--active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    }
   }
 
   // Der neue Inhalt kommt von der Seite herein, auf der sein Tab liegt - wie beim Wischen.

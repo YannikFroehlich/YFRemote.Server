@@ -1,5 +1,6 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { KeyboardAction, TextAction } from './remote.models';
+import { Lang } from './translation';
 
 export const MAX_HOTKEY_KEYS = 4;
 
@@ -42,10 +43,12 @@ export const SUPPORTED_KEYS: readonly string[] = [
 export interface KeyGroup {
   readonly label: string;
   readonly keys: readonly string[];
+  /** Zehn Tasten je Reihe, versetzt wie auf der echten Tastatur. */
+  readonly rows?: boolean;
 }
 
 // label ist ein Key ins Uebersetzungs-Dictionary (translation.ts), kein Anzeigetext.
-export const KEY_GROUPS: readonly KeyGroup[] = [
+export const keyGroups = (language: Lang): readonly KeyGroup[] => [
   { label: 'keyGroup.modifiers', keys: MODIFIER_KEYS },
   {
     label: 'Navigation',
@@ -69,28 +72,33 @@ export const KEY_GROUPS: readonly KeyGroup[] = [
   },
   {
     label: 'keyGroup.functionKeys',
-    keys: [
-      'F1',
-      'F2',
-      'F3',
-      'F4',
-      'F5',
-      'F6',
-      'F7',
-      'F8',
-      'F9',
-      'F10',
-      'F11',
-      'F12',
-    ],
+    keys: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'],
   },
-  { label: 'keyGroup.letters', keys: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('') },
-  { label: 'keyGroup.numbers', keys: '0123456789'.split('') },
+  { label: 'keyGroup.numbers', keys: '1234567890'.split(''), rows: true },
+  {
+    label: 'keyGroup.letters',
+    keys: (language === 'de' ? 'QWERTZUIOPASDFGHJKLYXCVBNM' : 'QWERTYUIOPASDFGHJKLZXCVBNM').split(
+      '',
+    ),
+    rows: true,
+  },
 ];
 
-// Werte sind Keys ins Uebersetzungs-Dictionary fuer Tasten, deren interner Name zu lang fuer
-// die Tastenkacheln ist; BACKSPACE bleibt das sprachneutrale Symbol.
+// Werte sind Keys ins Uebersetzungs-Dictionary oder sprachneutrale Zeichen.
 const KEY_LABELS: Readonly<Record<string, string>> = {
+  CTRL: 'key.ctrl',
+  SHIFT: 'key.shift',
+  ALT: 'Alt',
+  WIN: 'Win',
+  ENTER: 'Enter',
+  ESC: 'Esc',
+  TAB: 'Tab',
+  SPACE: 'key.space',
+  DELETE: 'key.delete',
+  UP: '↑',
+  DOWN: '↓',
+  LEFT: '←',
+  RIGHT: '→',
   HOME: 'key.home',
   END: 'key.end',
   PAGE_UP: 'key.pageUp',

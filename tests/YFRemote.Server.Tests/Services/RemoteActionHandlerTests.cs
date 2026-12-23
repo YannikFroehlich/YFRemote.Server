@@ -1116,7 +1116,7 @@ public sealed class RemoteActionHandlerTests
     [TestMethod]
     public void Handle_ShutdownTimer_SchedulesAndCancels()
     {
-        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance);
+        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance, TimeProvider.System);
         var handler = CreateHandler(shutdownTimer: shutdownTimer);
         var before = DateTimeOffset.Now;
 
@@ -1138,7 +1138,7 @@ public sealed class RemoteActionHandlerTests
     [DataRow(1441)]
     public void Handle_ShutdownTimer_OutOfRange_Fails(int? minutes)
     {
-        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance);
+        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance, TimeProvider.System);
         var handler = CreateHandler(shutdownTimer: shutdownTimer);
 
         var response = handler.Handle(new RemoteActionRequest { Type = "shutdownTimer", Minutes = minutes });
@@ -1154,7 +1154,7 @@ public sealed class RemoteActionHandlerTests
     [DataRow(null, TimerAction.Shutdown, "shutdown")]
     public void Handle_ShutdownTimer_SchedulesChosenPowerAction(string? power, TimerAction expected, string pushed)
     {
-        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance);
+        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance, TimeProvider.System);
         var handler = CreateHandler(shutdownTimer: shutdownTimer);
 
         var response = handler.Handle(new RemoteActionRequest { Type = "shutdownTimer", Minutes = 5, Power = power });
@@ -1167,7 +1167,7 @@ public sealed class RemoteActionHandlerTests
     [TestMethod]
     public void Handle_ShutdownTimer_UnknownPower_Fails()
     {
-        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance);
+        using var shutdownTimer = new ShutdownTimer(new RecordingPowerService(), NullLogger<ShutdownTimer>.Instance, TimeProvider.System);
         var handler = CreateHandler(shutdownTimer: shutdownTimer);
 
         var response = handler.Handle(new RemoteActionRequest { Type = "shutdownTimer", Minutes = 5, Power = "restart" });

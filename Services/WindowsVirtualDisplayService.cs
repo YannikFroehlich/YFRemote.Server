@@ -57,6 +57,7 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
     private readonly ILogger<WindowsVirtualDisplayService> logger;
     private readonly Lock stateGate = new();
     private readonly Lock ioctlGate = new();
+    private readonly SemaphoreSlim startGate = new(1, 1);
     private readonly System.Threading.Timer leaseTimer;
 
     private SafeFileHandle? deviceHandle;
@@ -147,7 +148,22 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
         }
     }
 
+    // Nacheinander: das Anstecken dauert einige Sekunden, und ein zweiter Start in dieser Zeit legte
+    // einen weiteren Monitor an, den danach niemand mehr entfernte.
     public async Task<VirtualDisplayStatus> StartAsync(VirtualDisplayRequest request, CancellationToken cancellationToken)
+    {
+        await startGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await StartCoreAsync(request, cancellationToken);
+        }
+        finally
+        {
+            startGate.Release();
+        }
+    }
+
+    private async Task<VirtualDisplayStatus> StartCoreAsync(VirtualDisplayRequest request, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -795,6 +811,9 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
 
                 if (!GetOverlappedResultEx(handle, ref overlapped, out _, 5000, false))
                 {
+                    // Der Treiber schriebe sein Ergebnis sonst spaeter in den laengst freien Stack.
+                    CancelIoEx(handle, ref overlapped);
+                    GetOverlappedResultEx(handle, ref overlapped, out _, uint.MaxValue, false);
                     return -1;
                 }
 
@@ -949,6 +968,9 @@ public sealed class WindowsVirtualDisplayService : IVirtualDisplayService
         out uint bytesTransferred,
         uint timeoutMilliseconds,
         bool alertable);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CancelIoEx(SafeFileHandle file, ref NativeOverlapped overlapped);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateEventW(

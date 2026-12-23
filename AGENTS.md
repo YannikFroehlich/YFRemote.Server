@@ -111,10 +111,11 @@ The tray menu shows:
 - open in browser;
 - copy device address;
 - show a connection QR code, optionally including the current pairing PIN in the URL fragment;
-- open the persistent diagnostics folder;
+- submenu "Einstellungen": HTTPS, certificate installation, and startup with Windows for the current user;
 - check for, download, and install updates;
-- enable or disable startup with Windows for the current user;
 - exit.
+
+Drivers, notification switches, and the persistent diagnostics folder are only in the YFRemote window.
 
 Double-clicking the tray icon opens the local web UI. The app performs an update
 check shortly after startup and then every six hours. When an update is available,

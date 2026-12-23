@@ -44,7 +44,7 @@ internal static class UserSettingsStore
     internal static void SetNotificationEnabled(string filePath, string name, bool enabled)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var root = Read(filePath);
+        var root = ReadForUpdate(filePath);
 
         if (root[NotificationsSectionName] is not JsonObject section)
         {
@@ -64,7 +64,7 @@ internal static class UserSettingsStore
 
     internal static void SetHttpsEnabled(string filePath, bool enabled)
     {
-        var root = Read(filePath);
+        var root = ReadForUpdate(filePath);
 
         if (root[HttpsOptions.SectionName] is not JsonObject httpsSection)
         {
@@ -92,7 +92,7 @@ internal static class UserSettingsStore
 
     private static void SetWindowValue(string filePath, string name, JsonNode value)
     {
-        var root = Read(filePath);
+        var root = ReadForUpdate(filePath);
 
         if (root[WindowSectionName] is not JsonObject section)
         {
@@ -131,7 +131,9 @@ internal static class UserSettingsStore
 
     // Andere Eintraege der Datei bleiben erhalten; eine unlesbare Datei wird ersetzt, weil sie
     // den Start ohnehin blockiert.
-    private static JsonObject Read(string filePath)
+    // Eine nur gerade gesperrte Datei ist dagegen ein Fehler: leer weitergeschrieben waeren alle
+    // anderen Einstellungen weg.
+    private static JsonObject ReadForUpdate(string filePath)
     {
         if (!File.Exists(filePath))
         {
@@ -142,7 +144,19 @@ internal static class UserSettingsStore
         {
             return JsonNode.Parse(File.ReadAllText(filePath)) as JsonObject ?? [];
         }
-        catch (Exception exception) when (exception is JsonException or IOException)
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static JsonObject Read(string filePath)
+    {
+        try
+        {
+            return ReadForUpdate(filePath);
+        }
+        catch (IOException)
         {
             return [];
         }

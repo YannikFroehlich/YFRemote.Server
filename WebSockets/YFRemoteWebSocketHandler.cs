@@ -262,11 +262,11 @@ public sealed class YFRemoteWebSocketHandler(
     private bool TryParse(ReadOnlyMemory<byte> message, out RemoteActionRequest? request)
     {
         var json = Encoding.UTF8.GetString(message.Span);
-        logger.LogDebug("Received WebSocket action payload: {Payload}", json);
-
         try
         {
             request = JsonSerializer.Deserialize<RemoteActionRequest>(json, JsonOptions);
+            // Nur die Art: der Inhalt kann getippter Text sein, auch ein Passwort.
+            logger.LogDebug("Received WebSocket action: {Type}", request?.Type);
             return true;
         }
         catch (JsonException ex)

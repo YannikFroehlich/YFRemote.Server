@@ -7,6 +7,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { FileTransferService } from './file-transfer.service';
+import { REMOTE_ICON_PATHS } from './remote-icons';
 import {
   DISPLAY_MODES,
   DisplayMode,
@@ -18,6 +19,7 @@ import {
   ProcessInfo,
 } from './remote.models';
 import { RemoteService } from './remote.service';
+import { SettingSwitchComponent } from './setting-switch.component';
 import { TranslationService } from './translation.service';
 
 interface StatsRow {
@@ -32,6 +34,7 @@ interface StatsRow {
 // Verlassen des Tabs.
 @Component({
   selector: 'app-system-stats',
+  imports: [SettingSwitchComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './system-stats.component.html',
 })
@@ -39,6 +42,7 @@ export class SystemStatsComponent implements OnDestroy {
   private readonly remote = inject(RemoteService);
   private readonly fileTransfer = inject(FileTransferService);
   protected readonly i18n = inject(TranslationService);
+  protected readonly iconPaths = REMOTE_ICON_PATHS;
 
   protected readonly rows = computed<readonly StatsRow[] | null>(() => {
     const stats = this.remote.systemStats();
@@ -140,6 +144,13 @@ export class SystemStatsComponent implements OnDestroy {
   protected readonly windows = signal<readonly OpenWindow[] | null | undefined>(undefined);
   // Leer, solange der PC keinen regelbaren Bildschirm meldet - dann gibt es keinen Regler.
   protected readonly brightness = signal<readonly MonitorBrightness[]>([]);
+  protected readonly hasControls = computed(
+    () =>
+      this.brightness().length > 0 ||
+      this.micMuted() !== undefined ||
+      this.displayMode() !== undefined ||
+      this.powerMode() !== undefined,
+  );
 
   constructor() {
     this.remote.watchSystemStats(true);

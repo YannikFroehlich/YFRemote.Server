@@ -1675,6 +1675,28 @@ describe('ScreenViewComponent', () => {
     fixture.destroy();
   });
 
+  // Sonst liefe ein zweites Mikrofon, das kein Schalter mehr ausschaltet.
+  it('starts the microphone only once on a double tap', async () => {
+    const { fixture, readMicrophoneStatus, element } = await setup(new Blob(['jpeg']));
+    readMicrophoneStatus.mockClear();
+    readMicrophoneStatus.mockResolvedValue({
+      available: true,
+      deviceName: 'CABLE Input',
+      active: true,
+    });
+    const mic = Array.from(element.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Mikrofon'),
+    )!;
+
+    mic.click();
+    mic.click();
+    await vi.waitFor(() =>
+      expect(element.textContent).toContain('bereits von einem anderen Gerät verwendet'),
+    );
+    expect(readMicrophoneStatus).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
   it('shows a permission error when getUserMedia rejects with NotAllowedError', async () => {
     const { fixture, element } = await setup(new Blob(['jpeg']));
     const originalMediaDevices = navigator.mediaDevices;

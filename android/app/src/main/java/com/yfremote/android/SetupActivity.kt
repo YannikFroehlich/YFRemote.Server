@@ -2143,6 +2143,8 @@ class SetupActivity : Activity() {
     }
 
     private fun refreshUi() {
+        // Verzoegerte Aufrufe koennen nach dem Schliessen kommen, dann nimmt der Executor nichts mehr an.
+        if (isDestroyed) return
         refreshRemoteDevices()
         showBackgroundOptions()
         // Nur solange der Bereich offen ist - sonst meldet sich das Handy ungefragt als Controller an.

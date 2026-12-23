@@ -165,6 +165,8 @@ export class PresentationComponent implements OnInit, OnDestroy {
   protected end(): void {
     this.press('ESC');
     this.startedAt.set(null);
+    // Die naechste Praesentation beginnt in PowerPoint wieder mit dem normalen Zeiger.
+    this.laser.set(false);
   }
 
   protected restartTimer(): void {

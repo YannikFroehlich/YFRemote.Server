@@ -180,6 +180,9 @@ export class ScreenViewComponent implements OnDestroy {
   protected readonly micLevel = signal(0);
   protected readonly micError = signal<string | null>(null);
   private micSession: PhoneMicrophoneSession | null = null;
+  // Ein zweiter Tipp waehrend des Startens oeffnete sonst ein zweites Mikrofon, das niemand mehr
+  // schliesst.
+  private micStarting = false;
   protected readonly blockedKey = computed(() =>
     this.remote.serverPlatform() === 'android' ? 'screen.blocked.android' : 'screen.blocked',
   );
@@ -1535,6 +1538,19 @@ export class ScreenViewComponent implements OnDestroy {
       return;
     }
 
+    if (this.micStarting) {
+      return;
+    }
+
+    this.micStarting = true;
+    try {
+      await this.startMic();
+    } finally {
+      this.micStarting = false;
+    }
+  }
+
+  private async startMic(): Promise<void> {
     this.micError.set(null);
     const status = await this.remote.readMicrophoneStatus();
     if (status !== null && !status.available) {

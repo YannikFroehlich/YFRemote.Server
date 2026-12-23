@@ -784,7 +784,8 @@ class RemoteWebActivity : Activity() {
         if (::media.isInitialized) media.release()
         // Klingeln laeuft weiter (Stopp in der Benachrichtigung), es kann auch vom Hintergrunddienst kommen.
         PhoneRinger.removeStopListener(ringStopped)
-        webView.destroy()
+        // Ohne Adresse beendet onCreate sich, bevor es das WebView gibt.
+        if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
 

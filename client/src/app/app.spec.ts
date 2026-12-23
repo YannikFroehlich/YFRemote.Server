@@ -296,7 +296,7 @@ describe('App', () => {
 
     expect(queryButtonByText(compiled, 'Tastatur').getAttribute('aria-selected')).toBe('true');
 
-    keyChip(compiled, 'CTRL').click();
+    keyChip(compiled, 'Strg').click();
     fixture.detectChanges();
     keyChip(compiled, 'S').click();
 
@@ -342,7 +342,6 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(saveButton?.disabled).toBe(true);
-    expect(queryButtonByText(compiled, 'Verbindung').classList).toContain('view-tab--invalid');
 
     hostInput.value = '192.168.1.20';
     hostInput.dispatchEvent(new Event('input'));
@@ -353,12 +352,15 @@ describe('App', () => {
     const sensitivityInput = queryInput(compiled, '#mouse-sensitivity');
     sensitivityInput.value = '1.5';
     sensitivityInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-
-    saveButton?.click();
-    fixture.detectChanges();
-
+    // Gilt sofort, ohne Speichern.
     expect(storage.getItem(MOUSE_SENSITIVITY_STORAGE_KEY)).toBe('1.5');
+
+    // Die halb eingegebene Adresse uebersteht den Wechsel des Bereichs.
+    queryButtonByText(compiled, 'Verbindung').click();
+    fixture.detectChanges();
+    queryButtonByText(compiled, 'Verbinden').click();
+    fixture.detectChanges();
+
     expect(serverLocation.assignments).toEqual(['http://192.168.1.20:5050/']);
     expect(sockets).toHaveLength(1);
     expect(sockets[0].closed).toBe(false);
@@ -413,8 +415,6 @@ describe('App', () => {
       queryButton(compiled, 'Folien nach oben').click();
       fixture.detectChanges();
     }
-    queryButtonByText(compiled, 'Speichern').click();
-    fixture.detectChanges();
 
     expect(mainTabs()).toEqual([
       'Remote',
@@ -476,9 +476,6 @@ describe('App', () => {
     queryButton(compiled, 'Gerät nach oben').click();
     fixture.detectChanges();
     expect(rowNames()).toEqual(['Remote', 'Touchpad', 'Bildschirm', 'Gerät', 'Tastatur', 'Folien']);
-
-    queryButtonByText(compiled, 'Speichern').click();
-    fixture.detectChanges();
 
     const mainTabs = Array.from(compiled.querySelectorAll('.view-tabs--main .view-tab')).map(
       (tab) => tab.textContent?.trim(),
@@ -567,7 +564,7 @@ describe('App', () => {
     labelInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    keyChip(compiled, 'CTRL').click();
+    keyChip(compiled, 'Strg').click();
     keyChip(compiled, 'S').click();
     fixture.detectChanges();
 
@@ -606,7 +603,7 @@ describe('App', () => {
     labelInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    keyChip(compiled, 'WIN').click();
+    keyChip(compiled, 'Win').click();
     fixture.detectChanges();
     queryButtonByText(compiled, 'Schritt hinzufügen').click();
     fixture.detectChanges();

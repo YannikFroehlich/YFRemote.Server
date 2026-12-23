@@ -44,7 +44,10 @@ function pcWithAudio(): object {
     }),
     mixerSupported: signal(true),
     serverPlatform: signal('windows'),
-    apps: signal({ type: 'apps', apps: [{ id: '4711', name: 'Spotify', volume: 80, muted: false }] }),
+    apps: signal({
+      type: 'apps',
+      apps: [{ id: '4711', name: 'Spotify', volume: 80, muted: false }],
+    }),
     watchVoicemeeter: () => undefined,
     watchApps: () => undefined,
     readLaunchApps: () => Promise.resolve(['Steam']),
@@ -145,7 +148,11 @@ function setLabel(root: HTMLElement, label: string): void {
   labelInput.dispatchEvent(new Event('input'));
 }
 
-function addKeysStep(root: HTMLElement, fixture: { detectChanges(): void }, keys: readonly string[]): void {
+function addKeysStep(
+  root: HTMLElement,
+  fixture: { detectChanges(): void },
+  keys: readonly string[],
+): void {
   for (const key of keys) {
     keyChip(root, key).click();
   }
@@ -169,7 +176,7 @@ describe('ButtonEditorDialogComponent', () => {
 
     expect(queryButtonByText(root, 'Schritt hinzufügen').disabled).toBe(true);
 
-    keyChip(root, 'CTRL').click();
+    keyChip(root, 'Strg').click();
     keyChip(root, 'S').click();
     fixture.detectChanges();
 
@@ -179,7 +186,7 @@ describe('ButtonEditorDialogComponent', () => {
   it('toggling a selected chip removes it again before it is added', async () => {
     const { root, fixture } = await setupDialog();
 
-    const ctrlChip = keyChip(root, 'CTRL');
+    const ctrlChip = keyChip(root, 'Strg');
     ctrlChip.click();
     fixture.detectChanges();
     expect(ctrlChip.getAttribute('aria-pressed')).toBe('true');
@@ -192,10 +199,10 @@ describe('ButtonEditorDialogComponent', () => {
   it('adds a keys step to the list and resets the picker', async () => {
     const { root, fixture } = await setupDialog();
 
-    addKeysStep(root, fixture, ['CTRL', 'S']);
+    addKeysStep(root, fixture, ['Strg', 'S']);
 
-    expect(stepSummaries(root)).toEqual(['Hotkey: CTRL + S']);
-    expect(keyChip(root, 'CTRL').getAttribute('aria-pressed')).toBe('false');
+    expect(stepSummaries(root)).toEqual(['Hotkey: Strg + S']);
+    expect(keyChip(root, 'Strg').getAttribute('aria-pressed')).toBe('false');
     expect(keyChip(root, 'S').getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -234,7 +241,7 @@ describe('ButtonEditorDialogComponent', () => {
   it('shows the configured delay in the step summary', async () => {
     const { root, fixture } = await setupDialog();
 
-    keyChip(root, 'ENTER').click();
+    keyChip(root, 'Enter').click();
     fixture.detectChanges();
 
     const delayInput = root.querySelector<HTMLInputElement>('input[type="number"]');
@@ -246,7 +253,7 @@ describe('ButtonEditorDialogComponent', () => {
     queryButtonByText(root, 'Schritt hinzufügen').click();
     fixture.detectChanges();
 
-    expect(stepSummaries(root)).toEqual(['+300ms Taste: ENTER']);
+    expect(stepSummaries(root)).toEqual(['+300ms Taste: Enter']);
   });
 
   it('adds a Voicemeeter gain step in dB', async () => {
@@ -284,10 +291,7 @@ describe('ButtonEditorDialogComponent', () => {
     queryButtonByText(root, 'Schritt hinzufügen').click();
     fixture.detectChanges();
 
-    expect(stepSummaries(root)).toEqual([
-      'App: Spotify · Stumm umschalten',
-      'App: Spotify · 30 %',
-    ]);
+    expect(stepSummaries(root)).toEqual(['App: Spotify · Stumm umschalten', 'App: Spotify · 30 %']);
   });
 
   it('adds launch steps for an app of the PC and an http(s) address only', async () => {
@@ -369,7 +373,9 @@ describe('ButtonEditorDialogComponent', () => {
     queryButtonByText(root, 'PC').click();
     fixture.detectChanges();
     expect(queryButtonByText(root, 'Schritt hinzufügen').disabled).toBe(true);
-    expect(root.querySelector('#button-editor-output-names option')?.getAttribute('value')).toBe('TV');
+    expect(root.querySelector('#button-editor-output-names option')?.getAttribute('value')).toBe(
+      'TV',
+    );
     setField(root, 'Gerät wie im Mixer', 'TV');
     fixture.detectChanges();
     add();
@@ -420,21 +426,21 @@ describe('ButtonEditorDialogComponent', () => {
   it('removes a step', async () => {
     const { root, fixture } = await setupDialog();
 
-    addKeysStep(root, fixture, ['ENTER']);
-    addKeysStep(root, fixture, ['ESC']);
-    expect(stepSummaries(root)).toEqual(['Taste: ENTER', 'Taste: ESC']);
+    addKeysStep(root, fixture, ['Enter']);
+    addKeysStep(root, fixture, ['Esc']);
+    expect(stepSummaries(root)).toEqual(['Taste: Enter', 'Taste: Esc']);
 
     queryButtonByText(root, '×').click();
     fixture.detectChanges();
 
-    expect(stepSummaries(root)).toEqual(['Taste: ESC']);
+    expect(stepSummaries(root)).toEqual(['Taste: Esc']);
   });
 
   it('reorders steps with the move buttons', async () => {
     const { root, fixture } = await setupDialog();
 
-    addKeysStep(root, fixture, ['ENTER']);
-    addKeysStep(root, fixture, ['ESC']);
+    addKeysStep(root, fixture, ['Enter']);
+    addKeysStep(root, fixture, ['Esc']);
 
     const moveDownButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('button')).filter(
       (button) => button.getAttribute('aria-label') === 'Schritt nach unten',
@@ -442,14 +448,14 @@ describe('ButtonEditorDialogComponent', () => {
     moveDownButtons[0].click();
     fixture.detectChanges();
 
-    expect(stepSummaries(root)).toEqual(['Taste: ESC', 'Taste: ENTER']);
+    expect(stepSummaries(root)).toEqual(['Taste: Esc', 'Taste: Enter']);
   });
 
   it('enables save once a label and at least one step are set', async () => {
     const { root, fixture } = await setupDialog();
 
     setLabel(root, 'Speichern');
-    addKeysStep(root, fixture, ['CTRL', 'S']);
+    addKeysStep(root, fixture, ['Strg', 'S']);
 
     expect(saveButton(root).disabled).toBe(false);
   });
@@ -458,7 +464,7 @@ describe('ButtonEditorDialogComponent', () => {
     const { root, fixture, layout } = await setupDialog();
 
     setLabel(root, 'Speichern');
-    addKeysStep(root, fixture, ['CTRL', 'S']);
+    addKeysStep(root, fixture, ['Strg', 'S']);
 
     saveButton(root).click();
 
@@ -479,7 +485,7 @@ describe('ButtonEditorDialogComponent', () => {
     expect(labelInput?.value).toBe('Hoch');
     expect(labelInput?.disabled).toBe(true);
 
-    expect(stepSummaries(root)).toEqual(['Taste: UP']);
+    expect(stepSummaries(root)).toEqual(['Taste: ↑']);
 
     const activeIcon = root.querySelector<HTMLButtonElement>('.icon-picker__option--active');
     expect(activeIcon?.getAttribute('aria-label')).toBe('Symbol: arrow-up');
@@ -490,7 +496,9 @@ describe('ButtonEditorDialogComponent', () => {
       Array.from(root.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Löschen'),
     ).toBe(false);
     expect(
-      Array.from(root.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Speichern'),
+      Array.from(root.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === 'Speichern',
+      ),
     ).toBe(true);
     expect(root.querySelector('.macro-step-builder')).toBeNull();
     // Auch eingebaute Buttons lassen sich einfärben, nur Beschriftung/Symbol/Schritte bleiben fest.
@@ -547,7 +555,7 @@ describe('ButtonEditorDialogComponent', () => {
     const labelInput = root.querySelector<HTMLInputElement>('#button-label');
 
     expect(labelInput?.value).toBe('Speichern');
-    expect(stepSummaries(root)).toEqual(['Hotkey: CTRL + S']);
+    expect(stepSummaries(root)).toEqual(['Hotkey: Strg + S']);
     expect(
       Array.from(root.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Löschen'),
     ).toBe(true);

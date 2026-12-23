@@ -37,8 +37,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem pinItem;
     private readonly ToolStripMenuItem pairedDevicesItem;
     private readonly ToolStripMenuItem ringItem;
-    private readonly ToolStripMenuItem gamepadDriverItem;
-    private readonly ToolStripMenuItem displayDriverItem;
     private readonly ToolStripMenuItem shutdownTimerItem;
     private readonly ToolStripMenuItem httpsItem;
     private readonly ToolStripMenuItem startWithWindowsItem;
@@ -162,18 +160,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         };
         certificateItem.Click += (_, _) => ShowCertificateInstallDialog();
 
-        gamepadDriverItem = new ToolStripMenuItem("Controller-Treiber installieren...");
-        gamepadDriverItem.Click += (_, _) => OpenGamepadDriverDownload();
-
-        var sensorToolItem = new ToolStripMenuItem("Temperatur-Tool (LibreHardwareMonitor)...");
-        sensorToolItem.Click += (_, _) => OpenSensorToolDownload();
-
-        displayDriverItem = new ToolStripMenuItem("Monitor-Treiber installieren...");
-        displayDriverItem.Click += async (_, _) => await InstallDisplayDriverAsync();
-
-        var diagnosticsItem = new ToolStripMenuItem("Diagnoseordner öffnen");
-        diagnosticsItem.Click += (_, _) => OpenDiagnosticsFolder();
-
         pinItem = new ToolStripMenuItem(FormatPinText(pairingService.GetCurrentPin()))
         {
             Enabled = false
@@ -206,12 +192,26 @@ internal sealed class TrayApplicationContext : ApplicationContext
         };
         startWithWindowsItem.Click += (_, _) => ChangeStartWithWindows(startWithWindowsItem.Checked);
 
+        // Treiber, Diagnose und Meldungen stehen nur im Fenster, sonst ist das Menue zu lang.
+        var allSettingsItem = new ToolStripMenuItem("Alle Einstellungen...");
+        allSettingsItem.Click += (_, _) => ShowMainWindow(MainWindow.SettingsPageId);
+        var settingsItem = new ToolStripMenuItem("Einstellungen");
+        settingsItem.DropDownItems.AddRange(
+        [
+            httpsItem,
+            certificateItem,
+            startWithWindowsItem,
+            new ToolStripSeparator(),
+            allSettingsItem
+        ]);
+
         var exitItem = new ToolStripMenuItem("Beenden");
         exitItem.Click += (_, _) => ExitApplication();
 
         var contextMenu = new ContextMenuStrip();
         Theme.UseDarkMenus(contextMenu);
         ringItem.DropDown.HandleCreated += (_, _) => Theme.UseRoundedCorners(ringItem.DropDown);
+        settingsItem.DropDown.HandleCreated += (_, _) => Theme.UseRoundedCorners(settingsItem.DropDown);
         contextMenu.Items.AddRange(
         [
             showWindowItem,
@@ -223,24 +223,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
             new ToolStripSeparator(),
             openItem,
             copyAddressItem,
-            qrCodeItem,
             sendFileItem,
-            httpsItem,
-            certificateItem,
-            gamepadDriverItem,
-            sensorToolItem,
-            displayDriverItem,
-            diagnosticsItem,
+            ringItem,
             new ToolStripSeparator(),
             pinItem,
             copyPinItem,
             regeneratePinItem,
+            qrCodeItem,
             pairedDevicesItem,
-            ringItem,
             new ToolStripSeparator(),
+            settingsItem,
             updateItem,
-            new ToolStripSeparator(),
-            startWithWindowsItem,
             new ToolStripSeparator(),
             exitItem
         ]);
@@ -248,17 +241,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         contextMenu.Opening += (_, _) =>
         {
             RefreshPairingMenu();
-            // Nach der Treiberinstallation verschwindet der Eintrag ohne Neustart.
-            gamepadDriverItem.Visible = !gamepadService.IsAvailable;
-            displayDriverItem.Visible = DisplayDriverMissing;
             // Ein abgelaufener Termin meldet sich nicht, das Menue holt ihn hier nach.
             RefreshShutdownTimerItem();
             // Das Fenster kann den Autostart geaendert haben.
             startWithWindowsItem.Checked = WindowsStartupService.IsEnabled();
         };
         RefreshPairingMenu();
-        gamepadDriverItem.Visible = !gamepadService.IsAvailable;
-        displayDriverItem.Visible = DisplayDriverMissing;
         RefreshShutdownTimerItem();
 
         trayIcon = LoadTrayIcon();
@@ -836,7 +824,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try
         {
             var installed = await WindowsVirtualDisplayDriverInstaller.InstallAsync();
-            displayDriverItem.Visible = DisplayDriverMissing;
             mainWindow?.RefreshState();
 
             if (installed)

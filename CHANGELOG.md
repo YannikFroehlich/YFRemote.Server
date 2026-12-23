@@ -21,6 +21,44 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- If a view cannot be loaded, for example because the PC was updated while the page was open, a hint
+  with a "Neu laden" button appears instead of an empty tab.
+
+### Changed
+
+- Settings tidied up: every change applies at once, there is no "Speichern" button any more. All
+  options are switches in short groups, and the address of another server is folded away under
+  "Verbindung".
+- "PC" tab: the tiles use the full width, brightness, microphone, display and power mode are one
+  group, and windows, processes and files can be folded in.
+- "Tastatur" tab and button editor: keys are arranged like on a real keyboard, QWERTZ in German and
+  QWERTY in English, with the usual key names.
+- Tab bar: the selected tab always scrolls into view.
+- Windows: the YFRemote window has separate pages for "Meldungen" and "Erweiterungen" (controller
+  driver, monitor driver, temperatures). The tray menu is shorter: HTTPS, certificate and autostart
+  are under "Einstellungen", drivers and the diagnostics folder are only in the window.
+
+### Fixed
+
+- Windows: every time a device opened the "Bildschirm" tab, about 55 MB of memory stayed occupied
+  until YFRemote was restarted.
+- Windows: a shutdown timer that fell due while the PC was asleep no longer shuts it down minutes
+  after it wakes up.
+- Windows: starting the second monitor twice in quick succession no longer leaves an extra monitor
+  behind.
+- Windows: a short Wi-Fi dropout no longer delays the phone microphone for the rest of the recording.
+- Windows: if `settings.json` is locked for a moment, changing one setting no longer resets all others.
+- The debug log no longer contains typed text.
+- Saving the settings no longer interrupts a working connection.
+- Tapping the phone microphone twice while it starts no longer opens a second one that no button
+  could close.
+- Dictation listens in the language of the interface instead of always German.
+- "Folien" tab: "Beenden" also resets the laser pointer switch.
+- Android: no crash when the remote view opens without an address, and widget macros stop at once
+  when the PC closes the connection.
+
 ## [2.87.1] - 2026-12-23
 
 ### Fixed

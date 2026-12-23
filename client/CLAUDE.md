@@ -199,7 +199,8 @@ new component the same, unless everything its template reads is a signal or an i
      minus the volume/media keys, which only the built-in buttons use) so a custom button's
      `key`/`hotkey` action is validated client-side before it can ever reach the server.
      `keyLabel` gives keys whose internal name is too long for a key chip their German keyboard
-     label (`PAGE_UP` → `Bild ↑`). A new key needs the Windows *and* Linux map on the server
+     label (`PAGE_UP` → `Bild ↑`). `keyGroups(language)` holds the rows of the key pickers (QWERTZ
+     for German, QWERTY for English). A new key needs the Windows *and* Linux map on the server
      (`WindowsInputService`, `LinuxInputService`) plus this file.
    - `ButtonLayoutService` (`button-layout.service.ts`) owns the layout signal and all mutations
      (`movePlacement`, `hideButton`/`restoreButton`, `addCustomButton`/`updateCustomButton`/
@@ -307,16 +308,18 @@ new component the same, unless everything its template reads is a signal or an i
      (`window.YFRemoteMedia`, `media-bridge.service.ts`), which otherwise sends them as
      `VOLUME_UP`/`VOLUME_DOWN`. Presentation, system stats, mixer and gamepad render inside
      `@defer (on immediate)`, so they are lazy chunks - keep them out of eager imports elsewhere,
-     or they fall back into the initial bundle.
+     or they fall back into the initial bundle. Each of these blocks needs an `@error` with
+     `<app-reload-hint>`: after a PC update an open page asks for chunks that no longer exist.
    - Macro recorder: `RemoteService.startRecording`/`stopRecording` (`recordedSteps` signal) record
      every action of `sendAction` and `runSteps` that `normalizeMacroStep` accepts, with the time
      since the previous one as `delayMs`, up to `MAX_MACRO_STEPS`. `RemoteControlComponent` starts
      it from the edit toolbar, shows the `.recorder-strip` and hands the steps to
      `ButtonEditorDialogComponent`'s `initialSteps`.
-   - `SettingsDialogComponent` — a `ReactiveFormsModule` form for host/port/mouse sensitivity,
-     validated with the shared validators from `server-config.ts`; only calls
-     `RemoteService.saveConfig`/`saveMouseSensitivity` (which re-validate) and closes itself via an
-     `output()` (`closed`) rather than owning any open/close state. Saving another host or port
+   - `SettingsDialogComponent` — every setting applies immediately through `RemoteService` (no save
+     button); on/off options use `<app-setting-switch>` inside a `.setting-group`. Only the server
+     address is a `ReactiveFormsModule` form with its own "Verbinden" button (`connect()`), validated
+     with the shared validators from `server-config.ts`. It closes itself via an `output()`
+     (`closed`) rather than owning any open/close state. Connecting to another host or port
      performs a full-page navigation instead of attempting a cross-origin socket connection. Its
      content is split into categories (`category` signal, one `@case` each), so a control exists
      in the DOM only while its category is open - a test has to click the category first.
@@ -327,7 +330,7 @@ new component the same, unless everything its template reads is a signal or an i
      `RemoteControlComponent.tabs` shows `RemoteService.viewTabs()` minus hidden tabs minus those
      `RemoteService.viewAvailable` rules out for this server; a new tab needs an entry in
      `PROFILE_VIEWS`, `VIEW_TAB_DETAILS` and, if a server can lack it, `viewAvailable`. The
-     settings' "Tabs" category edits a draft that "Speichern" stores via `saveViewTabs`; on an
+     settings' "Tabs" category stores every change at once via `saveViewTabs`; on an
      Android server it omits PC-only tabs (`isViewSupportedOnPlatform` in `view-tabs.ts`) and uses
      the `Gerät`/`Device` label for `system` (`viewTabLabelKey`).
 6. **`pairing.ts`**/**`pairing.service.ts`** (`PairingService`) — the app is gated behind a

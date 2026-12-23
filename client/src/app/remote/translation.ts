@@ -24,6 +24,10 @@ export const TRANSLATIONS = {
   'colorPicker.next': { de: 'Neu', en: 'New' },
 
   'app.updateReady': { de: 'Neue Version verfügbar', en: 'New version available' },
+  'app.loadFailed': {
+    de: 'Ansicht nicht geladen',
+    en: 'View did not load',
+  },
   'app.reload': { de: 'Neu laden', en: 'Reload' },
 
   'status.connected': { de: 'Verbunden', en: 'Connected' },
@@ -81,8 +85,8 @@ export const TRANSLATIONS = {
     en: 'Virtual display driver missing on PC',
   },
   'display.driverMissingHint': {
-    de: 'Öffne YFRemote am PC unter Einstellungen → „Monitor-Treiber installieren...“ (Parsec Virtual Display Driver), um dieses Gerät als zweiten Monitor zu nutzen.',
-    en: 'Open YFRemote on your PC under Settings → "Install display driver..." (Parsec Virtual Display Driver) to use this device as a second monitor.',
+    de: 'Öffne YFRemote am PC unter Erweiterungen → „Monitor-Treiber installieren...“ (Parsec Virtual Display Driver), um dieses Gerät als zweiten Monitor zu nutzen.',
+    en: 'Open YFRemote on your PC under "Erweiterungen" → "Monitor-Treiber installieren..." (Parsec Virtual Display Driver) to use this device as a second monitor.',
   },
   'display.recheck': { de: 'Erneut prüfen', en: 'Check again' },
   'display.errorStart': {
@@ -253,11 +257,15 @@ export const TRANSLATIONS = {
   'timer.power.displayOff': { de: 'Bildschirm aus', en: 'Turn off display' },
   'timer.start': { de: 'Starten', en: 'Start' },
 
-  'keyGroup.modifiers': { de: 'Modifikatoren', en: 'Modifiers' },
+  'keyGroup.modifiers': { de: 'Umschalttasten', en: 'Modifiers' },
   'keyGroup.functionKeys': { de: 'Funktionstasten', en: 'Function keys' },
   'keyGroup.letters': { de: 'Buchstaben', en: 'Letters' },
   'keyGroup.numbers': { de: 'Zahlen', en: 'Numbers' },
 
+  'key.ctrl': { de: 'Strg', en: 'Ctrl' },
+  'key.shift': { de: 'Umschalt', en: 'Shift' },
+  'key.space': { de: 'Leertaste', en: 'Space' },
+  'key.delete': { de: 'Entf', en: 'Del' },
   'key.home': { de: 'Pos1', en: 'Home' },
   'key.end': { de: 'Ende', en: 'End' },
   'key.pageUp': { de: 'Bild ↑', en: 'Page ↑' },
@@ -492,7 +500,7 @@ export const TRANSLATIONS = {
   'keyboardPad.eyebrow': { de: 'Direkte Eingabe', en: 'Direct input' },
   'keyboardPad.title': { de: 'Virtuelle Tastatur', en: 'Virtual keyboard' },
   'keyboardPad.hint': {
-    de: 'Modifier auswählen, dann Taste senden',
+    de: 'Erst Strg, Umschalt, Alt oder Win wählen, dann die Taste',
     en: 'Choose a modifier, then send a key',
   },
   'keyboardPad.srLabel': { de: 'Tastatur', en: 'Keyboard' },
@@ -502,8 +510,8 @@ export const TRANSLATIONS = {
   },
   'keyboardPad.armedSummary': { de: 'Bereit: {{armed}}', en: 'Ready: {{armed}}' },
   'keyboardPad.idleSummary': {
-    de: 'Optional: Modifikator wählen, dann Taste antippen.',
-    en: 'Optional: choose a modifier, then tap a key.',
+    de: 'Taste antippen. Für Kürzel vorher z. B. Strg wählen.',
+    en: 'Tap a key. For shortcuts, choose Ctrl or similar first.',
   },
 
   'settings.host.error': {
@@ -515,23 +523,31 @@ export const TRANSLATIONS = {
     en: 'Port must be between 1 and 65535.',
   },
   'settings.categoriesAriaLabel': { de: 'Bereiche der Einstellungen', en: 'Settings sections' },
+  'settings.instant': {
+    de: 'Änderungen gelten sofort.',
+    en: 'Changes apply immediately.',
+  },
+  'settings.group.mouse': { de: 'Maus', en: 'Mouse' },
+  'settings.group.scroll': { de: 'Scrollen', en: 'Scrolling' },
+  'settings.group.general': { de: 'Allgemein', en: 'General' },
+  'settings.group.profiles': { de: 'Profile', en: 'Profiles' },
+  'settings.group.auto': { de: 'Automatisch wechseln', en: 'Switch automatically' },
+  'settings.group.backup': { de: 'Abgleich und Sicherung', en: 'Sync and backup' },
+  'settings.server.change': { de: 'Anderer Server', en: 'Other server' },
+  'settings.server.connect': { de: 'Verbinden', en: 'Connect' },
   'settings.category.connection': { de: 'Verbindung', en: 'Connection' },
   'settings.category.controls': { de: 'Bedienung', en: 'Controls' },
   'settings.category.tabs': { de: 'Tabs', en: 'Tabs' },
   'settings.category.appearance': { de: 'Aussehen', en: 'Appearance' },
   'settings.category.layouts': { de: 'Layouts', en: 'Layouts' },
   'settings.tabs.hint': {
-    de: 'Welche Tabs oben in der Leiste stehen und in welcher Reihenfolge. Folien, Controller und OBS sind anfangs aus.',
-    en: 'Which tabs appear in the bar at the top, and in which order. Slides, Controller and OBS start switched off.',
-  },
-  'settings.tabs.hint.android': {
-    de: 'Welche Tabs oben in der Leiste stehen und in welcher Reihenfolge. Folien ist anfangs aus.',
-    en: 'Which tabs appear in the bar at the top, and in which order. Slides starts switched off.',
+    de: 'Schalte hier Tabs dazu oder aus und lege ihre Reihenfolge fest.',
+    en: 'Switch tabs on or off here and set their order.',
   },
   'settings.tabs.alwaysOn': { de: 'Immer an', en: 'Always on' },
   'settings.tabs.unavailable': {
-    de: 'Mit diesem Server gerade nicht verfügbar',
-    en: 'Not available with this server right now',
+    de: 'Gerade nicht verfügbar',
+    en: 'Not available right now',
   },
   'settings.tabs.moveUp': { de: '{{name}} nach oben', en: 'Move {{name}} up' },
   'settings.tabs.moveDown': { de: '{{name}} nach unten', en: 'Move {{name}} down' },
@@ -542,22 +558,14 @@ export const TRANSLATIONS = {
     en: 'Remove {{host}} from the list',
   },
   'settings.mouseSensitivity.label': { de: 'Mausgeschwindigkeit', en: 'Mouse speed' },
-  'settings.slow': { de: 'Langsam', en: 'Slow' },
-  'settings.fast': { de: 'Schnell', en: 'Fast' },
-  'settings.rangeError': {
-    de: 'Wert muss zwischen {{min}} und {{max}} liegen.',
-    en: 'Value must be between {{min}} and {{max}}.',
-  },
-  'settings.pointerAcceleration': {
-    de: 'Mausbeschleunigung (schnelle Wischer bewegen weiter)',
-    en: 'Pointer acceleration (fast swipes move further)',
+  'settings.pointerAcceleration': { de: 'Mausbeschleunigung', en: 'Pointer acceleration' },
+  'settings.pointerAcceleration.hint': {
+    de: 'Schnelle Wischer bewegen den Zeiger weiter.',
+    en: 'Fast swipes move the pointer further.',
   },
   'settings.scrollSpeed.label': { de: 'Scroll-Geschwindigkeit', en: 'Scroll speed' },
   'settings.invertScroll': { de: 'Scrollrichtung umkehren', en: 'Invert scroll direction' },
-  'settings.haptics': {
-    de: 'Vibration bei Tastendruck (Android)',
-    en: 'Vibration on key press (Android)',
-  },
+  'settings.haptics': { de: 'Vibration bei Tastendruck', en: 'Vibration on key press' },
   'settings.animations': { de: 'Animationen', en: 'Animations' },
   'settings.animations.hint': {
     de: 'Aus: Tabs, Dialoge und Tasten erscheinen sofort, ohne Bewegung. "Bewegung reduzieren" des Geräts gilt in jedem Fall.',
@@ -681,8 +689,9 @@ export const TRANSLATIONS = {
   'stats.displayMode.clone': { de: 'Duplizieren', en: 'Duplicate' },
   'stats.displayMode.extend': { de: 'Erweitern', en: 'Extend' },
   'stats.displayMode.external': { de: 'Nur zweiter Bildschirm', en: 'Second screen only' },
-  'stats.mic.on': { de: 'Mikrofon ist an', en: 'Microphone is on' },
-  'stats.mic.muted': { de: 'Mikrofon ist stumm', en: 'Microphone is muted' },
+  'stats.controls': { de: 'Steuern', en: 'Controls' },
+  'stats.mic': { de: 'Mikrofon am PC', en: 'Microphone on the PC' },
+  'stats.refreshList': { de: '{{name}} aktualisieren', en: 'Refresh {{name}}' },
   'stats.drive.free': {
     de: '{{free}} GB frei von {{total}} GB',
     en: '{{free}} GB free of {{total}} GB',
@@ -737,8 +746,11 @@ export const TRANSLATIONS = {
     en: 'Save a screenshot on this device',
   },
   'stats.brightness': { de: 'Helligkeit', en: 'Brightness' },
-  'stats.brightness.internal': { de: 'Eingebautes Display', en: 'Built-in display' },
-  'stats.brightness.monitor': { de: 'Bildschirm {{number}}', en: 'Display {{number}}' },
+  'stats.brightness.internal': { de: 'Helligkeit Laptop', en: 'Laptop brightness' },
+  'stats.brightness.monitor': {
+    de: 'Helligkeit Bildschirm {{number}}',
+    en: 'Display {{number}} brightness',
+  },
   'stats.powerMode.efficiency': { de: 'Beste Energieeffizienz', en: 'Best power efficiency' },
   'stats.powerMode.balanced': { de: 'Ausbalanciert', en: 'Balanced' },
   'stats.powerMode.performance': { de: 'Beste Leistung', en: 'Best performance' },
@@ -883,7 +895,6 @@ export const TRANSLATIONS = {
     de: 'Mit dem Stift zeichnen (Bildschirm aus)',
     en: 'Draw with the pen (screen off)',
   },
-  'stats.windows.refresh': { de: 'Aktualisieren', en: 'Refresh' },
   'stats.windows.minimize': { de: '{{title}} minimieren', en: 'Minimize {{title}}' },
   'stats.windows.close': { de: '{{title}} schließen', en: 'Close {{title}}' },
   'stats.windows.empty': { de: 'Keine offenen Fenster', en: 'No open windows' },
@@ -950,7 +961,7 @@ export const TRANSLATIONS = {
   },
   'settings.language.label': { de: 'Sprache', en: 'Language' },
   'settings.themeMode.label': { de: 'Darstellung', en: 'Appearance' },
-  'settings.themeMode.system': { de: 'Wie das Gerät (System)', en: 'Same as device (System)' },
+  'settings.themeMode.system': { de: 'Wie das Gerät', en: 'Same as device' },
   'settings.themeMode.dark': { de: 'Dunkel', en: 'Dark' },
   'settings.themeMode.light': { de: 'Hell', en: 'Light' },
   'settings.themeMode.customHint': {
@@ -970,7 +981,6 @@ export const TRANSLATIONS = {
   'settings.style.new': { de: 'Neuer Stil', en: 'New style' },
   'settings.style.export': { de: 'Stile exportieren', en: 'Export styles' },
   'settings.style.import': { de: 'Stile importieren', en: 'Import styles' },
-  'settings.profiles.title': { de: 'Profile und Sicherung', en: 'Profiles and backup' },
   'settings.profiles.active.label': { de: 'Aktives Profil', en: 'Active profile' },
   'settings.profiles.auto': {
     de: 'Profil passend zum Programm am PC wechseln',

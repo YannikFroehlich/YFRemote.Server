@@ -97,7 +97,6 @@ const STALL_RECONNECT_MS = 10000;
 // naechsten Taste ein, auch einem getippten Buchstaben (Strg+C).
 const HELD_KEYS = ['CTRL', 'ALT', 'WIN'] as const;
 const EXTRA_KEYS = ['ESC', 'TAB', 'LEFT', 'UP', 'DOWN', 'RIGHT', 'DELETE'] as const;
-const ARROWS: Readonly<Record<string, string>> = { LEFT: '←', UP: '↑', DOWN: '↓', RIGHT: '→' };
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -288,7 +287,9 @@ export class ScreenViewComponent implements OnDestroy {
   });
   private readonly pointers = new Map<number, Point>();
   protected readonly touchSupported = this.remote.touchAvailable;
-  protected readonly touchMode = computed(() => this.remote.touchAvailable() && this.remote.screenTouch());
+  protected readonly touchMode = computed(
+    () => this.remote.touchAvailable() && this.remote.screenTouch(),
+  );
   // pointerId -> Id des Fingers am PC, nur mit "Touch".
   private readonly touchSlots = new Map<number, number>();
   private touchFrame: number | null = null;
@@ -447,7 +448,9 @@ export class ScreenViewComponent implements OnDestroy {
       const width = Math.min(this.maxVideoWidth, this.viewWidth() * profile.pixelRatio);
       // Die Bitraten gelten fuer bis zu 1080p; mehr Pixel brauchen beim Scrollen mehr Bitrate. Bei
       // 4K sind das 64 Mbit/s, die Obergrenze des Servers (ScreenEndpoints.MaxBitrateKbps).
-      const kbps = Math.round(profile.videoKbps * Math.max(1, (width / MAX_PHONE_VIDEO_WIDTH) ** 2));
+      const kbps = Math.round(
+        profile.videoKbps * Math.max(1, (width / MAX_PHONE_VIDEO_WIDTH) ** 2),
+      );
       const stream =
         targetFps !== undefined
           ? await this.remote.openScreenVideo(
@@ -457,12 +460,7 @@ export class ScreenViewComponent implements OnDestroy {
               this.currentMonitor(),
               targetFps,
             )
-          : await this.remote.openScreenVideo(
-              width,
-              kbps,
-              abort.signal,
-              this.currentMonitor(),
-            );
+          : await this.remote.openScreenVideo(width, kbps, abort.signal, this.currentMonitor());
       if (this.stopped) {
         return true;
       }
@@ -1113,8 +1111,7 @@ export class ScreenViewComponent implements OnDestroy {
     }
 
     const copied =
-      this.remote.serverPlatform() === 'windows' &&
-      (await this.clipboard.sendFiles(names)).success;
+      this.remote.serverPlatform() === 'windows' && (await this.clipboard.sendFiles(names)).success;
     if (paste && copied) {
       this.showStatus(null);
     } else {
@@ -1161,7 +1158,9 @@ export class ScreenViewComponent implements OnDestroy {
   // liegenden Finger auf einmal, sodass eine verlorene Meldung keinen Finger haengen laesst.
   private touchDown(event: PointerEvent): void {
     const used = new Set(this.touchSlots.values());
-    const slot = Array.from({ length: MAX_TOUCH_POINTS }, (_, index) => index).find((index) => !used.has(index));
+    const slot = Array.from({ length: MAX_TOUCH_POINTS }, (_, index) => index).find(
+      (index) => !used.has(index),
+    );
     if (slot === undefined || this.toScreenPosition(event.clientX, event.clientY) === null) {
       return;
     }
@@ -1645,7 +1644,7 @@ export class ScreenViewComponent implements OnDestroy {
   }
 
   protected keyText(key: string): string {
-    return ARROWS[key] ?? this.i18n.t(keyLabel(key));
+    return this.i18n.t(keyLabel(key));
   }
 
   protected toggleHeld(key: string): void {

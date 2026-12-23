@@ -1083,20 +1083,19 @@ h2 {
 
 .system-stats {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
 }
 
-// Energiemodus im Tab "PC", zwischen den Messwerten und der Fensterliste.
-.power-mode,
-.brightness,
-.mic-switch {
-  margin-top: 14px;
+.pc-section {
+  margin-top: 20px;
 }
 
 .stats-tile {
   display: grid;
-  gap: 8px;
-  padding: 14px 16px;
+  align-content: start;
+  gap: 6px;
+  padding: 12px 14px;
   border: var(--border-width) solid var(--line);
   border-radius: calc(14px * var(--radius-scale));
   background: var(--surface-soft);
@@ -1104,6 +1103,7 @@ h2 {
 
 .stats-tile__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   color: var(--text-soft);
@@ -1113,7 +1113,7 @@ h2 {
 
 .stats-tile__value {
   color: var(--text);
-  font-size: 1.4rem;
+  font-size: 1.15rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1132,7 +1132,11 @@ h2 {
   transition: width 400ms ease;
 }
 
-.stats-tile__detail,
+.stats-tile__detail {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 .screen-view {
   display: grid;
   gap: 10px;
@@ -1326,24 +1330,35 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
+// Der Knopf liegt neben statt in der Ueberschrift: ein Knopf im summary waere fuer Screenreader
+// verschachtelt.
 .window-list {
-  display: grid;
-  gap: 6px;
-  margin-top: 14px;
+  position: relative;
 }
 
 .window-list__head {
   display: flex;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
+  padding: 0 16px 0 4px;
   color: var(--text-soft);
   font-size: 0.9rem;
   font-weight: 700;
 }
 
-.window-list__head .secondary-button {
-  min-height: 36px;
-  padding: 0 12px;
+.window-list__refresh {
+  position: absolute;
+  top: 2px;
+  right: 40px;
+}
+
+.setting-details:not([open]) + .window-list__refresh {
+  display: none;
+}
+
+.window-list .setting-details[open] > :not(summary) {
+  margin-top: 6px;
 }
 
 .window-list__item {
@@ -1641,6 +1656,8 @@ h2 {
 }
 
 .view-tabs--main .view-tab--active {
+  // Bei vielen Tabs wischt man die Leiste, statt dass vom Namen nur ein Streifen bleibt.
+  flex-shrink: 0;
   gap: 6px;
 }
 
@@ -1738,6 +1755,7 @@ h2 {
 .secondary-button:focus-visible,
 .view-tab:focus-visible,
 .snap-switch:focus-visible,
+.setting-row:focus-visible,
 .key-chip:focus-visible,
 .layout-chip:focus-visible,
 .icon-picker__option:focus-visible,
@@ -1849,6 +1867,8 @@ a.secondary-button {
 .settings-form__scroll {
   display: grid;
   min-height: 0;
+  // Sonst schrumpfen Karten mit overflow: hidden, statt dass der Bereich scrollt.
+  grid-auto-rows: max-content;
   gap: 16px;
   padding: 2px 6px 2px 2px;
   overflow-y: auto;
@@ -1866,6 +1886,7 @@ a.secondary-button {
 
 .field input,
 .field select,
+.setting-row select,
 .presentation__target select,
 .screen-view__quality,
 .macro-text-input {
@@ -1931,11 +1952,6 @@ a.secondary-button {
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.style-picker legend {
-  margin-bottom: 8px;
-  padding: 0;
 }
 
 .style-picker__options {
@@ -2294,6 +2310,11 @@ a.secondary-button {
   overflow: hidden;
 }
 
+.recent-server-chip button {
+  border: 0;
+  background: transparent;
+}
+
 .recent-server-chip__select {
   min-height: 34px;
   padding: 0 12px;
@@ -2511,6 +2532,28 @@ a.secondary-button {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+
+// 20 halbe Spalten, damit die zweite und dritte Buchstabenreihe versetzt stehen.
+.key-group__keys--rows {
+  display: grid;
+  max-width: 640px;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.key-group__keys--rows .key-chip {
+  min-width: 0;
+  grid-column: span 2;
+  padding: 0;
+}
+
+.key-group__keys--rows .key-chip:nth-child(11) {
+  grid-column: 2 / span 2;
+}
+
+.key-group__keys--rows .key-chip:nth-child(20) {
+  grid-column: 4 / span 2;
 }
 
 .key-chip {
@@ -2859,15 +2902,147 @@ a.secondary-button {
   text-align: left;
 }
 
-// Ein Bereich mit falscher Eingabe (Host/Port) haelt "Speichern" gesperrt, auch wenn ein anderer
-// Bereich offen ist - deshalb sieht man es am Reiter.
-.settings-categories .view-tab--invalid {
-  color: var(--danger);
+// Einstellungen als Gruppen aus Zeilen: Ueberschrift, darunter eine Karte mit Trennlinien.
+.setting-group {
+  display: grid;
+  gap: 8px;
+}
+
+.setting-group > h3,
+.setting-group > legend {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--muted-strong);
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.setting-group > legend {
+  margin-bottom: 8px;
+}
+
+.setting-group__card {
+  overflow: hidden;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(15px * var(--radius-scale));
+  background: var(--surface-soft);
+}
+
+.setting-group__card > :not(:first-child):not(.settings-hint) {
+  border-top: var(--border-width) solid var(--line);
+}
+
+.setting-group__card.setting-block > * {
+  border-top: 0 !important;
+}
+
+app-setting-switch {
+  display: block;
+}
+
+.setting-row {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.setting-row--switch:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.setting-row__text {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.setting-row__text small {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.setting-row select {
+  width: auto;
+  min-width: 0;
+  max-width: 60%;
+  min-height: 40px;
+}
+
+.setting-row--range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 14px;
+}
+
+.setting-row--range output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-row--range input {
+  width: 100%;
+  min-height: 34px;
+  grid-column: 1 / -1;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.setting-block {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.setting-details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.setting-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setting-details > summary::after {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  content: '';
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.setting-details[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.connection-state {
+  flex: none;
+  color: var(--muted);
+}
+
+.connection-state--on {
+  color: var(--success);
 }
 
 .tab-order {
-  display: grid;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2878,28 +3053,22 @@ a.secondary-button {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
+  padding-right: 8px;
 }
 
-.tab-order__row .snap-switch svg {
+.tab-order__row .setting-row svg {
   width: 18px;
   height: 18px;
   flex: none;
   fill: currentColor;
 }
 
-.tab-order__row .snap-switch:disabled {
-  cursor: default;
+.tab-order__row .setting-row[aria-checked='false'] {
+  color: var(--muted);
 }
 
 .tab-order__name {
-  display: grid;
-  gap: 2px;
-}
-
-.tab-order__name small {
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 600;
+  flex: 1;
 }
 
 .tab-order__move svg {
@@ -2937,11 +3106,11 @@ a.secondary-button {
     background 160ms ease;
 }
 
-.snap-switch[aria-checked='true'] .switch-indicator {
+[aria-checked='true'] > .switch-indicator {
   background: var(--accent-strong);
 }
 
-.snap-switch[aria-checked='true'] .switch-indicator::after {
+[aria-checked='true'] > .switch-indicator::after {
   background: var(--on-accent);
   transform: translateX(14px);
 }
@@ -3144,7 +3313,7 @@ a.secondary-button {
 
   .keyboard-card .key-picker {
     min-height: 0;
-    grid-template-rows: 1fr 3fr 2fr 4fr 1fr;
+    grid-template-rows: 1fr 3fr 2fr 1fr 3fr;
     gap: 6px;
   }
 
@@ -3167,14 +3336,6 @@ a.secondary-button {
 
   .keyboard-card .key-group:nth-child(3) .key-group__keys {
     grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .keyboard-card .key-group:nth-child(4) .key-group__keys {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
-
-  .keyboard-card .key-group:nth-child(5) .key-group__keys {
-    grid-template-columns: repeat(10, minmax(0, 1fr));
   }
 
   .keyboard-card .key-chip {

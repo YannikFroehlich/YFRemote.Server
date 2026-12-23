@@ -31,7 +31,7 @@ feature.
   extended display. Windows releases bundle `drivers/parsec-vdd-setup.exe` (SHA-256 verified) and run
   it silently on first install (`WindowsVirtualDisplayDriverInstaller`), registering 120 Hz custom
   modes in `HKLM\SOFTWARE\Parsec\vdd\0..4` and restarting the adapter without reboot (`--configure-vdd-120hz`);
-  tray/settings also offer a one-click installer when missing. On Android, `RemoteWebActivity` exposes
+  the "Erweiterungen" page also offers a one-click installer when missing. On Android, `RemoteWebActivity` exposes
   `YFRemoteDisplay` to launch native 120 Hz `MediaCodec -> SurfaceView` fullscreen playback (`TabletActivity`
   display mode over `/screen/video/raw`). The monitor belongs to the device that started it (`owned` in
   the status); a heartbeat from another device keeps it alive but does not take it over.
@@ -396,7 +396,8 @@ while playing. That makes the push change every second during playback, which is
 there is only ever one timer. It deliberately runs its own in-process timer instead of
 `shutdown.exe /s /t N`: any `/t` above 0 implies `/f` and would close apps with unsaved work
 without asking; when due it calls the normal `IPowerService.Shutdown` (or `Sleep`/`TurnOffDisplay`).
-The timer is lost when YFRemote exits. The tray shows a balloon naming the device and a
+The timer is lost when YFRemote exits. It checks the clock in short steps and drops an appointment
+the PC slept through, because .NET timers stand still during sleep. The tray shows a balloon naming the device and a
 "Herunterfahren/Ruhemodus/Bildschirm aus um HH:mm Uhr abbrechen" entry while one is pending. The
 Client's "Timer" button opens a native `<dialog>` (top layer, so `.remote-panel`'s `backdrop-filter`
 does not clip it) with minutes and that action; it leaves `power` out for a shutdown, so an older
@@ -731,7 +732,9 @@ the screen off still receives broadcasts.
 
 **Desktop app.** `MainWindow` is the app window: a sidebar (`NavButton`, glyphs from "Segoe MDL2
 Assets") with the pages "Fernzugriff" (`ControlPage`), "Dieser PC" (address, PIN with an inline QR
-code from `TrayApplicationContext.CreatePairingQrPayload`, paired devices, files) and "Einstellungen".
+code from `TrayApplicationContext.CreatePairingQrPayload`, paired devices, files), "Einstellungen",
+"Meldungen" (one switch per notification kind) and "Erweiterungen" (controller and monitor driver,
+temperature tool; an install button only shows while its driver is missing).
 The window always opens on "Fernzugriff" - it is mainly a remote-screen client; the tray entries
 "Gekoppelte Geräte" etc. still open "Dieser PC" directly. A manual start
 opens the window, the Windows autostart (`"<launcher>" --autostart`, written by

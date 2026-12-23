@@ -24,7 +24,11 @@
           }}
         </p>
         <h2 id="button-editor-title">
-          {{ isReadOnly() ? i18n.t('buttonEditor.title.details') : i18n.t('buttonEditor.title.custom') }}
+          {{
+            isReadOnly()
+              ? i18n.t('buttonEditor.title.details')
+              : i18n.t('buttonEditor.title.custom')
+          }}
         </h2>
       </div>
       <button
@@ -147,7 +151,11 @@
 
           @if (!isReadOnly()) {
             <div class="macro-step-builder">
-              <div class="step-type-tabs" role="tablist" [attr.aria-label]="i18n.t('buttonEditor.stepTypeAriaLabel')">
+              <div
+                class="step-type-tabs"
+                role="tablist"
+                [attr.aria-label]="i18n.t('buttonEditor.stepTypeAriaLabel')"
+              >
                 <button
                   type="button"
                   class="view-tab"
@@ -242,10 +250,10 @@
 
               @if (stepType() === 'keys') {
                 <div class="key-picker">
-                  @for (group of keyGroups; track group.label) {
+                  @for (group of keyGroups(); track group.label) {
                     <div class="key-group">
                       <p class="key-group__label">{{ i18n.t(group.label) }}</p>
-                      <div class="key-group__keys">
+                      <div class="key-group__keys" [class.key-group__keys--rows]="group.rows">
                         @for (key of group.keys; track key) {
                           <button
                             class="key-chip"
@@ -278,7 +286,10 @@
                     <select (change)="onVoicemeeterChannelChange($event)">
                       <option value="" [selected]="pendingVoicemeeterChannel() === ''">–</option>
                       @for (channel of voicemeeterChannels(); track channel.id) {
-                        <option [value]="channel.id" [selected]="channel.id === pendingVoicemeeterChannel()">
+                        <option
+                          [value]="channel.id"
+                          [selected]="channel.id === pendingVoicemeeterChannel()"
+                        >
                           {{ channel.name }}
                         </option>
                       }
@@ -313,7 +324,9 @@
                     <ng-container *ngTemplateOutlet="switchModePicker" />
                   }
                 } @else {
-                  <p class="macro-steps__empty">{{ i18n.t('buttonEditor.voicemeeter.notRunning') }}</p>
+                  <p class="macro-steps__empty">
+                    {{ i18n.t('buttonEditor.voicemeeter.notRunning') }}
+                  </p>
                 }
               } @else if (stepType() === 'app') {
                 <label class="field">
@@ -343,7 +356,13 @@
                       [attr.aria-pressed]="pendingAppSetting() === setting"
                       (click)="pendingAppSetting.set(setting)"
                     >
-                      {{ i18n.t(setting === 'Mute' ? 'buttonEditor.voicemeeter.mute' : 'buttonEditor.voicemeeter.gain') }}
+                      {{
+                        i18n.t(
+                          setting === 'Mute'
+                            ? 'buttonEditor.voicemeeter.mute'
+                            : 'buttonEditor.voicemeeter.gain'
+                        )
+                      }}
                     </button>
                   }
                 </div>
@@ -425,7 +444,13 @@
                 @if (pendingObsCommand() === 'scene' || pendingObsCommand() === 'mute') {
                   <label class="field">
                     <span>
-                      {{ i18n.t(pendingObsCommand() === 'scene' ? 'buttonEditor.obs.sceneField' : 'buttonEditor.obs.inputField') }}
+                      {{
+                        i18n.t(
+                          pendingObsCommand() === 'scene'
+                            ? 'buttonEditor.obs.sceneField'
+                            : 'buttonEditor.obs.inputField'
+                        )
+                      }}
                     </span>
                     <input
                       type="text"

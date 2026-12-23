@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isSupportedKey,
+  keyGroups,
   keysToAction,
   keySelectionValidator,
   MAX_HOTKEY_KEYS,
@@ -26,6 +27,14 @@ describe('keyboard-keys', () => {
 
   it('has exactly the 67 keys supported by the server allowlist', () => {
     expect(SUPPORTED_KEYS.length).toBe(67);
+  });
+
+  it('offers every supported key once, with Y and Z placed for the language', () => {
+    const keys = keyGroups('de').flatMap((group) => group.keys);
+    expect([...keys].sort()).toEqual([...SUPPORTED_KEYS].sort());
+    expect(keys.indexOf('Z')).toBe(keys.indexOf('T') + 1);
+    const english = keyGroups('en').flatMap((group) => group.keys);
+    expect(english.indexOf('Y')).toBe(english.indexOf('T') + 1);
   });
 
   it('normalizes a single key into a key action', () => {

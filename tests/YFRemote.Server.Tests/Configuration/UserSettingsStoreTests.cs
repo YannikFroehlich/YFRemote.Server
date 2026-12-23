@@ -47,6 +47,19 @@ public sealed class UserSettingsStoreTests
     }
 
     [TestMethod]
+    public void SetDeviceFullscreen_WhileTheFileIsLocked_KeepsTheOtherEntries()
+    {
+        UserSettingsStore.SetHttpsEnabled(filePath, enabled: true);
+
+        using (new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.ThrowsExactly<IOException>(() => UserSettingsStore.SetDeviceFullscreen(filePath, enabled: false));
+        }
+
+        Assert.IsTrue(ReadHttpsEnabled());
+    }
+
+    [TestMethod]
     public void SetHttpsEnabled_WithoutExistingFile_WritesTheSection()
     {
         UserSettingsStore.SetHttpsEnabled(filePath, enabled: true);

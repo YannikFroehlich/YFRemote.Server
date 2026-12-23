@@ -15,8 +15,17 @@ public enum TimerAction
 // ohne Rueckfrage, ungespeicherte Arbeit waere weg. So laeuft bei Ablauf dasselbe Herunterfahren
 // (oder Ruhemodus, Bildschirm aus) wie ueber den Button. Der Zeitgeber lebt nur in diesem Prozess -
 // wird YFRemote beendet, entfaellt er. Es gibt immer hoechstens einen Termin.
-public sealed class ShutdownTimer(IPowerService powerService, ILogger<ShutdownTimer> logger) : IDisposable
+public sealed class ShutdownTimer(
+    IPowerService powerService,
+    ILogger<ShutdownTimer> logger,
+    TimeProvider timeProvider) : IDisposable
 {
+    // .NET-Timer stehen still, solange der PC schlaeft; ein einziger langer Zeitgeber schaltete ihn
+    // deshalb erst irgendwann nach dem Aufwachen aus. Darum in kurzen Etappen gegen die Uhr.
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(10);
+    // Den Termin verschlafen: wer den PC gerade geweckt hat, will ihn nicht sofort wieder ausgehen sehen.
+    private static readonly TimeSpan MissedAfter = TimeSpan.FromSeconds(30);
+
     private readonly Lock gate = new();
     private Timer? timer;
 
@@ -27,7 +36,7 @@ public sealed class ShutdownTimer(IPowerService powerService, ILogger<ShutdownTi
 
     public ShutdownTimerMessage Status =>
         DueAt is { } dueAt
-            ? new((int)Math.Ceiling(Math.Max(0, (dueAt - DateTimeOffset.Now).TotalSeconds)), ProtocolName(Action))
+            ? new((int)Math.Ceiling(Math.Max(0, (dueAt - timeProvider.GetLocalNow()).TotalSeconds)), ProtocolName(Action))
             : new(null);
 
     public static string ProtocolName(TimerAction action) => action switch
@@ -43,13 +52,13 @@ public sealed class ShutdownTimer(IPowerService powerService, ILogger<ShutdownTi
 
     public void Schedule(TimeSpan delay, string deviceName, TimerAction action = TimerAction.Shutdown)
     {
-        var dueAt = DateTimeOffset.Now + delay;
+        var dueAt = timeProvider.GetLocalNow() + delay;
         lock (gate)
         {
             timer?.Dispose();
             DueAt = dueAt;
             Action = action;
-            timer = new Timer(_ => Elapse(dueAt), null, delay, Timeout.InfiniteTimeSpan);
+            timer = new Timer(_ => Check(dueAt), null, NextCheck(delay), Timeout.InfiniteTimeSpan);
         }
 
         logger.LogInformation("{Action} scheduled for {DueAt} by {DeviceName}.", action, dueAt, deviceName);
@@ -74,14 +83,23 @@ public sealed class ShutdownTimer(IPowerService powerService, ILogger<ShutdownTi
         Changed?.Invoke(deviceName);
     }
 
-    private void Elapse(DateTimeOffset dueAt)
+    private static TimeSpan NextCheck(TimeSpan remaining) => remaining < CheckInterval ? remaining : CheckInterval;
+
+    internal void Check(DateTimeOffset dueAt)
     {
         TimerAction action;
+        var remaining = dueAt - timeProvider.GetLocalNow();
         lock (gate)
         {
             // Ein inzwischen ersetzter oder abgebrochener Zeitgeber kann noch feuern.
             if (DueAt != dueAt)
             {
+                return;
+            }
+
+            if (remaining > TimeSpan.Zero)
+            {
+                timer?.Change(NextCheck(remaining), Timeout.InfiniteTimeSpan);
                 return;
             }
 
@@ -93,6 +111,12 @@ public sealed class ShutdownTimer(IPowerService powerService, ILogger<ShutdownTi
 
         // Schlaegt das Herunterfahren fehl, zeigten Tray und Geraete sonst weiter den alten Termin.
         Changed?.Invoke(null);
+
+        if (-remaining > MissedAfter)
+        {
+            logger.LogWarning("Skipping scheduled {Action}: the PC was asleep at {DueAt}.", action, dueAt);
+            return;
+        }
 
         try
         {

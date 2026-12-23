@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.88.0] - 2026-12-23
+
 ### Added
 
 - If a view cannot be loaded, for example because the PC was updated while the page was open, a hint

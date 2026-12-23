@@ -738,7 +738,9 @@ opens the window, the Windows autostart (`"<launcher>" --autostart`, written by
 `WindowsStartupService.SetEnabled`; `UpgradeCommand` rewrites entries of older versions on start)
 stays in the tray. A second start hands `--show` (`WindowsExplorerSendMenu.ShowWindowMessage`) over
 the Explorer send menu's pipe to the running instance, which brings its window to the front instead
-of the "läuft bereits" box. "Fernzugriff" keeps the controlled devices in
+of the "läuft bereits" box. An unhandled error on the UI thread is logged by `Tray/UnhandledErrors`
+and YFRemote keeps running; without that handler WinForms shows its crash dialog, whose "Beenden"
+ends the server without a log line or a Windows event. "Fernzugriff" keeps the controlled devices in
 `%LOCALAPPDATA%\YFRemote\remote-devices.json` (`RemoteDeviceStore`: `url`, `name`, `named`, like
 `RemoteDevices` on Android; a damaged file loads as an empty list), polls their `/health` every 3 s
 only while the page is visible, and shows found devices with "Verbinden". The address field at the

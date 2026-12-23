@@ -125,11 +125,13 @@ internal static class Program
         ApplicationConfiguration.Initialize();
 
         WebApplication? app = null;
+        UnhandledErrors? unhandledErrors = null;
 
         try
         {
             app = BuildApplication([.. WindowsExplorerSendMenu.WithoutOfferArgument(args)
                 .Where(argument => argument != RestartWaitArgument && argument != WindowsStartupService.AutostartArgument)]);
+            unhandledErrors = new UnhandledErrors(app.Logger);
             app.StartAsync().GetAwaiter().GetResult();
             app.Logger.LogInformation(
                 "YFRemote.Server started successfully. Diagnostics directory: {LogDirectory}",
@@ -189,6 +191,7 @@ internal static class Program
         }
         finally
         {
+            unhandledErrors?.Dispose();
             if (app is not null)
             {
                 app.Logger.LogInformation("YFRemote.Server is stopping.");

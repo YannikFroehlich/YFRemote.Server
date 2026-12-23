@@ -21,6 +21,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: an error in the tray menu or the YFRemote window no longer ends the server. Until now
+  Windows showed its ".NET" crash dialog, and "Beenden" there closed YFRemote without a trace. The
+  error is now written to the diagnostics log and YFRemote keeps running. The log also records when
+  the process ends without a regular shutdown.
+
 ## [2.87.0] - 2026-12-23
 
 ### Added

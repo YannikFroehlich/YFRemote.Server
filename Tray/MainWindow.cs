@@ -15,6 +15,8 @@ internal sealed class MainWindow : Form
     internal const string ControlPageId = "control";
     internal const string PcPageId = "pc";
     internal const string SettingsPageId = "settings";
+    private const string NotificationsPageId = "notifications";
+    private const string ExtensionsPageId = "extensions";
 
     private readonly TrayApplicationContext tray;
     private readonly PairingService pairingService;
@@ -283,7 +285,7 @@ internal sealed class MainWindow : Form
                 Row(new PillButton("Datei an Geräte senden...", ButtonKind.Secondary, tray.OfferFile)))));
         AddPage(content, SettingsPageId, "Einstellungen", "", Page(
             "Einstellungen",
-            "Server, Start, Fernzugriff, Meldungen und Updates.",
+            "Server, Start, Fernzugriff und Updates.",
             new Card("Server und Start",
                 httpsSwitch,
                 startWithWindowsSwitch,
@@ -291,27 +293,25 @@ internal sealed class MainWindow : Form
                 Row(
                     certificateButton,
                     new PillButton("Diagnoseordner öffnen", ButtonKind.Secondary, tray.OpenDiagnosticsFolder))),
-            new Card("Treiber & Erweiterungen",
-                Theme.Hint("Optionale Windows-Treiber und Tools für Controller-Modus, zweiten Monitor und CPU-/GPU-Temperaturen.", 640),
-                gamepadDriverStatus,
-                displayDriverStatus,
-                Theme.Hint("Temperaturen: LibreHardwareMonitor starten und dort „Options → Remote Web Server → Run“ aktivieren.", 640),
-                Row(
-                    sensorToolButton,
-                    gamepadDriverButton,
-                    displayDriverButton)),
             new Card("Fernzugriff", deviceFullscreenSwitch),
-            new Card("Benachrichtigungen",
-                [
-                    Theme.Hint("Welche Meldungen YFRemote unten rechts am Bildschirm anzeigt."),
-                    .. NotificationSwitches()
-                ]),
             new Card("Updates",
                 Theme.Hint($"Installiert ist v{tray.Version}. YFRemote sucht alle 6 Stunden selbst nach Updates."),
                 Row(updateButton)),
             Row(
                 new PillButton("YFRemote beenden", ButtonKind.Danger, tray.ExitApplication),
                 Theme.Hint("Beendet den Server. Andere Geräte können diesen PC dann nicht mehr steuern.", 420))));
+        AddPage(content, NotificationsPageId, "Meldungen", "\uEA8F", Page(
+            "Meldungen",
+            "Welche Meldungen YFRemote unten rechts am Bildschirm anzeigt.",
+            new Card("Benachrichtigungen", [.. NotificationSwitches()])));
+        AddPage(content, ExtensionsPageId, "Erweiterungen", "\uEA86", Page(
+            "Erweiterungen",
+            "Treiber und Programme für einzelne Funktionen. Alles andere geht ohne sie.",
+            new Card("Controller-Modus", gamepadDriverStatus, Row(gamepadDriverButton)),
+            new Card("Zweiter Monitor", displayDriverStatus, Row(displayDriverButton)),
+            new Card("CPU- und GPU-Temperatur",
+                Theme.Hint("LibreHardwareMonitor starten und dort „Options → Remote Web Server → Run“ aktivieren.", 640),
+                Row(sensorToolButton))));
 
         Theme.AddRows(navigation,
         [
@@ -574,25 +574,21 @@ internal sealed class MainWindow : Form
         httpsSwitch.Checked = tray.HttpsEnabled;
         startWithWindowsSwitch.Checked = WindowsStartupService.IsEnabled();
         secureDesktopSwitch.Checked = WindowsSecureDesktop.IsServiceInstalled();
-        gamepadDriverStatus.Text = tray.GamepadDriverMissing
-            ? "Controller-Treiber (ViGEmBus): Nicht installiert – für den Controller-Modus erforderlich."
-            : "Controller-Treiber (ViGEmBus): Installiert.";
-        gamepadDriverStatus.ForeColor = tray.GamepadDriverMissing ? Theme.Warning : Theme.Success;
-        gamepadDriverButton.Text = tray.GamepadDriverMissing
-            ? "Controller-Treiber installieren..."
-            : "Controller-Treiber öffnen...";
-
-        displayDriverStatus.Text = tray.DisplayDriverMissing
-            ? "Monitor-Treiber (Parsec VDD): Nicht installiert – für den Zweiten Monitor erforderlich."
-            : "Monitor-Treiber (Parsec VDD): Installiert.";
-        displayDriverStatus.ForeColor = tray.DisplayDriverMissing ? Theme.Warning : Theme.Success;
-        displayDriverButton.Enabled = tray.DisplayDriverMissing;
+        ShowDriverState(gamepadDriverStatus, gamepadDriverButton, "Controller-Treiber (ViGEmBus)", tray.GamepadDriverMissing);
+        ShowDriverState(displayDriverStatus, displayDriverButton, "Monitor-Treiber (Parsec VDD)", tray.DisplayDriverMissing);
 
         var (updateText, updateEnabled) = tray.UpdateState;
         updateButton.Text = updateText;
         updateButton.Enabled = updateEnabled;
 
         RefreshDevices();
+    }
+
+    private static void ShowDriverState(Label status, Button install, string driver, bool missing)
+    {
+        status.Text = missing ? $"{driver}: nicht installiert" : $"{driver}: installiert";
+        status.ForeColor = missing ? Theme.Warning : Theme.Success;
+        install.Visible = missing;
     }
 
     // Die Liste wird nur neu aufgebaut, wenn sich etwas geändert hat - sonst ginge die Auswahl

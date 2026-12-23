@@ -86,7 +86,7 @@ describe('KeyboardPadComponent', () => {
   it('arms CTRL then sends a hotkey when C is tapped, and clears the armed modifier afterward', async () => {
     const { root, sockets, detectChanges } = await setupKeyboardPad();
 
-    const ctrl = keyChip(root, 'CTRL');
+    const ctrl = keyChip(root, 'Strg');
     ctrl.click();
     detectChanges();
 
@@ -102,7 +102,7 @@ describe('KeyboardPadComponent', () => {
   it('tapping an armed modifier again de-arms it without sending anything', async () => {
     const { root, sockets, detectChanges } = await setupKeyboardPad();
 
-    const win = keyChip(root, 'WIN');
+    const win = keyChip(root, 'Win');
     win.click();
     detectChanges();
     win.click();
@@ -119,7 +119,7 @@ describe('KeyboardPadComponent', () => {
   it('sends the Windows key alone when the dedicated START button is tapped', async () => {
     const { root, sockets } = await setupKeyboardPad();
 
-    queryButtonByText(root, 'START').click();
+    queryButtonByText(root, 'Start').click();
 
     expect(sockets[0].sentMessages).toEqual(['{"type":"key","keys":["WIN"]}']);
   });
@@ -127,22 +127,22 @@ describe('KeyboardPadComponent', () => {
   it('combines the dedicated START button with an armed modifier, like any other key', async () => {
     const { root, sockets, detectChanges } = await setupKeyboardPad();
 
-    keyChip(root, 'CTRL').click();
+    keyChip(root, 'Strg').click();
     detectChanges();
 
-    queryButtonByText(root, 'START').click();
+    queryButtonByText(root, 'Start').click();
     detectChanges();
 
     expect(sockets[0].sentMessages).toEqual(['{"type":"hotkey","keys":["CTRL","WIN"]}']);
-    expect(keyChip(root, 'CTRL').getAttribute('aria-pressed')).toBe('false');
+    expect(keyChip(root, 'Strg').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('tapping an armed modifier while another is also armed just de-arms it', async () => {
     const { root, sockets, detectChanges } = await setupKeyboardPad();
 
-    keyChip(root, 'CTRL').click();
+    keyChip(root, 'Strg').click();
     detectChanges();
-    const shift = keyChip(root, 'SHIFT');
+    const shift = keyChip(root, 'Umschalt');
     shift.click();
     detectChanges();
     shift.click();
@@ -159,20 +159,20 @@ describe('KeyboardPadComponent', () => {
   it('disables arming a 4th modifier once three are armed', async () => {
     const { root, detectChanges } = await setupKeyboardPad();
 
-    keyChip(root, 'CTRL').click();
+    keyChip(root, 'Strg').click();
     detectChanges();
-    keyChip(root, 'SHIFT').click();
+    keyChip(root, 'Umschalt').click();
     detectChanges();
-    keyChip(root, 'ALT').click();
+    keyChip(root, 'Alt').click();
     detectChanges();
 
-    expect(keyChip(root, 'WIN').disabled).toBe(true);
+    expect(keyChip(root, 'Win').disabled).toBe(true);
   });
 
   it('clears armed modifiers without sending anything on reset', async () => {
     const { root, sockets, detectChanges } = await setupKeyboardPad();
 
-    const ctrl = keyChip(root, 'CTRL');
+    const ctrl = keyChip(root, 'Strg');
     ctrl.click();
     detectChanges();
 

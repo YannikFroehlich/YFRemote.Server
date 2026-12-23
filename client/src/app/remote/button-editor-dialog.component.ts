@@ -26,7 +26,7 @@ import {
 } from './button-layout';
 import { ColorPickerComponent } from './color-picker.component';
 import { ButtonLayoutService } from './button-layout.service';
-import { KEY_GROUPS, keyLabel, keysToAction, MAX_HOTKEY_KEYS } from './keyboard-keys';
+import { keyGroups, keyLabel, keysToAction, MAX_HOTKEY_KEYS } from './keyboard-keys';
 import { REMOTE_ICON_PATHS, REMOTE_ICONS } from './remote-icons';
 import {
   DISPLAY_MODES,
@@ -46,13 +46,7 @@ const DEFAULT_CUSTOM_COLOR = '#38bdf8';
 type StepType = 'keys' | 'text' | 'mouseClick' | 'voicemeeter' | 'app' | 'launch' | 'obs' | 'pc';
 type SwitchMode = 'toggle' | 'on' | 'off';
 type PcCommand =
-  | 'audioOutput'
-  | 'displayMode'
-  | 'brightness'
-  | 'powerMode'
-  | 'micMute'
-  | 'lock'
-  | 'displayOff';
+  'audioOutput' | 'displayMode' | 'brightness' | 'powerMode' | 'micMute' | 'lock' | 'displayOff';
 type ObsCommand = 'scene' | 'stream' | 'record' | 'replay' | 'mute';
 
 @Component({
@@ -73,7 +67,7 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
   protected readonly icons = REMOTE_ICONS;
   protected readonly iconPaths = REMOTE_ICON_PATHS;
-  protected readonly keyGroups = KEY_GROUPS;
+  protected readonly keyGroups = computed(() => keyGroups(this.i18n.language()));
   protected readonly keyLabel = keyLabel;
   protected readonly maxKeysPerStep = MAX_HOTKEY_KEYS;
   protected readonly maxSteps = MAX_MACRO_STEPS;
@@ -98,7 +92,9 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
   // Voicemeeter-Schritte gibt es nur, wenn der PC es installiert hat; die Kanalnamen kommen aus
   // derselben Meldung wie im Tab "Mixer", solange der Editor offen ist.
   protected readonly voicemeeterAvailable = this.remote.voicemeeterAvailable;
-  protected readonly voicemeeterChannels = computed(() => this.remote.voicemeeter()?.channels ?? []);
+  protected readonly voicemeeterChannels = computed(
+    () => this.remote.voicemeeter()?.channels ?? [],
+  );
   protected readonly pendingVoicemeeterChannel = signal('');
   protected readonly pendingVoicemeeterSwitch = signal('Mute');
   protected readonly pendingVoicemeeterGain = signal(0);
@@ -139,7 +135,13 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
   // Meldung wie im Tab "OBS", solange der Editor offen ist. Getippt werden darf trotzdem, falls
   // OBS gerade nicht laeuft.
   protected readonly obsAvailable = this.remote.obsAvailable;
-  protected readonly obsCommands: readonly ObsCommand[] = ['scene', 'stream', 'record', 'replay', 'mute'];
+  protected readonly obsCommands: readonly ObsCommand[] = [
+    'scene',
+    'stream',
+    'record',
+    'replay',
+    'mute',
+  ];
   protected readonly pendingObsCommand = signal<ObsCommand>('scene');
   protected readonly pendingObsName = signal('');
   protected readonly maxObsNameLength = MAX_OBS_NAME_LENGTH;
@@ -405,7 +407,9 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
     switch (command) {
       case 'audioOutput': {
         const name = this.pendingOutputName().trim();
-        return name === '' || name.length > this.maxOutputNameLength ? null : { type: command, name };
+        return name === '' || name.length > this.maxOutputNameLength
+          ? null
+          : { type: command, name };
       }
       case 'displayMode':
         return { type: command, mode: this.pendingDisplayMode() };
@@ -434,16 +438,22 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       case 'scene':
         return validName ? { type: 'obsScene', name } : null;
       case 'stream':
-        return outputMode === undefined ? { type: 'obsStream' } : { type: 'obsStream', mode: outputMode };
+        return outputMode === undefined
+          ? { type: 'obsStream' }
+          : { type: 'obsStream', mode: outputMode };
       case 'record':
-        return outputMode === undefined ? { type: 'obsRecord' } : { type: 'obsRecord', mode: outputMode };
+        return outputMode === undefined
+          ? { type: 'obsRecord' }
+          : { type: 'obsRecord', mode: outputMode };
       case 'replay':
         return { type: 'obsReplay', mode: 'save' };
       case 'mute':
         if (!validName) {
           return null;
         }
-        return mode === 'toggle' ? { type: 'obsMute', name } : { type: 'obsMute', name, muted: mode === 'on' };
+        return mode === 'toggle'
+          ? { type: 'obsMute', name }
+          : { type: 'obsMute', name, muted: mode === 'on' };
     }
   }
 
@@ -550,7 +560,9 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       case 'obsVirtualCam':
         return this.i18n.t('buttonEditor.describeStep.obsOutput', {
           output: this.i18n.t(
-            { obsStream: 'obs.live', obsRecord: 'obs.rec', obsVirtualCam: 'obs.virtualCam' }[action.type],
+            { obsStream: 'obs.live', obsRecord: 'obs.rec', obsVirtualCam: 'obs.virtualCam' }[
+              action.type
+            ],
           ),
           mode:
             action.mode === 'pause' || action.mode === 'resume' || action.mode === 'togglePause'

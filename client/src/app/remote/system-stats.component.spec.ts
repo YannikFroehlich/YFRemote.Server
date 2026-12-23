@@ -135,8 +135,8 @@ describe('SystemStatsComponent', () => {
       displayMode: 'extend',
       micMuted: false,
     });
-    const select = element.querySelectorAll<HTMLSelectElement>('.power-mode select')[0];
-    const mic = element.querySelector<HTMLButtonElement>('.mic-switch')!;
+    const select = element.querySelector<HTMLSelectElement>('.power-mode select')!;
+    const mic = element.querySelector<HTMLButtonElement>('.mic-switch button')!;
 
     expect(select.value).toBe('extend');
     select.value = 'clone';
@@ -259,14 +259,16 @@ describe('SystemStatsComponent', () => {
       { id: '\\\\.\\DISPLAY2', brightness: 30 },
     ]);
     const labels = () =>
-      [...element.querySelectorAll('.brightness span')].map((label) => label.textContent?.trim());
-    expect(labels()).toEqual(['Eingebautes Display · 80 %', 'Bildschirm 1 · 30 %']);
+      [...element.querySelectorAll('.brightness')].map((label) =>
+        label.textContent?.trim().replace(/\s+/g, ' '),
+      );
+    expect(labels()).toEqual(['Helligkeit Laptop80 %', 'Helligkeit Bildschirm 130 %']);
 
     const slider = element.querySelectorAll<HTMLInputElement>('.brightness input')[1];
     slider.value = '55';
     slider.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(labels()[1]).toBe('Bildschirm 1 · 55 %');
+    expect(labels()[1]).toBe('Helligkeit Bildschirm 155 %');
     expect(remote.sendAction).not.toHaveBeenCalled();
 
     slider.dispatchEvent(new Event('change'));
@@ -279,7 +281,7 @@ describe('SystemStatsComponent', () => {
     TestBed.resetTestingModule();
     const single = await setup('windows', [], false, null, [{ id: 'internal', brightness: 80 }]);
     expect(single.element.querySelector('.brightness span')?.textContent?.trim()).toBe(
-      'Helligkeit · 80 %',
+      'Helligkeit',
     );
 
     TestBed.resetTestingModule();

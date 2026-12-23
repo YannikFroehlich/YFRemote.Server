@@ -83,7 +83,9 @@ describe('ScreenViewComponent', () => {
     const clipboardSyncSetting = signal(false);
     const serverPlatform = signal<'windows' | 'linux' | 'android'>('windows');
     const screenCursor = signal<string | null>(null);
-    const watchScreenCursor = vi.fn((enabled: boolean) => screenCursor.set(enabled ? 'text' : null));
+    const watchScreenCursor = vi.fn((enabled: boolean) =>
+      screenCursor.set(enabled ? 'text' : null),
+    );
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:frame');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined);
@@ -185,13 +187,7 @@ describe('ScreenViewComponent', () => {
       { protocol: 'http:', hostname: '127.0.0.1', port: '15050' },
     );
 
-    expect(openScreenVideo).toHaveBeenCalledWith(
-      600,
-      8000,
-      expect.any(AbortSignal),
-      null,
-      120,
-    );
+    expect(openScreenVideo).toHaveBeenCalledWith(600, 8000, expect.any(AbortSignal), null, 120);
     expect(play).toHaveBeenCalledTimes(1);
     const canvas = element.querySelector('canvas.screen-view__image') as HTMLCanvasElement;
     expect(canvas.hidden).toBe(false);
@@ -550,7 +546,12 @@ describe('ScreenViewComponent', () => {
     mouse(stage, 'pointerup', 300, 0);
     stage.dispatchEvent(new MouseEvent('click', { clientX: 300, clientY: 100, bubbles: true }));
     stage.dispatchEvent(
-      new MouseEvent('contextmenu', { clientX: 300, clientY: 100, bubbles: true, cancelable: true }),
+      new MouseEvent('contextmenu', {
+        clientX: 300,
+        clientY: 100,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
 
     expect(sendAction.mock.calls).toEqual([
@@ -1529,13 +1530,13 @@ describe('ScreenViewComponent', () => {
       )!;
     const input = element.querySelector<HTMLInputElement>('.screen-view__keyboard input')!;
 
-    key('ESC').click();
-    key('CTRL').click();
+    key('Esc').click();
+    key('Strg').click();
     fixture.detectChanges();
-    expect(key('CTRL').getAttribute('aria-pressed')).toBe('true');
+    expect(key('Strg').getAttribute('aria-pressed')).toBe('true');
     input.value = 'c';
     input.dispatchEvent(new Event('input'));
-    key('ALT').click();
+    key('Alt').click();
     key('→').click();
     input.value = 'x';
     input.dispatchEvent(new Event('input'));
@@ -1547,7 +1548,7 @@ describe('ScreenViewComponent', () => {
       [{ type: 'text', text: 'x' }],
     ]);
     fixture.detectChanges();
-    expect(key('CTRL').getAttribute('aria-pressed')).toBe('false');
+    expect(key('Strg').getAttribute('aria-pressed')).toBe('false');
     fixture.destroy();
   });
 
@@ -1675,6 +1676,28 @@ describe('ScreenViewComponent', () => {
     fixture.destroy();
   });
 
+  // Sonst liefe ein zweites Mikrofon, das kein Schalter mehr ausschaltet.
+  it('starts the microphone only once on a double tap', async () => {
+    const { fixture, readMicrophoneStatus, element } = await setup(new Blob(['jpeg']));
+    readMicrophoneStatus.mockClear();
+    readMicrophoneStatus.mockResolvedValue({
+      available: true,
+      deviceName: 'CABLE Input',
+      active: true,
+    });
+    const mic = Array.from(element.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Mikrofon'),
+    )!;
+
+    mic.click();
+    mic.click();
+    await vi.waitFor(() =>
+      expect(element.textContent).toContain('bereits von einem anderen Gerät verwendet'),
+    );
+    expect(readMicrophoneStatus).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
   it('shows a permission error when getUserMedia rejects with NotAllowedError', async () => {
     const { fixture, element } = await setup(new Blob(['jpeg']));
     const originalMediaDevices = navigator.mediaDevices;
@@ -1718,9 +1741,9 @@ describe('ScreenViewComponent', () => {
 
     const select = document.createElement('select');
     select.innerHTML = '<option value="quality" selected></option>';
-    (
-      fixture.componentInstance as unknown as { selectQuality(event: Event): void }
-    ).selectQuality({ target: select } as unknown as Event);
+    (fixture.componentInstance as unknown as { selectQuality(event: Event): void }).selectQuality({
+      target: select,
+    } as unknown as Event);
 
     await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
     expect(openScreenVideo).toHaveBeenCalledTimes(2);

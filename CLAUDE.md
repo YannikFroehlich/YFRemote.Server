@@ -166,9 +166,10 @@ docs/ARCHITECTURE.md "Lock screen and UAC prompt".
 **Tray app.** `TrayApplicationContext` (Windows Forms `ApplicationContext`) builds the
 `NotifyIcon` context menu and owns the actions behind it; `MainWindow` (opened on a manual start,
 by double-click on the tray icon, "YFRemote öffnen...", "Gekoppelte Geräte") is the app window with
-a sidebar and three pages - "Steuern" (`ControlPage`: other YFRemote devices, found by
+a sidebar and five pages - "Fernzugriff" (`ControlPage`: other YFRemote devices, found by
 `NetworkDiscovery`, opened in a WebView2 `RemoteDeviceWindow`), "Dieser PC" (status, PIN + QR,
-device table) and "Einstellungen" - and calls those same `internal` actions, refreshing itself once a second
+device table), "Einstellungen", "Meldungen" (one switch per `TrayNotification`) and "Erweiterungen"
+(drivers, temperature tool) - and calls those same `internal` actions, refreshing itself once a second
 while open (the device table is only rebuilt when its content changed, so the selection survives).
 The Windows autostart passes `--autostart` and stays in the tray; a second start sends `--show` over
 the Explorer send menu's pipe instead of the "läuft bereits" box. Details in
@@ -182,8 +183,9 @@ names are those keys, so don't rename them; a missing key means on, so new kinds
 The menu holds (version, status, device address, open-in-browser, copy-address,
 PIN display/copy/regenerate, a "Gekoppelte Geräte" entry whose device/connection count updates live
 via `WebSocketConnectionRegistry.ConnectionsChanged` (which also drives the tooltip and status line)
-and which opens `MainWindow`, an HTTPS
-toggle, update check/install, Windows-startup toggle, exit) and owns the update-check timers (initial
+and which opens `MainWindow`, a submenu "Einstellungen" with the HTTPS toggle, certificate and
+Windows-startup toggle, update check/install, exit; drivers and the diagnostics folder are only in
+the window) and owns the update-check timers (initial
 check ~1.5s after launch, then every 6 hours) via `UpdateService` (thin wrapper over Velopack's
 `UpdateManager`, pointed at public GitHub Releases of this repo). `CanUpdate` is
 `UpdateManager.IsInstalled` — a `dotnet run` dev build is never "installed" and update UI stays

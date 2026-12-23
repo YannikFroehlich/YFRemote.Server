@@ -52,7 +52,7 @@ flowchart LR
   Presets for Xbox, PlayStation, Nintendo Switch and Retro (SNES) labels and
   layouts; every button and stick can be moved, resized or hidden.
   Windows needs the free [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest)
-  driver once; the tray menu links to it while it is missing. Linux needs no
+  driver once; the "Erweiterungen" page of the YFRemote window links to it while it is missing. Linux needs no
   driver, only the same `/dev/uinput` access as keyboard and mouse (rumble included, not yet verified on a real kernel).
 - **OBS Studio** — an "OBS" tab starts and stops streaming and recording,
   pauses the recording, runs the replay buffer and saves replays, toggles the
@@ -106,12 +106,12 @@ its paired-devices list and expires devices after 90 days as well. In the
 client, the current device can also revoke its own
 token server-side via "Unpair this device" in settings.
 
-HTTPS is optional (port 5443) and switched on with "Use HTTPS" in the tray
-menu, which stores the choice in `%LOCALAPPDATA%\YFRemote\settings.json` and
+HTTPS is optional (port 5443) and switched on with "HTTPS verwenden" under
+"Einstellungen" in the tray menu, which stores the choice in `%LOCALAPPDATA%\YFRemote\settings.json` and
 restarts YFRemote; `Https:Enabled` in `appsettings.json` still works for
 unattended setups. The server issues its own local certificate authority once
-and signs a certificate for every local IPv4 address. "Install certificate..."
-in the tray menu shows a QR code and instructions to trust it on Android or
+and signs a certificate for every local IPv4 address. "Zertifikat installieren..."
+in the same place shows a QR code and instructions to trust it on Android or
 iOS. Installing it is optional: without it the connection is still encrypted,
 the browser just shows a warning you have to click through, and the service
 worker stays unregistered. Note that on Android the QR code only downloads the
@@ -176,8 +176,8 @@ the VPN, so the PC has to be on.
 
 ## Diagnostics
 
-YFRemote writes rotating runtime logs to `%LOCALAPPDATA%\YFRemote\Logs`. "Open
-diagnostics folder" in the tray menu opens it directly. Logs rotate daily and at
+YFRemote writes rotating runtime logs to `%LOCALAPPDATA%\YFRemote\Logs`. "Diagnoseordner
+öffnen" on the "Einstellungen" page of the YFRemote window opens it directly. Logs rotate daily and at
 10 MB; the newest 14 files are kept. PINs, tokens, and typed text are never
 logged.
 

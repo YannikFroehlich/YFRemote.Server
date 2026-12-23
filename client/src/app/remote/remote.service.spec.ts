@@ -1185,6 +1185,18 @@ describe('RemoteService', () => {
     expect(sockets[1].url).toBe('ws://localhost:5050/ws');
   });
 
+  it('keeps an open connection when the settings are saved with the same address', () => {
+    const { remote, sockets } = setupRemoteService();
+
+    remote.connect();
+    sockets[0].open();
+
+    expect(remote.saveConfig({ host: 'localhost', port: 5050 })).toBe(true);
+
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0].closed).toBe(false);
+  });
+
   it('persists and rejects mouse sensitivity settings', () => {
     const { remote, storage } = setupRemoteService();
 

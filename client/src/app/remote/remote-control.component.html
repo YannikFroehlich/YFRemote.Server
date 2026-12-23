@@ -133,6 +133,7 @@
         class="view-tabs view-tabs--main"
         role="tablist"
         [attr.aria-label]="i18n.t('shell.viewTabsAriaLabel')"
+        (transitionend)="keepActiveTabVisible($event)"
       >
         @for (tab of tabs(); track tab.view) {
           <button
@@ -141,6 +142,8 @@
             type="button"
             role="tab"
             [attr.aria-selected]="activeView() === tab.view"
+            [attr.aria-label]="i18n.t(tab.view === 'system' ? systemTabKey() : tab.label)"
+            [attr.title]="i18n.t(tab.view === 'system' ? systemTabKey() : tab.label)"
             (click)="selectView(tab.view)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -465,6 +468,8 @@
       <p class="toast" role="status" aria-live="polite">{{ errorMessage }}</p>
     }
 
+    <!-- @error: nach einem Update des PCs fehlen auf dem Server die Dateien der noch offenen alten
+         Seite. Ohne HTTPS gibt es keinen Service Worker, der sie vorhaelt - der Tab blieb leer. -->
     <section
       class="view-content"
       [class.view-content--touchpad]="activeView() === 'touchpad'"
@@ -535,14 +540,20 @@
       } @else if (activeView() === 'screen' && screenSupported()) {
         @defer (on immediate) {
           <app-screen-view [startFullscreen]="screenStartFullscreen()" />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       } @else if (activeView() === 'display' && virtualDisplaySupported()) {
         @defer (on immediate) {
           <app-extended-display />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       } @else if (activeView() === 'tablet' && tabletSupported()) {
         @defer (on immediate) {
           <app-drawing-tablet />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       } @else if (activeView() === 'keyboard') {
         <app-keyboard-pad />
@@ -550,18 +561,26 @@
         <!-- Seltener genutzte Tabs laden erst beim Oeffnen nach; das haelt das erste Laden klein. -->
         @defer (on immediate) {
           <app-presentation />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       } @else if (activeView() === 'system' && systemStatsSupported()) {
         @defer (on immediate) {
           <app-system-stats />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       } @else if (activeView() === 'mixer' && mixerSupported()) {
         @defer (on immediate) {
           <app-mixer />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       } @else if (activeView() === 'obs' && obsAvailable()) {
         @defer (on immediate) {
           <app-obs />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
         }
       }
     </section>
@@ -570,6 +589,8 @@
   @if (activeView() === 'gamepad') {
     @defer (on immediate) {
       <app-gamepad (closed)="selectView('remote')" />
+    } @error {
+      <app-reload-hint message="app.loadFailed" />
     }
   }
 
@@ -586,6 +607,8 @@
         [initialSteps]="editorInitialSteps()"
         (closed)="closeButtonEditor()"
       />
+    } @error {
+      <app-reload-hint message="app.loadFailed" />
     }
   }
 </main>

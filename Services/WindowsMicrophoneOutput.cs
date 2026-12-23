@@ -301,11 +301,11 @@ public sealed class WindowsMicrophoneOutput : IMicrophoneOutput
             }
         }
 
-        public async Task WriteAsync(ReadOnlyMemory<byte> pcm16Le, CancellationToken cancellationToken)
+        public Task WriteAsync(ReadOnlyMemory<byte> pcm16Le, CancellationToken cancellationToken)
         {
             if (disposed || pcm16Le.Length < inputChannels * 2)
             {
-                return;
+                return Task.CompletedTask;
             }
 
             var inFrames = pcm16Le.Length / (inputChannels * 2);
@@ -321,8 +321,9 @@ public sealed class WindowsMicrophoneOutput : IMicrophoneOutput
                 var available = (int)bufferFrameCount - (int)padding;
                 if (available <= 0)
                 {
-                    await Task.Delay(5, cancellationToken);
-                    continue;
+                    // Voller Puffer (200 ms), etwa nach einem WLAN-Haenger: den Rest verwerfen. Mit
+                    // Warten bliebe die Stimme fuer den Rest der Aufnahme so weit zurueck.
+                    return Task.CompletedTask;
                 }
 
                 var batch = Math.Min(available, outFramesTotal - written);
@@ -338,6 +339,8 @@ public sealed class WindowsMicrophoneOutput : IMicrophoneOutput
 
                 written += batch;
             }
+
+            return Task.CompletedTask;
         }
 
         private float[] floatScratch = [];

@@ -22,8 +22,8 @@ describe('translate', () => {
   });
 
   it('substitutes {{placeholder}} tokens from params', () => {
-    expect(translate('en', 'settings.rangeError', { min: '0.1', max: '3.0' })).toBe(
-      'Value must be between 0.1 and 3.0.',
+    expect(translate('en', 'media.position', { position: '0:10', duration: '3:00' })).toBe(
+      '0:10 of 3:00',
     );
   });
 

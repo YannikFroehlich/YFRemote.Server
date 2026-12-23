@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.88.1] - 2026-12-23
+
 ### Fixed
 
 - Tab bar: the names "Zweiter Monitor (Beta)" and "Zeichentablett (Beta)" were cut off on tablets

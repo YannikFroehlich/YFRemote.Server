@@ -21,6 +21,16 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- "Bildschirm" tab: while "Ton" is on, a slider next to it sets how loud the PC sound plays on this
+  device. The PC's own volume stays as it is, and the device remembers the value.
+
+### Fixed
+
+- "Bildschirm" tab: the microphone's mute button was an empty circle in fullscreen. It now has an
+  icon.
+
 ## [2.86.7] - 2026-12-22
 
 ### Fixed

@@ -766,6 +766,10 @@ export const TRANSLATIONS = {
     de: 'Ton des PCs auf diesem Gerät abspielen',
     en: 'Play the PC sound on this device',
   },
+  'screen.soundVolume': {
+    de: 'Lautstärke auf diesem Gerät',
+    en: 'Volume on this device',
+  },
   'screen.touch': { de: 'Touch', en: 'Touch' },
   'screen.touchTitle': {
     de: 'Finger als echte Touch-Eingabe am PC statt als Maus',

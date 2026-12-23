@@ -697,6 +697,7 @@ export type RemoteIcon =
   | 'monitor'
   | 'timer'
   | 'mic'
+  | 'mic-off'
   | 'keyboard'
   | 'upload'
   | 'download'

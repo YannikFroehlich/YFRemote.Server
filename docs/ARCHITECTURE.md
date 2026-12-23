@@ -320,7 +320,8 @@ feature.
   polled every 20 ms; during silence loopback delivers nothing, so nothing is sent. Raw because the
   browser plays PCM without a decoder: `screen-audio.ts` schedules each chunk as its own
   `AudioBufferSourceNode` (AudioWorklet exists only over HTTPS), 150 ms lead, chunks dropped beyond
-  600 ms queued. The capture was checked against a played tone on the dev PC on 2026-11-03 (48 kHz
+  600 ms queued. All chunks go through one `GainNode`, whose slider next to "Ton" (`screenVolume`,
+  0-100 %, stored per device) changes only the playback there, never the PC's volume. The capture was checked against a played tone on the dev PC on 2026-11-03 (48 kHz
   stereo). The tab's "Tastatur" switch opens the device keyboard on a live field
   (`liveTextActions` in `keyboard-keys.ts`, shared with the touchpad) plus `.screen-view__keys`
   (Strg/Alt/Win held until the next key, also a typed letter or digit, which then becomes a

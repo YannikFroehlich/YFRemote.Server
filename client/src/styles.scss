@@ -1278,6 +1278,13 @@ h2 {
   backdrop-filter: blur(6px);
 }
 
+.screen-view__volume {
+  width: 120px;
+  min-height: 38px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .screen-view__toolbar .screen-view__disconnect {
   color: var(--danger);
 }

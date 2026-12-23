@@ -3,7 +3,13 @@ import { InjectionToken } from '@angular/core';
 /** Der Teil von AudioContext, den der PC-Ton braucht - in Tests durch eine Attrappe ersetzt. */
 export type ScreenAudioContext = Pick<
   AudioContext,
-  'currentTime' | 'destination' | 'createBuffer' | 'createBufferSource' | 'resume' | 'close'
+  | 'currentTime'
+  | 'destination'
+  | 'createBuffer'
+  | 'createBufferSource'
+  | 'createGain'
+  | 'resume'
+  | 'close'
 >;
 
 /** `null` ohne Web Audio. Muss im Klick-Handler laufen, sonst bleibt der Kontext stumm. */
@@ -38,6 +44,7 @@ export async function playPcmStream(
   context: ScreenAudioContext,
   sampleRate: number,
   channels: number,
+  output: AudioNode = context.destination,
 ): Promise<void> {
   const reader = stream.getReader();
   const frameBytes = 2 * channels;
@@ -79,7 +86,7 @@ export async function playPcmStream(
 
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(output);
     source.start(next);
     next += frames / sampleRate;
   }

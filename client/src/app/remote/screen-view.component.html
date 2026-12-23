@@ -64,6 +64,20 @@
         </svg>
         <span>{{ i18n.t('screen.sound') }}</span>
       </button>
+      @if (soundOn()) {
+        <input
+          class="screen-view__volume"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          [value]="soundVolume()"
+          [attr.title]="i18n.t('screen.soundVolume')"
+          [attr.aria-label]="i18n.t('screen.soundVolume')"
+          [attr.aria-valuetext]="soundVolume() + ' %'"
+          (input)="setSoundVolume($event)"
+        />
+      }
     }
     @if (micSupported()) {
       <button
@@ -86,10 +100,14 @@
             class="snap-switch mic-mute-switch"
             type="button"
             role="switch"
+            [attr.title]="i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute')"
             [attr.aria-label]="i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute')"
             [attr.aria-checked]="micMuted()"
             (click)="toggleMicMute()"
           >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path [attr.d]="iconPaths['mic-off']"></path>
+            </svg>
             <span>{{ i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute') }}</span>
           </button>
           <span

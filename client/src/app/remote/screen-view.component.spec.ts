@@ -59,7 +59,10 @@ describe('ScreenViewComponent', () => {
     }));
     const touchAvailable = signal(false);
     const screenTouch = signal(false);
+    const screenVolume = signal(40);
+    const gain = { gain: { value: 1, setTargetAtTime: vi.fn() }, connect: vi.fn() };
     const context = {
+      createGain: vi.fn(() => gain),
       currentTime: 0,
       destination: {},
       resume: vi.fn(async () => undefined),
@@ -107,6 +110,8 @@ describe('ScreenViewComponent', () => {
             saveScreenQuality: (quality: 'performance' | 'balanced' | 'quality') =>
               screenQuality.set(quality),
             touchAvailable,
+            screenVolume,
+            saveScreenVolume: (volume: number) => screenVolume.set(volume),
             screenTouch,
             saveScreenTouch: (enabled: boolean) => screenTouch.set(enabled),
             clipboardSyncSupported: signal(true),
@@ -144,6 +149,7 @@ describe('ScreenViewComponent', () => {
       sendAction,
       openScreenAudio,
       context,
+      gain,
       touchAvailable,
       screenTouch,
       clipboardSync,
@@ -1558,6 +1564,43 @@ describe('ScreenViewComponent', () => {
     expect(openScreenAudio).toHaveBeenCalled();
     expect(sound.getAttribute('aria-checked')).toBe('false');
     expect(element.textContent).toContain('nicht abspielen');
+    fixture.destroy();
+  });
+
+  it('changes the volume of the PC sound on this device', async () => {
+    const { fixture, gain, sendAction, element } = await setup(
+      new Blob(['jpeg']),
+      new Response(new ReadableStream(), {
+        headers: { 'X-Sample-Rate': '48000', 'X-Channels': '2' },
+      }),
+    );
+    const slider = () => element.querySelector<HTMLInputElement>('.screen-view__volume');
+    expect(slider()).toBeNull();
+
+    Array.from(element.querySelectorAll('button'))
+      .find((button) => button.textContent?.includes('Ton'))!
+      .click();
+    fixture.detectChanges();
+    expect(gain.gain.value).toBe(0.4);
+    expect(slider()!.value).toBe('40');
+
+    slider()!.value = '25';
+    slider()!.dispatchEvent(new Event('input'));
+
+    expect(gain.gain.setTargetAtTime).toHaveBeenCalledWith(0.25, 0, expect.any(Number));
+    expect(sendAction).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  // Im Vollbild blendet das CSS den Text der Schalter aus; ohne Symbol bliebe ein leerer Kreis.
+  it('gives every toolbar switch an icon, the microphone mute included', async () => {
+    const { fixture, element } = await setup(new Blob(['jpeg']));
+    (fixture.componentInstance as unknown as { micOn: { set(on: boolean): void } }).micOn.set(true);
+    fixture.detectChanges();
+
+    const switches = Array.from(element.querySelectorAll('.screen-view__toolbar .snap-switch'));
+    expect(element.querySelector('.mic-mute-switch')).not.toBeNull();
+    expect(switches.filter((button) => !button.querySelector('svg path[d]'))).toEqual([]);
     fixture.destroy();
   });
 

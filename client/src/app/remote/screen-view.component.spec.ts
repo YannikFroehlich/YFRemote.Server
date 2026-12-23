@@ -777,7 +777,7 @@ describe('ScreenViewComponent', () => {
 
     it('switches the shared clipboard from the toolbar', async () => {
       const { fixture, element, clipboardSyncSetting } = await setupGestures();
-      const button = [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')].find(
+      const button = [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')].find(
         (candidate) => candidate.textContent?.includes('Zwischenablage'),
       )!;
 
@@ -791,7 +791,7 @@ describe('ScreenViewComponent', () => {
       const { fixture, element, clipboardSyncSetting, clipboardSync } = await setupGestures();
       clipboardSync.available.set(false);
       clipboardSync.secureContextAvailable = false;
-      const button = [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')].find(
+      const button = [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')].find(
         (candidate) => candidate.textContent?.includes('Zwischenablage'),
       )!;
 
@@ -857,7 +857,7 @@ describe('ScreenViewComponent', () => {
     const { fixture, sendAction, stage, element, touchAvailable } = await setupGestures();
     touchAvailable.set(true);
     fixture.detectChanges();
-    [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')]
+    [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')]
       .find((button) => button.textContent?.includes('Touch'))!
       .click();
     fixture.detectChanges();
@@ -917,7 +917,7 @@ describe('ScreenViewComponent', () => {
     const { fixture, sendAction, stage, element, touchAvailable } = await setupGestures();
     touchAvailable.set(true);
     fixture.detectChanges();
-    const touchSwitch = [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')].find(
+    const touchSwitch = [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')].find(
       (button) => button.textContent?.includes('Touch'),
     )!;
     touchSwitch.click();
@@ -1592,13 +1592,13 @@ describe('ScreenViewComponent', () => {
     fixture.destroy();
   });
 
-  // Im Vollbild blendet das CSS den Text der Schalter aus; ohne Symbol bliebe ein leerer Kreis.
-  it('gives every toolbar switch an icon, the microphone mute included', async () => {
+  // Ohne Symbol blieb der Stumm-Schalter im Vollbild ein leerer Kreis.
+  it('gives every toolbar button an icon, the microphone mute included', async () => {
     const { fixture, element } = await setup(new Blob(['jpeg']));
     (fixture.componentInstance as unknown as { micOn: { set(on: boolean): void } }).micOn.set(true);
     fixture.detectChanges();
 
-    const switches = Array.from(element.querySelectorAll('.screen-view__toolbar .snap-switch'));
+    const switches = Array.from(element.querySelectorAll('.screen-view__toolbar button'));
     expect(element.querySelector('.mic-mute-switch')).not.toBeNull();
     expect(switches.filter((button) => !button.querySelector('svg path[d]'))).toEqual([]);
     fixture.destroy();
@@ -1622,6 +1622,24 @@ describe('ScreenViewComponent', () => {
     ) as HTMLSelectElement;
     expect(reopenedSelect.value).toBe('quality');
     reopened.destroy();
+  });
+
+  it('keeps the last picture and adds a note while the connection stalls', async () => {
+    const { fixture, element } = await setup(new Blob(['jpeg']));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(element.querySelector('img.screen-view__image')).not.toBeNull();
+    });
+    expect(element.querySelector('.screen-view__placeholder')).toBeNull();
+
+    (fixture.componentInstance as unknown as { stalled: { set(on: boolean): void } }).stalled.set(
+      true,
+    );
+    fixture.detectChanges();
+
+    expect(element.querySelector<HTMLElement>('.screen-view__stage')!.hidden).toBe(false);
+    expect(element.querySelector('.screen-note')?.textContent).toContain('Verbindung hängt');
+    fixture.destroy();
   });
 
   it('names the PC input to select while the microphone is on', async () => {

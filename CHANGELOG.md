@@ -23,8 +23,20 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
-- "Bildschirm" tab: while "Ton" is on, a slider next to it sets how loud the PC sound plays on this
-  device. The PC's own volume stays as it is, and the device remembers the value.
+- "Bildschirm" tab: while "Ton" is on, a slider sets how loud the PC sound plays on this device. The
+  PC's own volume stays as it is, and the device remembers the value.
+
+### Changed
+
+- "Bildschirm" tab tidied up:
+  - The switches are grouped by input, sound and picture, all with an icon and a name. Volume,
+    microphone level and mute have their own row, so nothing moves when they appear.
+  - Phones show the picture first and the controls below it.
+  - Wide windows show the whole picture instead of cutting it off at the bottom.
+  - In fullscreen, the logo opens one panel with the same groups instead of loose round buttons, and
+    hints no longer cover each other.
+  - Until the first picture arrives, or while the PC shows its lock screen, a placeholder of the same
+    size says so.
 
 ### Fixed
 

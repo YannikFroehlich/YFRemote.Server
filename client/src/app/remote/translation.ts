@@ -761,6 +761,9 @@ export const TRANSLATIONS = {
     de: 'Verbindung hängt, das Bild ist nicht aktuell. Neuer Versuch läuft…',
     en: 'Connection stalled, the picture is out of date. Retrying…',
   },
+  'screen.group.input': { de: 'Eingabe', en: 'Input' },
+  'screen.group.audio': { de: 'Audio', en: 'Audio' },
+  'screen.group.picture': { de: 'Bild', en: 'Picture' },
   'screen.sound': { de: 'Ton', en: 'Sound' },
   'screen.soundTitle': {
     de: 'Ton des PCs auf diesem Gerät abspielen',

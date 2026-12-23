@@ -1,0 +1,509 @@
+// Buehne, Bild, Logo und das Vollbild selbst teilt sich die Ansicht mit dem Tab "Tablet"; diese
+// Regeln (.screen-view__stage, __image, __handle) stehen deshalb in styles.scss.
+:host {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+// Am Handy steht das Bild oben und die Bedienung darunter, in Reichweite des Daumens.
+.screen-view {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.screen-view__keys {
+  order: 1;
+}
+
+.screen-view__toolbar {
+  order: 2;
+  gap: 8px;
+}
+
+.screen-view__toolbar > * {
+  flex: 1 1 100%;
+}
+
+.screen-view__toolbar > .screen-tools--half {
+  flex: 1 1 40%;
+}
+
+// --- Schaltergruppen, gebaut wie die Tab-Leiste darueber ---
+
+.screen-tools {
+  display: grid;
+  min-width: 0;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+  padding: 4px;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.screen-tool {
+  display: flex;
+  min-width: 0;
+  min-height: 50px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: calc(12px * var(--radius-scale));
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: 0.7rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.screen-tool span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-tool[aria-checked='true'] {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 var(--border-width) var(--line-strong) inset;
+  color: var(--accent);
+}
+
+.screen-tool,
+.screen-view__disconnect,
+.mic-mute-switch {
+  transition:
+    transform 420ms var(--ease-spring),
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.screen-tool:active,
+.screen-view__disconnect:active,
+.mic-mute-switch:active {
+  transform: scale(0.95);
+  transition-duration: 90ms, 160ms, 160ms, 160ms;
+}
+
+.screen-tool:focus-visible,
+.screen-view__disconnect:focus-visible,
+.mic-mute-switch:focus-visible {
+  outline: 3px solid rgba(var(--accent-rgb), 0.28);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .screen-tool:not([aria-checked='true']):hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+}
+
+// --- Qualitaet und Monitor: Beschriftung steht im Feld ueber dem Wert ---
+
+.screen-view__sources {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+}
+
+.screen-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.screen-select > span {
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.screen-select .screen-view__quality {
+  width: 100%;
+  min-height: 60px;
+  padding: 20px 10px 4px;
+  border-radius: var(--radius-md);
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+// --- Lautstaerke und Mikrofonpegel ---
+
+.screen-audio {
+  display: grid;
+  // Nebeneinander, sobald beide Platz haben.
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: 4px 28px;
+  padding: 6px 14px;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  animation: menu-in 200ms var(--ease-emphasized);
+}
+
+.screen-audio__row {
+  display: flex;
+  min-height: 42px;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 4px 12px;
+}
+
+.screen-audio__row > svg {
+  color: var(--accent);
+}
+
+.screen-audio__row.is-muted > svg {
+  color: var(--muted);
+}
+
+.screen-view__volume {
+  min-width: 0;
+  min-height: 34px;
+  flex: 1 1 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.screen-audio__value {
+  min-width: 3.4em;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+
+.mic-level {
+  height: 6px;
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--line-rgb), 0.16);
+}
+
+.mic-level__bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 60ms linear;
+}
+
+.mic-mute-switch {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--muted-strong);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.mic-mute-switch[aria-checked='true'] {
+  border-color: rgba(var(--danger-rgb), 0.5);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mic-target {
+  flex: 1 1 100%;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+
+.screen-view__disconnect {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: var(--border-width) solid rgba(var(--danger-rgb), 0.35);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+// --- Sondertasten, Platzhalter, Hinweise ---
+
+// Zwei Reihen zu fuenf, damit die Pfeiltasten nebeneinander bleiben.
+.screen-view__keys {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.screen-view__keys .key-chip {
+  padding-inline: 4px;
+}
+
+// Unsichtbares Feld, nur damit die Handy-Tastatur aufgeht; was man tippt, landet live am PC.
+.screen-view__keyboard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.screen-view__keyboard input {
+  // 16px, sonst zoomt iOS beim Fokus in die Seite.
+  font-size: 16px;
+}
+
+// So gross wie das Bild, das gleich kommt, damit die Bedienung nicht springt.
+.screen-view__placeholder {
+  display: grid;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(14px * var(--radius-scale));
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.screen-view__placeholder svg {
+  width: 40px;
+  height: 40px;
+  fill: currentColor;
+  opacity: 0.6;
+}
+
+.screen-view__placeholder.is-loading svg {
+  animation: status-pulse 1.5s ease-in-out infinite;
+}
+
+.screen-view__placeholder p {
+  max-width: 44ch;
+  margin: 0;
+}
+
+.screen-view__messages {
+  display: grid;
+  gap: 6px;
+}
+
+.screen-view__messages:empty {
+  display: none;
+}
+
+.screen-note {
+  margin: 0;
+  padding: 9px 13px;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(12px * var(--radius-scale));
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.screen-note--error {
+  border-color: rgba(var(--danger-rgb), 0.35);
+  color: var(--danger);
+}
+
+// Ab Tablet-Breite: Bedienung als eine Leiste ueber dem Bild, und das Bild wird so hoch, wie noch
+// Platz ist, statt unten aus dem Fenster zu ragen.
+@media (min-width: 681px) {
+  .screen-view__keys,
+  .screen-view__toolbar {
+    order: 0;
+  }
+
+  .screen-view__toolbar > .screen-tools {
+    flex: 0 0 auto;
+    grid-auto-columns: auto;
+  }
+
+  .screen-tool {
+    min-width: 68px;
+    padding-inline: 10px;
+  }
+
+  .screen-view__toolbar > .screen-view__sources {
+    flex: 1 1 250px;
+  }
+
+  .screen-select {
+    max-width: 210px;
+    flex: 0 1 auto;
+  }
+
+  // Wird es eng, kuerzt nur der lange Name des Monitors.
+  .screen-select:first-child {
+    flex-shrink: 0;
+  }
+
+  .screen-view__keys {
+    grid-template-columns: repeat(10, minmax(0, 72px));
+  }
+
+  .screen-view__stage {
+    min-height: 180px;
+    flex: 0 1 auto;
+  }
+
+  .screen-view__image {
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .screen-view__placeholder {
+    flex: 0 1 auto;
+  }
+}
+
+// Vollbild: dieselben Gruppen, aber als Karte am Logo, in jeder Breite wie am Handy angeordnet.
+.screen-view--immersive {
+  gap: 0;
+}
+
+.screen-view--immersive .screen-view__toolbar {
+  --panel-width: min(344px, 100% - 16px);
+  right: clamp(8px, calc(100% - var(--handle-left) - 22px), calc(100% - var(--panel-width) - 8px));
+  z-index: 3;
+  width: var(--panel-width);
+  max-width: none;
+  max-height: calc(100% - var(--handle-top) - 38px);
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(20px * var(--radius-scale));
+  background: rgba(var(--overlay-rgb), 0.9);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(16px);
+  scrollbar-width: thin;
+  animation: menu-in 180ms var(--ease-emphasized);
+}
+
+.screen-view--immersive .screen-view__toolbar--left {
+  right: auto;
+  left: clamp(8px, calc(var(--handle-left) - 22px), calc(100% - var(--panel-width) - 8px));
+}
+
+.screen-view--immersive .screen-view__toolbar--up {
+  max-height: calc(var(--handle-top) - 38px);
+}
+
+.screen-view--immersive .screen-view__toolbar > * {
+  flex: 1 1 100%;
+}
+
+.screen-view--immersive .screen-tools {
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.screen-view--immersive .screen-view__toolbar > .screen-tools--half {
+  flex: 1 1 40%;
+}
+
+.screen-view--immersive .screen-tool {
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+.screen-view--immersive .screen-select {
+  max-width: none;
+  flex: 1 1 0;
+}
+
+.screen-view--immersive .screen-select .screen-view__quality {
+  min-height: 60px;
+  background: var(--surface-soft);
+}
+
+// Handy quer: flacher, damit alles ohne Scrollen passt.
+@media (max-height: 480px) {
+  .screen-view--immersive .screen-view__toolbar {
+    gap: 6px;
+  }
+
+  .screen-view--immersive .screen-tool {
+    min-height: 42px;
+    gap: 3px;
+    padding-block: 3px;
+  }
+
+  .screen-view--immersive .screen-select .screen-view__quality {
+    min-height: 50px;
+    padding-top: 17px;
+  }
+
+  .screen-view--immersive .screen-select > span {
+    top: 6px;
+  }
+
+  .screen-view--immersive .screen-audio {
+    row-gap: 0;
+    padding-block: 3px;
+  }
+
+  .screen-view--immersive .screen-audio__row {
+    min-height: 38px;
+    row-gap: 0;
+  }
+}
+
+// Direkt ueber der Bildschirmtastatur, nicht am anderen Ende des Bildes.
+.screen-view--immersive .screen-view__keys {
+  order: 1;
+  justify-content: center;
+  padding: 8px;
+}
+
+.screen-view--immersive .screen-view__placeholder {
+  flex: 1;
+  aspect-ratio: auto;
+  border: 0;
+  background: transparent;
+}
+
+.screen-view--immersive .screen-view__messages {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  max-width: min(420px, calc(100% - 90px));
+  justify-items: start;
+}
+
+.screen-view--immersive .screen-note {
+  background: rgba(var(--overlay-rgb), 0.86);
+  backdrop-filter: blur(6px);
+}

@@ -120,6 +120,7 @@ function isPastedBitmap(files: readonly File[]): boolean {
   selector: 'app-screen-view',
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './screen-view.component.html',
+  styleUrl: './screen-view.component.scss',
   host: {
     '(document:fullscreenchange)': 'onFullscreenChange()',
     '(document:visibilitychange)': 'onVisibilityChange()',
@@ -238,6 +239,12 @@ export class ScreenViewComponent implements OnDestroy {
   protected readonly canvasShown = signal(false);
   protected readonly blocked = signal(false);
   protected readonly stalled = signal(false);
+  protected readonly hasPicture = computed(
+    () => this.canvasShown() || this.videoShown() || this.frame() !== null,
+  );
+  protected readonly pictureHintKey = computed(() =>
+    this.blocked() ? this.blockedKey() : this.stalled() ? 'screen.stalled' : null,
+  );
   protected readonly soundOn = signal(false);
   protected readonly soundFailed = signal(false);
   protected readonly soundVolume = this.remote.screenVolume;

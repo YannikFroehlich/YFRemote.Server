@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.87.1] - 2026-12-23
+
 ### Fixed
 
 - Windows: an error in the tray menu or the YFRemote window no longer ends the server. Until now

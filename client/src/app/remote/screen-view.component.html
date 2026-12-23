@@ -1,6 +1,7 @@
 <div
   #view
   class="screen-view"
+  [class.screen-view--immersive]="fullscreen()"
   [class.screen-view--fullscreen]="fullscreen() && !fullscreenSupported"
   [class.screen-view--dropping]="dropping()"
   [style.--handle-x]="handle().x"
@@ -25,193 +26,245 @@
       <img src="/brand-mark.png" alt="" draggable="false" />
     </button>
   }
+  <!-- Nach Aufgabe gruppiert: Eingabe, Ton, Bild. Regler und Pegel stehen in einer eigenen Zeile
+       darunter, damit die Schalter beim Einschalten nicht verrutschen. -->
   <div
     class="screen-view__toolbar"
     [class.screen-view__toolbar--closed]="!menuOpen()"
     [class.screen-view__toolbar--left]="handle().x < 0.5"
     [class.screen-view__toolbar--up]="handle().y >= 0.5"
   >
-    @if (touchSupported()) {
+    <div class="screen-tools" role="group" [attr.aria-label]="i18n.t('screen.group.input')">
       <button
-        class="snap-switch"
+        class="screen-tool"
         type="button"
         role="switch"
-        [attr.title]="i18n.t('screen.touchTitle')"
-        [attr.aria-label]="i18n.t('screen.touch')"
-        [attr.aria-checked]="touchMode()"
-        (click)="toggleTouch()"
+        [attr.title]="i18n.t(keyboardTitleKey())"
+        [attr.aria-label]="i18n.t('screen.keyboard')"
+        [attr.aria-checked]="keyboardOpen()"
+        (mousedown)="$event.preventDefault()"
+        (click)="toggleKeyboard(keyboardInput)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path
-            d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74Zm9.84 4.63-4.54-2.26a1.4 1.4 0 0 0-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38Z"
-          ></path>
+          <path [attr.d]="iconPaths.keyboard"></path>
         </svg>
-        <span>{{ i18n.t('screen.touch') }}</span>
+        <span>{{ i18n.t('screen.keyboard') }}</span>
       </button>
-    }
-    @if (soundSupported()) {
-      <button
-        class="snap-switch"
-        type="button"
-        role="switch"
-        [attr.title]="i18n.t('screen.soundTitle')"
-        [attr.aria-label]="i18n.t('screen.sound')"
-        [attr.aria-checked]="soundOn()"
-        (click)="toggleSound()"
+      @if (touchSupported()) {
+        <button
+          class="screen-tool"
+          type="button"
+          role="switch"
+          [attr.title]="i18n.t('screen.touchTitle')"
+          [attr.aria-label]="i18n.t('screen.touch')"
+          [attr.aria-checked]="touchMode()"
+          (click)="toggleTouch()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74Zm9.84 4.63-4.54-2.26a1.4 1.4 0 0 0-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38Z"
+            ></path>
+          </svg>
+          <span>{{ i18n.t('screen.touch') }}</span>
+        </button>
+      }
+      @if (clipboardSyncSupported()) {
+        <button
+          class="screen-tool"
+          type="button"
+          role="switch"
+          [attr.title]="i18n.t('screen.clipboardTitle')"
+          [attr.aria-label]="i18n.t('screen.clipboard')"
+          [attr.aria-checked]="clipboardSyncOn()"
+          (click)="toggleClipboardSync()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path [attr.d]="iconPaths.clipboard"></path>
+          </svg>
+          <span>{{ i18n.t('screen.clipboard') }}</span>
+        </button>
+      }
+    </div>
+    @if (soundSupported() || micSupported()) {
+      <div
+        class="screen-tools screen-tools--half"
+        role="group"
+        [attr.aria-label]="i18n.t('screen.group.audio')"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path [attr.d]="soundOn() ? iconPaths['volume-plus'] : iconPaths['volume-mute']"></path>
-        </svg>
-        <span>{{ i18n.t('screen.sound') }}</span>
-      </button>
-    }
-    @if (micSupported()) {
-      <button
-        class="snap-switch"
-        type="button"
-        role="switch"
-        [attr.title]="i18n.t('screen.micTitle')"
-        [attr.aria-label]="i18n.t('screen.mic')"
-        [attr.aria-checked]="micOn()"
-        (click)="toggleMic()"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path [attr.d]="iconPaths.mic"></path>
-        </svg>
-        <span>{{ i18n.t('screen.mic') }}</span>
-      </button>
-      @if (micOn()) {
-        <div class="mic-live-controls">
+        @if (soundSupported()) {
           <button
-            class="snap-switch mic-mute-switch"
+            class="screen-tool"
             type="button"
             role="switch"
-            [attr.aria-label]="i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute')"
-            [attr.aria-checked]="micMuted()"
-            (click)="toggleMicMute()"
+            [attr.title]="i18n.t('screen.soundTitle')"
+            [attr.aria-label]="i18n.t('screen.sound')"
+            [attr.aria-checked]="soundOn()"
+            (click)="toggleSound()"
           >
-            <span>{{ i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute') }}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path [attr.d]="iconPaths[soundOn() ? 'volume' : 'volume-mute']"></path>
+            </svg>
+            <span>{{ i18n.t('screen.sound') }}</span>
           </button>
-          <span
-            class="mic-level"
-            role="meter"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            [attr.aria-valuenow]="(micLevel() * 100).toFixed(0)"
-            [attr.aria-label]="i18n.t('screen.micLevel')"
-          >
-            <span
-              class="mic-level__bar"
-              [class.is-muted]="micMuted()"
-              [style.transform]="'scaleX(' + micLevel() + ')'"
-            ></span>
-          </span>
-        </div>
-        @if (micTarget(); as target) {
-          <p class="mic-target">{{ i18n.t(target.key, { name: target.name }) }}</p>
         }
-      }
+        @if (micSupported()) {
+          <button
+            class="screen-tool"
+            type="button"
+            role="switch"
+            [attr.title]="i18n.t('screen.micTitle')"
+            [attr.aria-label]="i18n.t('screen.mic')"
+            [attr.aria-checked]="micOn()"
+            (click)="toggleMic()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path [attr.d]="iconPaths.mic"></path>
+            </svg>
+            <span>{{ i18n.t('screen.mic') }}</span>
+          </button>
+        }
+      </div>
     }
-    <button
-      class="snap-switch"
-      type="button"
-      role="switch"
-      [attr.title]="i18n.t(keyboardTitleKey())"
-      [attr.aria-label]="i18n.t('screen.keyboard')"
-      [attr.aria-checked]="keyboardOpen()"
-      (mousedown)="$event.preventDefault()"
-      (click)="toggleKeyboard(keyboardInput)"
+    <div
+      class="screen-tools screen-tools--half"
+      role="group"
+      [attr.aria-label]="i18n.t('screen.group.picture')"
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path [attr.d]="iconPaths.keyboard"></path>
-      </svg>
-      <span>{{ i18n.t('screen.keyboard') }}</span>
-    </button>
-    @if (clipboardSyncSupported()) {
       <button
-        class="snap-switch"
+        class="screen-tool"
         type="button"
-        role="switch"
-        [attr.title]="i18n.t('screen.clipboardTitle')"
-        [attr.aria-label]="i18n.t('screen.clipboard')"
-        [attr.aria-checked]="clipboardSyncOn()"
-        (click)="toggleClipboardSync()"
+        [attr.title]="i18n.t('screen.screenshotTitle')"
+        [attr.aria-label]="i18n.t('screen.screenshot')"
+        (click)="saveScreenshot()"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path [attr.d]="iconPaths.clipboard"></path>
+          <path [attr.d]="iconPaths.camera"></path>
         </svg>
-        <span>{{ i18n.t('screen.clipboard') }}</span>
+        <span>{{ i18n.t('screen.screenshot') }}</span>
       </button>
-    }
-    <button
-      class="snap-switch"
-      type="button"
-      [attr.title]="i18n.t('screen.screenshotTitle')"
-      [attr.aria-label]="i18n.t('screen.screenshot')"
-      (click)="saveScreenshot()"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path [attr.d]="iconPaths.download"></path>
-      </svg>
-      <span>{{ i18n.t('screen.screenshot') }}</span>
-    </button>
-    <select
-      #qualitySelect
-      class="screen-view__quality"
-      [attr.aria-label]="i18n.t('screen.quality')"
-      (change)="selectQuality($event)"
-    >
-      @for (option of qualities; track option) {
-        <option
-          [value]="option"
-          [selected]="option === quality()"
-          [attr.selected]="option === quality() ? '' : null"
-        >
-          {{ i18n.t('screen.quality.' + option) }}
-        </option>
-      }
-    </select>
-    @if (lockedMonitor() === null && monitors().length > 1) {
-      <select
-        #monitorSelect
-        class="screen-view__quality"
-        [attr.aria-label]="i18n.t('screen.monitor')"
-        (change)="selectMonitor($event)"
+      <button
+        class="screen-tool"
+        type="button"
+        role="switch"
+        [attr.aria-label]="i18n.t('screen.fullscreen')"
+        [attr.aria-checked]="fullscreen()"
+        (click)="toggleFullscreen()"
       >
-        @for (option of monitors(); track option.id) {
-          <option
-            [value]="option.id"
-            [selected]="isSelectedMonitor(option)"
-            [attr.selected]="isSelectedMonitor(option) ? '' : null"
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path [attr.d]="iconPaths.fullscreen"></path>
+        </svg>
+        <span>{{ i18n.t('screen.fullscreen') }}</span>
+      </button>
+    </div>
+    <div class="screen-view__sources">
+      <label class="screen-select">
+        <span>{{ i18n.t('screen.quality') }}</span>
+        <select
+          #qualitySelect
+          class="screen-view__quality"
+          [attr.aria-label]="i18n.t('screen.quality')"
+          (change)="selectQuality($event)"
+        >
+          @for (option of qualities; track option) {
+            <option
+              [value]="option"
+              [selected]="option === quality()"
+              [attr.selected]="option === quality() ? '' : null"
+            >
+              {{ i18n.t('screen.quality.' + option) }}
+            </option>
+          }
+        </select>
+      </label>
+      @if (lockedMonitor() === null && monitors().length > 1) {
+        <label class="screen-select">
+          <span>{{ i18n.t('screen.monitor') }}</span>
+          <select
+            #monitorSelect
+            class="screen-view__quality"
+            [attr.aria-label]="i18n.t('screen.monitor')"
+            (change)="selectMonitor($event)"
           >
-            {{
-              i18n.t(option.primary ? 'screen.monitor.primary' : 'screen.monitor.other', {
-                number: $index + 1,
-                width: option.width,
-                height: option.height,
-              })
-            }}
-          </option>
+            @for (option of monitors(); track option.id) {
+              <option
+                [value]="option.id"
+                [selected]="isSelectedMonitor(option)"
+                [attr.selected]="isSelectedMonitor(option) ? '' : null"
+              >
+                {{
+                  i18n.t(option.primary ? 'screen.monitor.primary' : 'screen.monitor.other', {
+                    number: $index + 1,
+                    width: option.width,
+                    height: option.height,
+                  })
+                }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+    @if (soundOn() || micOn()) {
+      <div class="screen-audio">
+        @if (soundOn()) {
+          <div class="screen-audio__row">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path [attr.d]="iconPaths.volume"></path>
+            </svg>
+            <input
+              class="screen-view__volume"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              [value]="soundVolume()"
+              [attr.title]="i18n.t('screen.soundVolume')"
+              [attr.aria-label]="i18n.t('screen.soundVolume')"
+              [attr.aria-valuetext]="soundVolume() + ' %'"
+              (input)="setSoundVolume($event)"
+            />
+            <span class="screen-audio__value" aria-hidden="true">{{ soundVolume() }} %</span>
+          </div>
         }
-      </select>
+        @if (micOn()) {
+          <div class="screen-audio__row" [class.is-muted]="micMuted()">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path [attr.d]="iconPaths.mic"></path>
+            </svg>
+            <span
+              class="mic-level"
+              role="meter"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-valuenow]="(micLevel() * 100).toFixed(0)"
+              [attr.aria-label]="i18n.t('screen.micLevel')"
+            >
+              <span class="mic-level__bar" [style.transform]="'scaleX(' + micLevel() + ')'"></span>
+            </span>
+            <button
+              class="mic-mute-switch"
+              type="button"
+              role="switch"
+              [attr.aria-label]="i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute')"
+              [attr.aria-checked]="micMuted()"
+              (click)="toggleMicMute()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path [attr.d]="iconPaths['mic-off']"></path>
+              </svg>
+              <span>{{ i18n.t(micMuted() ? 'screen.micUnmute' : 'screen.micMute') }}</span>
+            </button>
+            @if (micTarget(); as target) {
+              <p class="mic-target">{{ i18n.t(target.key, { name: target.name }) }}</p>
+            }
+          </div>
+        }
+      </div>
     }
-    <button
-      class="snap-switch"
-      type="button"
-      role="switch"
-      [attr.aria-label]="i18n.t('screen.fullscreen')"
-      [attr.aria-checked]="fullscreen()"
-      (click)="toggleFullscreen()"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path [attr.d]="iconPaths.fullscreen"></path>
-      </svg>
-      <span>{{ i18n.t('screen.fullscreen') }}</span>
-    </button>
     <!-- Nur im Geraetefenster der Desktop-App: im Vollbild ist dessen Leiste mit "Trennen" weg. -->
     @if (inDesktopWindow) {
       <button
-        class="snap-switch screen-view__disconnect"
+        class="screen-view__disconnect"
         type="button"
         [attr.title]="i18n.t('screen.disconnectTitle')"
         [attr.aria-label]="i18n.t('screen.disconnect')"
@@ -254,7 +307,7 @@
     #stage
     class="screen-view__stage"
     tabindex="0"
-    [hidden]="!canvasShown() && !videoShown() && frame() === null"
+    [hidden]="!hasPicture()"
     [style.cursor]="screenCursor()"
     (keydown)="onStageKeydown($event)"
     (keyup)="onStageKeyup($event)"
@@ -309,25 +362,31 @@
       (keydown)="onKeyboardKeydown($event, keyboardInput)"
     />
   </form>
-  @if (blocked()) {
-    <p class="stats-waiting">{{ i18n.t(blockedKey()) }}</p>
-  } @else if (stalled()) {
-    <p class="stats-waiting" role="status">{{ i18n.t('screen.stalled') }}</p>
-  } @else if (frame() === null && !videoShown() && !canvasShown()) {
-    <p class="stats-waiting">{{ i18n.t('screen.waiting') }}</p>
+  @if (!hasPicture()) {
+    <div class="screen-view__placeholder" [class.is-loading]="!blocked()" role="status">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path [attr.d]="iconPaths[blocked() ? 'lock' : 'monitor']"></path>
+      </svg>
+      <p>{{ i18n.t(pictureHintKey() ?? 'screen.waiting') }}</p>
+    </div>
   }
-  @if (status(); as text) {
-    <p class="stats-waiting" role="status">
-      {{ text }}
-      @if (uploadProgress(); as progress) {
-        {{ (progress * 100).toFixed(0) }} %
-      }
-    </p>
-  }
-  @if (soundFailed()) {
-    <p class="stats-waiting">{{ i18n.t('screen.soundFailed') }}</p>
-  }
-  @if (micError(); as error) {
-    <p class="stats-waiting" role="alert">{{ error }}</p>
-  }
+  <div class="screen-view__messages">
+    @if (hasPicture() && pictureHintKey(); as key) {
+      <p class="screen-note" role="status">{{ i18n.t(key) }}</p>
+    }
+    @if (status(); as text) {
+      <p class="screen-note" role="status">
+        {{ text }}
+        @if (uploadProgress(); as progress) {
+          {{ (progress * 100).toFixed(0) }} %
+        }
+      </p>
+    }
+    @if (soundFailed()) {
+      <p class="screen-note screen-note--error" role="alert">{{ i18n.t('screen.soundFailed') }}</p>
+    }
+    @if (micError(); as error) {
+      <p class="screen-note screen-note--error" role="alert">{{ error }}</p>
+    }
+  </div>
 </div>

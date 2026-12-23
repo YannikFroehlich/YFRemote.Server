@@ -375,6 +375,13 @@ background. `App` listens to `SwUpdate.versionUpdates` (injected optionally - it
 the service worker) and on `VERSION_READY` shows the `.update-banner` with a reload button,
 which calls the `PAGE_RELOAD` token (`location.reload()`, swapped in tests).
 
+**Screen view layout.** `ScreenViewComponent`'s toolbar holds groups (`.screen-tools`: input, sound,
+picture), the selects, and `.screen-audio` (volume, microphone level, mute) as a row of its own. A new
+switch belongs into one of the groups as a `.screen-tool` with icon and label. In fullscreen the same
+markup becomes the panel behind the logo (`.screen-view--immersive`), and below 681 px the picture
+comes first through `order`. Its styles are in `screen-view.component.scss`; stage, picture, logo and
+the fullscreen frame are shared with `DrawingTabletComponent` and stay in `styles.scss`.
+
 **Styling** is mostly centralized in [src/styles.scss](src/styles.scss) (global classes like
 `.remote-panel`, `.control-button`, `.status-pill` used directly in templates); only
 `touchpad.component.scss` and `button-canvas.component.scss` are component-scoped — the latter

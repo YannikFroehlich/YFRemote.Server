@@ -50,6 +50,7 @@ import {
   PressureCurve,
   SCREEN_MONITOR_STORAGE_KEY,
   SCREEN_QUALITY_STORAGE_KEY,
+  SCREEN_VOLUME_STORAGE_KEY,
   SCREEN_TOUCH_STORAGE_KEY,
   ScreenQuality,
   TABLET_BARREL_ERASER_STORAGE_KEY,
@@ -60,10 +61,12 @@ import {
   LIVE_TYPING_STORAGE_KEY,
   MOUSE_SENSITIVITY_STORAGE_KEY,
   normalizeMouseSensitivity,
+  normalizeScreenVolume,
   normalizeScrollSpeed,
   normalizeServerConfig,
   parseStoredFlag,
   parseStoredMouseSensitivity,
+  parseStoredScreenVolume,
   parseStoredScrollSpeed,
   parseStoredServerProfiles,
   POINTER_ACCELERATION_STORAGE_KEY,
@@ -198,6 +201,9 @@ export class RemoteService implements OnDestroy {
     parseStoredFlag(this.readStorage(HAPTICS_STORAGE_KEY), true),
   );
   private readonly screenMonitorSignal = signal(this.readStorage(SCREEN_MONITOR_STORAGE_KEY));
+  private readonly screenVolumeSignal = signal(
+    parseStoredScreenVolume(this.readStorage(SCREEN_VOLUME_STORAGE_KEY)),
+  );
   private readonly screenQualitySignal = signal(
     parseScreenQuality(this.readStorage(SCREEN_QUALITY_STORAGE_KEY)),
   );
@@ -322,6 +328,7 @@ export class RemoteService implements OnDestroy {
   readonly haptics = this.hapticsSignal.asReadonly();
   /** Bildschirm-Tab: Bilder pro Sekunde oder Bildschaerfe vorziehen. */
   readonly screenQuality = this.screenQualitySignal.asReadonly();
+  readonly screenVolume = this.screenVolumeSignal.asReadonly();
   /** Der im Tab "Bildschirm" gewaehlte Monitor, `null` = Hauptbildschirm. Eine veraltete Kennung
    *  ist harmlos: der PC nimmt dann fuer Bild und Klick den Hauptbildschirm. */
   readonly screenMonitor = this.screenMonitorSignal.asReadonly();
@@ -538,6 +545,14 @@ export class RemoteService implements OnDestroy {
   saveScreenQuality(quality: ScreenQuality): void {
     this.screenQualitySignal.set(quality);
     this.writeStorage(SCREEN_QUALITY_STORAGE_KEY, quality);
+  }
+
+  saveScreenVolume(volume: number): void {
+    const normalized = normalizeScreenVolume(volume);
+    if (normalized !== null) {
+      this.screenVolumeSignal.set(normalized);
+      this.writeStorage(SCREEN_VOLUME_STORAGE_KEY, String(normalized));
+    }
   }
 
   saveScreenTouch(enabled: boolean): void {

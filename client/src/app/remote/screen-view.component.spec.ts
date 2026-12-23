@@ -59,7 +59,10 @@ describe('ScreenViewComponent', () => {
     }));
     const touchAvailable = signal(false);
     const screenTouch = signal(false);
+    const screenVolume = signal(40);
+    const gain = { gain: { value: 1, setTargetAtTime: vi.fn() }, connect: vi.fn() };
     const context = {
+      createGain: vi.fn(() => gain),
       currentTime: 0,
       destination: {},
       resume: vi.fn(async () => undefined),
@@ -107,6 +110,8 @@ describe('ScreenViewComponent', () => {
             saveScreenQuality: (quality: 'performance' | 'balanced' | 'quality') =>
               screenQuality.set(quality),
             touchAvailable,
+            screenVolume,
+            saveScreenVolume: (volume: number) => screenVolume.set(volume),
             screenTouch,
             saveScreenTouch: (enabled: boolean) => screenTouch.set(enabled),
             clipboardSyncSupported: signal(true),
@@ -144,6 +149,7 @@ describe('ScreenViewComponent', () => {
       sendAction,
       openScreenAudio,
       context,
+      gain,
       touchAvailable,
       screenTouch,
       clipboardSync,
@@ -771,7 +777,7 @@ describe('ScreenViewComponent', () => {
 
     it('switches the shared clipboard from the toolbar', async () => {
       const { fixture, element, clipboardSyncSetting } = await setupGestures();
-      const button = [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')].find(
+      const button = [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')].find(
         (candidate) => candidate.textContent?.includes('Zwischenablage'),
       )!;
 
@@ -785,7 +791,7 @@ describe('ScreenViewComponent', () => {
       const { fixture, element, clipboardSyncSetting, clipboardSync } = await setupGestures();
       clipboardSync.available.set(false);
       clipboardSync.secureContextAvailable = false;
-      const button = [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')].find(
+      const button = [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')].find(
         (candidate) => candidate.textContent?.includes('Zwischenablage'),
       )!;
 
@@ -851,7 +857,7 @@ describe('ScreenViewComponent', () => {
     const { fixture, sendAction, stage, element, touchAvailable } = await setupGestures();
     touchAvailable.set(true);
     fixture.detectChanges();
-    [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')]
+    [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')]
       .find((button) => button.textContent?.includes('Touch'))!
       .click();
     fixture.detectChanges();
@@ -911,7 +917,7 @@ describe('ScreenViewComponent', () => {
     const { fixture, sendAction, stage, element, touchAvailable } = await setupGestures();
     touchAvailable.set(true);
     fixture.detectChanges();
-    const touchSwitch = [...element.querySelectorAll<HTMLButtonElement>('.snap-switch')].find(
+    const touchSwitch = [...element.querySelectorAll<HTMLButtonElement>('.screen-tool')].find(
       (button) => button.textContent?.includes('Touch'),
     )!;
     touchSwitch.click();
@@ -1561,6 +1567,43 @@ describe('ScreenViewComponent', () => {
     fixture.destroy();
   });
 
+  it('changes the volume of the PC sound on this device', async () => {
+    const { fixture, gain, sendAction, element } = await setup(
+      new Blob(['jpeg']),
+      new Response(new ReadableStream(), {
+        headers: { 'X-Sample-Rate': '48000', 'X-Channels': '2' },
+      }),
+    );
+    const slider = () => element.querySelector<HTMLInputElement>('.screen-view__volume');
+    expect(slider()).toBeNull();
+
+    Array.from(element.querySelectorAll('button'))
+      .find((button) => button.textContent?.includes('Ton'))!
+      .click();
+    fixture.detectChanges();
+    expect(gain.gain.value).toBe(0.4);
+    expect(slider()!.value).toBe('40');
+
+    slider()!.value = '25';
+    slider()!.dispatchEvent(new Event('input'));
+
+    expect(gain.gain.setTargetAtTime).toHaveBeenCalledWith(0.25, 0, expect.any(Number));
+    expect(sendAction).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  // Ohne Symbol blieb der Stumm-Schalter im Vollbild ein leerer Kreis.
+  it('gives every toolbar button an icon, the microphone mute included', async () => {
+    const { fixture, element } = await setup(new Blob(['jpeg']));
+    (fixture.componentInstance as unknown as { micOn: { set(on: boolean): void } }).micOn.set(true);
+    fixture.detectChanges();
+
+    const switches = Array.from(element.querySelectorAll('.screen-view__toolbar button'));
+    expect(element.querySelector('.mic-mute-switch')).not.toBeNull();
+    expect(switches.filter((button) => !button.querySelector('svg path[d]'))).toEqual([]);
+    fixture.destroy();
+  });
+
   it('restores the saved picture quality in the dropdown when re-entering the screen tab', async () => {
     const first = await setup(new Blob(['jpeg']));
     const firstSelect = first.element.querySelector<HTMLSelectElement>('.screen-view__quality')!;
@@ -1579,6 +1622,24 @@ describe('ScreenViewComponent', () => {
     ) as HTMLSelectElement;
     expect(reopenedSelect.value).toBe('quality');
     reopened.destroy();
+  });
+
+  it('keeps the last picture and adds a note while the connection stalls', async () => {
+    const { fixture, element } = await setup(new Blob(['jpeg']));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(element.querySelector('img.screen-view__image')).not.toBeNull();
+    });
+    expect(element.querySelector('.screen-view__placeholder')).toBeNull();
+
+    (fixture.componentInstance as unknown as { stalled: { set(on: boolean): void } }).stalled.set(
+      true,
+    );
+    fixture.detectChanges();
+
+    expect(element.querySelector<HTMLElement>('.screen-view__stage')!.hidden).toBe(false);
+    expect(element.querySelector('.screen-note')?.textContent).toContain('Verbindung hängt');
+    fixture.destroy();
   });
 
   it('names the PC input to select while the microphone is on', async () => {

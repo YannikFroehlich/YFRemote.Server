@@ -120,6 +120,7 @@ function isPastedBitmap(files: readonly File[]): boolean {
   selector: 'app-screen-view',
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './screen-view.component.html',
+  styleUrl: './screen-view.component.scss',
   host: {
     '(document:fullscreenchange)': 'onFullscreenChange()',
     '(document:visibilitychange)': 'onVisibilityChange()',
@@ -238,8 +239,15 @@ export class ScreenViewComponent implements OnDestroy {
   protected readonly canvasShown = signal(false);
   protected readonly blocked = signal(false);
   protected readonly stalled = signal(false);
+  protected readonly hasPicture = computed(
+    () => this.canvasShown() || this.videoShown() || this.frame() !== null,
+  );
+  protected readonly pictureHintKey = computed(() =>
+    this.blocked() ? this.blockedKey() : this.stalled() ? 'screen.stalled' : null,
+  );
   protected readonly soundOn = signal(false);
   protected readonly soundFailed = signal(false);
+  protected readonly soundVolume = this.remote.screenVolume;
   protected readonly keyboardOpen = signal(false);
   protected readonly heldKeys = HELD_KEYS;
   protected readonly extraKeys = EXTRA_KEYS;
@@ -324,7 +332,8 @@ export class ScreenViewComponent implements OnDestroy {
   private videoAbort: AbortController | null = null;
   // Gilt fuer alle laufenden JPEG-Abrufe; ein haengender fetch endet sonst nie.
   private jpegAbort = new AbortController();
-  private sound: { context: ScreenAudioContext; abort: AbortController } | null = null;
+  private sound: { context: ScreenAudioContext; gain: GainNode; abort: AbortController } | null =
+    null;
   private typedText = '';
   private stopped = false;
   private requested = 0;
@@ -1469,19 +1478,35 @@ export class ScreenViewComponent implements OnDestroy {
 
     void context.resume().catch(() => undefined);
     const abort = new AbortController();
-    this.sound = { context, abort };
+    const gain = context.createGain();
+    gain.gain.value = this.soundVolume() / 100;
+    gain.connect(context.destination);
+    this.sound = { context, gain, abort };
     this.soundOn.set(true);
     this.soundFailed.set(false);
-    void this.playSound(context, abort);
+    void this.playSound(context, gain, abort);
   }
 
-  private async playSound(context: ScreenAudioContext, abort: AbortController): Promise<void> {
+  protected setSoundVolume(event: Event): void {
+    this.remote.saveScreenVolume((event.target as HTMLInputElement).valueAsNumber);
+    if (this.sound !== null) {
+      // Kurz uebergeblendet, sonst knackt es beim Ziehen.
+      const { context, gain } = this.sound;
+      gain.gain.setTargetAtTime(this.soundVolume() / 100, context.currentTime, 0.02);
+    }
+  }
+
+  private async playSound(
+    context: ScreenAudioContext,
+    gain: GainNode,
+    abort: AbortController,
+  ): Promise<void> {
     const response = await this.remote.openScreenAudio(abort.signal);
     const sampleRate = Number(response?.headers.get('X-Sample-Rate'));
     const channels = Number(response?.headers.get('X-Channels'));
     if (response?.body && sampleRate > 0 && (channels === 1 || channels === 2)) {
       try {
-        await playPcmStream(response.body, context, sampleRate, channels);
+        await playPcmStream(response.body, context, sampleRate, channels, gain);
       } catch {
         // Abgebrochen oder Verbindung weg - beides endet unten.
       }

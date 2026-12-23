@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.87.0] - 2026-12-23
+
 ### Added
 
 - "Bildschirm" tab: while "Ton" is on, a slider sets how loud the PC sound plays on this device. The

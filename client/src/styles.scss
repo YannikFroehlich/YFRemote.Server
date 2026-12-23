@@ -1150,27 +1150,6 @@ h2 {
   fill: currentColor;
 }
 
-// Unsichtbares Feld, nur damit die Handy-Tastatur aufgeht; was man tippt, landet live am PC.
-.screen-view__keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.screen-view__keyboard {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.screen-view__keyboard input {
-  // 16px, sonst zoomt iOS beim Fokus in die Seite.
-  font-size: 16px;
-}
-
 // Im Vollbild fuellt das Bild den Rest; object-fit haelt das Seitenverhaeltnis, den Klick
 // rechnet die Komponente auf das eigentliche Bild um.
 .screen-view:is(:fullscreen, .screen-view--fullscreen) {
@@ -1276,10 +1255,6 @@ h2 {
   padding: 0;
   background: rgba(var(--overlay-rgb), 0.72);
   backdrop-filter: blur(6px);
-}
-
-.screen-view__toolbar .screen-view__disconnect {
-  color: var(--danger);
 }
 
 .screen-view:is(:fullscreen, .screen-view--fullscreen) .screen-view__quality {
@@ -3778,46 +3753,4 @@ a.secondary-button {
   ::backdrop {
     @include no-motion;
   }
-}
-
-.mic-live-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mic-target {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
-.mic-mute-switch[aria-checked='true'] {
-  border-color: rgba(239, 68, 68, 0.55);
-  color: #f87171;
-}
-
-.mic-level {
-  position: relative;
-  display: inline-block;
-  width: 68px;
-  height: 8px;
-  overflow: hidden;
-  border: var(--border-width) solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-soft);
-}
-
-.mic-level__bar {
-  display: block;
-  width: 100%;
-  height: 100%;
-  transform-origin: left center;
-  background: var(--accent);
-  transition: transform 60ms linear;
-}
-
-.mic-level__bar.is-muted {
-  opacity: 0.25;
 }

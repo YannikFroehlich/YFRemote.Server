@@ -5,6 +5,7 @@ import {
   getServerWebSocketBaseUrl,
   isTrustworthyOrigin,
   parseStoredFlag,
+  parseStoredScreenVolume,
   parseStoredScrollSpeed,
   ServerLocation,
 } from './server-config';
@@ -52,6 +53,9 @@ describe('stored input preferences', () => {
     expect(parseStoredScrollSpeed('2.25')).toBe(2.25);
     expect(parseStoredScrollSpeed('9')).toBe(1);
     expect(parseStoredScrollSpeed('abc')).toBe(1);
+    expect(parseStoredScreenVolume(null)).toBe(100);
+    expect(parseStoredScreenVolume('0')).toBe(0);
+    expect(parseStoredScreenVolume('101')).toBe(100);
   });
 
   it('reads stored flags with a fallback for missing values', () => {

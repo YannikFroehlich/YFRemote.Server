@@ -25,6 +25,9 @@ export const DISMISSED_FILE_OFFER_STORAGE_KEY = 'yfremote.dismissedFileOffer';
 export const SCREEN_QUALITY_STORAGE_KEY = 'yfremote.screenQuality';
 export const SCREEN_MONITOR_STORAGE_KEY = 'yfremote.screenMonitor';
 export const SCREEN_TOUCH_STORAGE_KEY = 'yfremote.screenTouch';
+/** Lautstaerke des PC-Tons auf diesem Geraet in Prozent; am PC aendert sie nichts. */
+export const SCREEN_VOLUME_STORAGE_KEY = 'yfremote.screenVolume';
+export const DEFAULT_SCREEN_VOLUME = 100;
 export const TABLET_SHOW_SCREEN_STORAGE_KEY = 'yfremote.tabletShowScreen';
 export const TABLET_PRESSURE_CURVE_STORAGE_KEY = 'yfremote.tabletPressureCurve';
 export const TABLET_BARREL_ERASER_STORAGE_KEY = 'yfremote.tabletBarrelEraser';
@@ -185,6 +188,16 @@ export function parseStoredScrollSpeed(rawValue: string | null): number {
   return rawValue === null
     ? DEFAULT_SCROLL_SPEED
     : (normalizeScrollSpeed(Number(rawValue)) ?? DEFAULT_SCROLL_SPEED);
+}
+
+export function normalizeScreenVolume(value: number): number | null {
+  return normalizeRangeValue(value, 0, 100);
+}
+
+export function parseStoredScreenVolume(rawValue: string | null): number {
+  return rawValue === null
+    ? DEFAULT_SCREEN_VOLUME
+    : (normalizeScreenVolume(Number(rawValue)) ?? DEFAULT_SCREEN_VOLUME);
 }
 
 export function parseScreenQuality(rawValue: string | null): ScreenQuality {

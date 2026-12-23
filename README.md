@@ -34,9 +34,23 @@ flowchart LR
   freely on a grid; multi-step macros wait for the server's acknowledgement of
   each individual step.
 - **Layout profiles** — create and switch between multiple named button layouts,
-  and export/import them as JSON to reuse on another device.
+  share them between devices through the PC, or export/import them as JSON.
+- **Screen view** — see the PC's screen live and control it by touch, mouse and
+  keyboard, with sound, the phone as a microphone, clipboard and file transfer.
+- **Second monitor (beta)** — a tablet or phone becomes an extended Windows
+  monitor, at 60 Hz over Wi-Fi and up to 120 Hz over a USB cable. Uses the
+  Parsec virtual display driver.
+- **Drawing tablet (beta)** — a tablet with a pen works as a Windows Ink graphics
+  tablet with pressure, tilt and eraser.
+- **Voice commands** — "louder", "lock", "open Spotify" or the name of an own
+  button or macro, matched on the device. Unknown phrases do nothing.
+- **Phone notifications on the PC (Android app)** — shows the phone's
+  notifications in Windows, with a reply field where the phone app offers one.
+- **Home screen widgets (Android app)** — media controls, quick actions, PC status
+  and own buttons, plus quick settings tiles.
 - **Secure pairing** — connections require a PIN or a scanned QR code first;
-  paired devices can be viewed and revoked at any time from the tray menu.
+  paired devices can be limited to single permissions or revoked at any time in the
+  YFRemote window.
 - **Optional HTTPS** — a self-issued local certificate authority, installable
   on a phone via a tray QR code, for a browser-warning-free connection.
 - **Tray integration** — device address, PIN, paired devices, and updates from the
@@ -45,7 +59,7 @@ flowchart LR
 - **Automatic updates** — background update checks and one-click installation via
   Velopack, sourced from this repository's public GitHub Releases.
 - **Traceable diagnostics** — rotating log files that never contain PINs, tokens,
-  or typed text, reachable directly from the tray menu.
+  or typed text, reachable from the "Einstellungen" page of the YFRemote window.
 - **Controller mode** — turns the phone into a virtual Xbox 360
   controller for games; every connected device becomes its own player (up to 4
   on Windows).
@@ -80,8 +94,9 @@ In-depth guides live in the [wiki](https://github.com/YannikFroehlich/YFRemote.S
 - [Usage](https://github.com/YannikFroehlich/YFRemote.Server/wiki/Verwendung) — operation, connecting, updates
 - [Troubleshooting](https://github.com/YannikFroehlich/YFRemote.Server/wiki/Fehlerbehebung) — solutions for common problems
 
-All ready-to-run downloads (installer, portable build, MSI) are on the
-[latest GitHub Release](https://github.com/YannikFroehlich/YFRemote.Server/releases/latest).
+All ready-to-run downloads (installer, MSI, Android APK) are on the
+[latest GitHub Release](https://github.com/YannikFroehlich/YFRemote.Server/releases/latest);
+the Android app and the installer are also in the [YFAppstore](https://apps.yfserver.de).
 Short version: download and run the installer, then enter the PIN from the tray
 menu on the controlling device — done. See [`CHANGELOG.md`](CHANGELOG.md) for what
 changed in each version.
@@ -95,7 +110,7 @@ mobile device and can optionally pre-fill the PIN in the URL fragment, without
 transmitting it to the HTTP server. A new PIN is generated automatically after a
 successful pairing. A device only receives a permanent token once its pairing
 has been safely persisted; paired devices can be viewed and individually removed
-from the tray menu, or limited to individual permissions (media, mouse and
+on the "Dieser PC" page of the YFRemote window, or limited to individual permissions (media, mouse and
 keyboard, screen, files, clipboard, notifications, PC and apps). A device
 connected over the USB cable pairs without a PIN but has no access until it is
 given permissions on the PC. Devices that have not connected for 90 days are unpaired

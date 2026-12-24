@@ -365,6 +365,22 @@ export abstract class RemoteHttp extends RemotePreferences {
     };
   }
 
+  /** WebSocket-Adresse fuer das Handy als Webcam (`/camera/ws`). */
+  cameraWsUrl(): string | null {
+    const token = this.pairing.token();
+    return token === null
+      ? null
+      : `${getServerHttpBaseUrl(this.serverLocation).replace(/^http/i, 'ws')}/camera/ws?${new URLSearchParams({ token })}`;
+  }
+
+  /** `available`: virtuelle Kamera installiert, `active`: gerade belegt. */
+  async readCameraStatus(): Promise<{ available: boolean; active: boolean } | null> {
+    const data = await this.readJson('/camera/status');
+    return data === null || typeof data['available'] !== 'boolean'
+      ? null
+      : { available: data['available'], active: data['active'] === true };
+  }
+
   /** Die Makros, die der PC selbst startet; `null` bei einem Server ohne sie. */
   async readAutomations(): Promise<AutomationList | null> {
     return parseAutomationList(await this.readJson('/automations'));

@@ -77,6 +77,10 @@
   </section>
 }
 
+@if (cameraSupported()) {
+  <app-phone-camera />
+}
+
 @if (windowsSupported()) {
   <section class="window-list pc-section" [attr.aria-label]="i18n.t('stats.windows')">
     <details class="setting-details" open>

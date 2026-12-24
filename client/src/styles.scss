@@ -3940,3 +3940,21 @@ app-automations {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.phone-camera {
+  display: grid;
+  height: 240px;
+  overflow: hidden;
+  background: var(--surface-sunken);
+  place-items: center;
+}
+
+.phone-camera video,
+.phone-camera img {
+  max-width: 240px;
+  max-height: 240px;
+}
+
+.phone-camera video {
+  max-width: 100%;
+}

@@ -157,6 +157,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   private readonly virtualDisplayAvailableSignal = signal(false);
   private readonly audioAvailableSignal = signal(false);
   private readonly microphoneAvailableSignal = signal(false);
+  private readonly cameraAvailableSignal = signal(false);
   private readonly touchAvailableSignal = signal(false);
   private readonly serverNameSignal = signal<string | null>(null);
   private readonly voicemeeterSignal = signal<VoicemeeterMessage | null>(null);
@@ -274,6 +275,8 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   readonly audioAvailable = this.audioAvailableSignal.asReadonly();
   /** `GET /microphone/ws` (Handy-Mikrofon als PC-Mikrofon), laut /health. */
   readonly microphoneAvailable = this.microphoneAvailableSignal.asReadonly();
+  /** `/camera/ws` (Handy als Webcam), laut /health. */
+  readonly cameraAvailable = this.cameraAvailableSignal.asReadonly();
   /** Aktion `touch` (echte Touch-Eingabe im Tab "Bildschirm"), laut /health. */
   readonly touchAvailable = this.touchAvailableSignal.asReadonly();
   /** Rechnername laut /health (z. B. "YUNNIK-LAPTOP"); `null`, solange er unbekannt ist. Bleibt
@@ -1067,6 +1070,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
         readonly virtualDisplay?: unknown;
         readonly virtualDisplayDriverInstalled?: unknown;
         readonly microphone?: unknown;
+        readonly camera?: unknown;
       };
       this.httpsPortSignal.set(
         Number.isInteger(body.httpsPort) && (body.httpsPort as number) > 0
@@ -1090,6 +1094,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
       this.virtualDisplayDriverInstalledSignal.set(body.virtualDisplayDriverInstalled === true);
       this.audioAvailableSignal.set(body.audio === true);
       this.microphoneAvailableSignal.set(body.microphone === true);
+      this.cameraAvailableSignal.set(body.camera === true);
       this.touchAvailableSignal.set(body.touch === true);
       this.obsAvailableSignal.set(body.obs === true);
     } catch {
@@ -1102,6 +1107,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
       this.virtualDisplayDriverInstalledSignal.set(false);
       this.audioAvailableSignal.set(false);
       this.microphoneAvailableSignal.set(false);
+      this.cameraAvailableSignal.set(false);
       this.touchAvailableSignal.set(false);
       this.obsAvailableSignal.set(false);
     }

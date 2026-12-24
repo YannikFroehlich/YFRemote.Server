@@ -33,6 +33,8 @@ flowchart LR
 - **Custom buttons & macros** — place your own buttons with key/hotkey actions
   freely on a grid; multi-step macros wait for the server's acknowledgement of
   each individual step.
+- **Phone as webcam** — use the phone's camera in Teams, Discord, and other apps on a Windows
+  PC. Needs OBS Studio installed there for its virtual camera.
 - **Automation** — the PC runs your macros by itself: at a set time, when an app starts
   or ends, when a device connects, or when the PC is unlocked.
 - **Layout profiles** — create and switch between multiple named button layouts,

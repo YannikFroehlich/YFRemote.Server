@@ -113,6 +113,11 @@ feature.
   permission check. The list also carries each last run and the paired devices for the trigger's select.
   `PUT` creates or replaces (64 KB, `413` above; `400` with `error` for an invalid one), `DELETE`
   answers `404` for an unknown id.
+- `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use);
+  `/camera/ws` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
+  one byte with the clockwise quarter turns, then a JPEG (at most 4 MB and 4096 pixels per side). Both
+  need `Screen`, like `/microphone/*`, and exist where `/health` reports `camera: true` (Windows). `503`
+  with `camera-missing` or `camera-busy`; the socket closes with 1007 for anything that is not a JPEG.
 - `GET`/`PUT /layouts` (`LayoutEndpoints`, `LayoutStore`) → the button profiles that devices share,
   kept as the Client's export JSON in `layouts.json` next to `devices.json` (1 MB, `204` while there is
   none). Both need every permission: macros may contain passwords, and a restricted device could
@@ -425,6 +430,17 @@ at a time and stop at the first failure or when the automation is switched off. 
 step types of the button editor only (no shutdown or restart) and refuses `lock` on `unlocked`, which
 would lock the user out. The Client's `AutomationsComponent` (settings category "Automatik", lazy, shown
 where `LayoutSyncService.supported`) edits them; `MainWindow`'s page "Automatik" switches and deletes.
+
+**Phone as webcam (Windows).** `WindowsVirtualCamera` writes the phone's pictures into the shared memory
+of the OBS Virtual Camera, a DirectShow filter that OBS Studio installs, so YFRemote needs no signed
+driver of its own. The layout (`OBSVirtualCamVideo`: 96-byte header, three NV12 slots with a 32-byte
+frame header each) follows `shared/obs-shared-memory-queue` in obsproject/obs-studio. The picture is
+always 1280x720 with black bars, so a rotating phone never changes the format. The filter shows its
+placeholder after ten identical reads, so the last picture is written again every 100 ms while the
+network stalls. The memory exists only once per session: if OBS itself or another device uses it,
+`OpenAsync` waits up to two seconds (a reader releases it late after a stop) and then answers
+`camera-busy`. The Client side is `PhoneCameraService` with `phone-camera.ts`; the stream goes on while
+the user switches tabs.
 
 **Server pushes besides responses.** The tray's "Gerät klingeln lassen" lists the connected
 devices and calls `WebSocketConnectionRegistry.Ring(deviceId)`; every open connection of that device

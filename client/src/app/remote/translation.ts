@@ -535,6 +535,78 @@ export const TRANSLATIONS = {
   'settings.group.backup': { de: 'Abgleich und Sicherung', en: 'Sync and backup' },
   'settings.server.change': { de: 'Anderer Server', en: 'Other server' },
   'settings.server.connect': { de: 'Verbinden', en: 'Connect' },
+  'camera.title': {
+    de: 'Webcam',
+    en: 'Webcam',
+  },
+  'camera.toggle': {
+    de: 'Handy als Webcam',
+    en: 'Phone as webcam',
+  },
+  'camera.hint.off': {
+    de: 'Der PC zeigt die Handykamera als „OBS Virtual Camera“.',
+    en: 'The PC offers the phone camera as “OBS Virtual Camera”.',
+  },
+  'camera.hint.starting': {
+    de: 'Kamera startet …',
+    en: 'Camera is starting …',
+  },
+  'camera.hint.on': {
+    de: 'Läuft. Wähle in Teams, Discord usw. „OBS Virtual Camera“.',
+    en: 'Running. Select “OBS Virtual Camera” in Teams, Discord, etc.',
+  },
+  'camera.preview': {
+    de: 'Vorschau der Kamera',
+    en: 'Camera preview',
+  },
+  'camera.zoom': {
+    de: 'Zoom',
+    en: 'Zoom',
+  },
+  'camera.torch': {
+    de: 'Licht',
+    en: 'Light',
+  },
+  'camera.useBack': {
+    de: 'Rückkamera verwenden',
+    en: 'Use back camera',
+  },
+  'camera.useFront': {
+    de: 'Frontkamera verwenden',
+    en: 'Use front camera',
+  },
+  'camera.error.camera-missing': {
+    de: 'Am PC fehlt die virtuelle Kamera. Installiere dort OBS Studio und versuche es erneut.',
+    en: 'The PC has no virtual camera. Install OBS Studio there and try again.',
+  },
+  'camera.error.camera-busy': {
+    de: 'Die virtuelle Kamera ist belegt. Beende sie in OBS oder am anderen Gerät.',
+    en: 'The virtual camera is in use. Stop it in OBS or on the other device.',
+  },
+  'camera.error.camera-denied': {
+    de: 'Der Zugriff auf die Kamera wurde abgelehnt. Erlaube ihn in den Einstellungen.',
+    en: 'Access to the camera was denied. Allow it in the settings.',
+  },
+  'camera.error.camera-not-found': {
+    de: 'Dieses Gerät hat keine Kamera.',
+    en: 'This device has no camera.',
+  },
+  'camera.error.camera-in-use': {
+    de: 'Eine andere App benutzt die Kamera.',
+    en: 'Another app is using the camera.',
+  },
+  'camera.error.camera-background': {
+    de: 'Die Webcam wurde beendet, weil YFRemote im Hintergrund war.',
+    en: 'The webcam stopped because YFRemote was in the background.',
+  },
+  'camera.error.https-required': {
+    de: 'Im Browser braucht die Kamera HTTPS. Die Android-App kann es auch ohne.',
+    en: 'In the browser the camera needs HTTPS. The Android app works without it.',
+  },
+  'camera.error.failed': {
+    de: 'Die Verbindung der Webcam wurde beendet. Versuche es erneut.',
+    en: 'The webcam connection ended. Try again.',
+  },
   'settings.category.automations': { de: 'Automatik', en: 'Automation' },
   'automations.title': {
     de: 'Automatik',

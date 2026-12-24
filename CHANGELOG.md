@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Security
+
+- Client: Angular 22.3.4 and updated build tools. This closes the known vulnerabilities in `vite`
+  (critical), `domutils`, `parse5`, `css-what`, and `semver`; `npm audit` reports nothing any more.
+  All of them were only in the build and test tools, not in the client that YFRemote ships.
+
 ## [2.89.0] - 2026-12-24
 
 ### Added

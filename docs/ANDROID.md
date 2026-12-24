@@ -233,6 +233,13 @@ Unit tests only (fixed openssl certificates in `PinnedCaTest`), **not yet checke
 The "Freigeben" section shows the same kind of QR code for this phone, always
 with the current PIN (it is displayed right next to it anyway).
 
+The phone as webcam works the same way: `window.YFRemoteCamera` starts `NativeCameraStreamer` (Camera2,
+`CAMERA` permission on first use), which sends 1280x720 JPEGs to `/camera/ws` over the same pinned
+OkHttp client. The upright rotation comes from `OrientationEventListener`, so it is right with the
+rotation lock on too. The page gets `yfremote-camera` events: `started` (camera, light, zoom range),
+`preview` (four pictures a second, because the page has no video of its own) and `close` with
+a reason. `onStop` ends the stream, since Android takes the camera from a background app anyway.
+
 **Bluetooth controller.** The "Controller" section registers the phone as a Bluetooth HID gamepad
 (`bluetooth/BluetoothGamepad`, `BluetoothHidDevice`, API 28+) - for targets like another Android
 device, where input injection over the WebSocket protocol isn't possible. `bluetooth/GamepadActivity`

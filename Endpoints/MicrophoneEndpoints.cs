@@ -38,35 +38,10 @@ internal static class MicrophoneEndpoints
         // Map statt MapGet: ueber HTTP/2 (HTTPS im Browser) kommt ein WebSocket als CONNECT.
         app.Map("/microphone/ws", async (HttpContext context, int? sampleRate, int? channels) =>
         {
-            if (context.Request.Headers.Origin.Count > 0 && !RequestGuards.IsAllowedOrigin(context.Request))
-            {
-                app.Logger.LogWarning(
-                    "Microphone WebSocket rejected: disallowed Origin {Origin} from {RemoteIp}.",
-                    context.Request.Headers.Origin.ToString(),
-                    context.Connection.RemoteIpAddress);
-                await RequestGuards.WriteOriginRejectedAsync(context.Response);
-                return;
-            }
-
             var token = context.Request.Query["token"].ToString();
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
-            if (!pairing.TryValidateToken(token, out var deviceId, out var permissions))
+            if (await RequestGuards.AuthorizeStreamSocketAsync(context, token, DevicePermissions.Screen) is not { } deviceId)
             {
-                app.Logger.LogWarning(
-                    "Microphone WebSocket rejected: invalid pairing token from {RemoteIp}.",
-                    context.Connection.RemoteIpAddress);
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                await context.Response.WriteAsync("Pairing required.");
-                return;
-            }
-
-            if (!permissions.HasFlag(DevicePermissions.Screen))
-            {
-                app.Logger.LogWarning(
-                    "Microphone WebSocket rejected: device {DeviceId} lacks Screen permission.",
-                    deviceId);
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await context.Response.WriteAsync("Not allowed for this device.");
                 return;
             }
 

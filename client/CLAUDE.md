@@ -326,6 +326,10 @@ new component the same, unless everything its template reads is a signal or an i
      performs a full-page navigation instead of attempting a cross-origin socket connection. Its
      content is split into categories (`category` signal, one `@case` each), so a control exists
      in the DOM only while its category is open - a test has to click the category first.
+   - `PhoneCameraComponent` (card in the "PC" tab where `/health` reports `camera: true`) switches the phone
+     as webcam. `PhoneCameraService` is a root service, so the stream survives a tab change;
+     `phone-camera.ts` captures with `getUserMedia` plus a canvas (needs HTTPS) or, in the Android app,
+     through `window.YFRemoteCamera` and its `yfremote-camera` events.
    - `AutomationsComponent` (settings category "Automatik", a lazy chunk) lists, creates and switches the
      macros the PC starts itself (`automations.ts`, `RemoteService.readAutomations`/`saveAutomation`/
      `deleteAutomation`). It copies the steps of a custom button; later edits of the button do not follow.

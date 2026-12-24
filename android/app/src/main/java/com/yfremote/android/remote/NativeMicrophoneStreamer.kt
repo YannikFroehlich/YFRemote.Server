@@ -101,19 +101,7 @@ internal class NativeMicrophoneStreamer(
         }
 
         val client = try {
-            OkHttpClient.Builder()
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(0, TimeUnit.MILLISECONDS)
-                .pingInterval(15, TimeUnit.SECONDS)
-                .apply {
-                    ca?.let { pinned ->
-                        sslSocketFactory(
-                            PinnedCa.sslContext(pinned).socketFactory,
-                            PinnedCa.trustManager(pinned),
-                        )
-                    }
-                }
-                .build()
+            streamHttpClient(ca)
         } catch (e: Exception) {
             failBeforeStart("tls-failed", e.message)
             return
@@ -310,6 +298,21 @@ internal class NativeMicrophoneStreamer(
         private const val LEVEL_INTERVAL_NS = 66_000_000L
     }
 }
+
+/** Fuer die Streams zum PC (Mikrofon, Kamera); wirft, wenn die lokale CA nicht ladbar ist. */
+internal fun streamHttpClient(ca: X509Certificate?): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(5, TimeUnit.SECONDS)
+    .readTimeout(0, TimeUnit.MILLISECONDS)
+    .pingInterval(15, TimeUnit.SECONDS)
+    .apply {
+        ca?.let { pinned ->
+            sslSocketFactory(
+                PinnedCa.sslContext(pinned).socketFactory,
+                PinnedCa.trustManager(pinned),
+            )
+        }
+    }
+    .build()
 
 internal fun microphoneCandidateRates(requested: Int): List<Int> {
     val clamped = requested.coerceIn(8000, 96000)

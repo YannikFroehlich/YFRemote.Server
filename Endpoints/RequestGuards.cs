@@ -79,4 +79,45 @@ internal static class RequestGuards
 
         return deviceId;
     }
+
+    // Einlass der Medien-WebSockets vom Geraet (/microphone/ws, /camera/ws): das Token steht im Query,
+    // weil ein Browser-WebSocket keine Header setzen kann. Die Android-App schickt nicht immer einen Origin.
+    internal static async Task<Guid?> AuthorizeStreamSocketAsync(
+        HttpContext context,
+        string token,
+        DevicePermissions required)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("YFRemote.Server");
+        var path = context.Request.Path;
+        if (context.Request.Headers.Origin.Count > 0 && !IsAllowedOrigin(context.Request))
+        {
+            logger.LogWarning(
+                "{Path} rejected: disallowed Origin {Origin} from {RemoteIp}.",
+                path,
+                context.Request.Headers.Origin.ToString(),
+                context.Connection.RemoteIpAddress);
+            await WriteOriginRejectedAsync(context.Response);
+            return null;
+        }
+
+        var pairing = context.RequestServices.GetRequiredService<PairingService>();
+        if (!pairing.TryValidateToken(token, out var deviceId, out var permissions))
+        {
+            logger.LogWarning(
+                "{Path} rejected: invalid pairing token from {RemoteIp}.", path, context.Connection.RemoteIpAddress);
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsync("Pairing required.");
+            return null;
+        }
+
+        if (!permissions.HasFlag(required))
+        {
+            logger.LogWarning("{Path} rejected: device {DeviceId} lacks {Permission}.", path, deviceId, required);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsync(RemoteActionHandler.NotAllowedError);
+            return null;
+        }
+
+        return deviceId;
+    }
 }

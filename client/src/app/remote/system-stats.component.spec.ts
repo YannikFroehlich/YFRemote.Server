@@ -27,6 +27,7 @@ describe('SystemStatsComponent', () => {
       systemStats: signal(stats),
       serverPlatform: signal(platform),
       isAllowed: (permission: string) => !mediaOnly || permission === 'media',
+      cameraAvailable: signal(false),
       watchSystemStats: vi.fn(),
       readWindows: vi.fn(() => Promise.resolve(windows)),
       readBrightness: vi.fn(() => Promise.resolve(brightness)),

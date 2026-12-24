@@ -21,6 +21,22 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Profiles on the first page: the "Remote" tab now has a profile picker and a "Neues Profil" button,
+  for example for one profile per game. A new profile starts empty or as a copy of the current one.
+  Existing profiles and buttons stay as they are.
+- Own buttons can be held down ("Gedrückt halten" in the button editor): key and modifiers go down
+  on touch and up on release, for example to look back in a racing game. Several buttons can be held
+  at once. The PC releases the keys on its own when the connection is lost. Not available on the
+  Android server, where such a button still taps.
+
+### Fixed
+
+- Windows: key presses now carry the scan code of the real key, so games that read the keyboard
+  through DirectInput or Raw Input can recognize them. Arrow and navigation keys are no longer sent as
+  their number pad twins.
+
 ## [2.89.1] - 2026-12-24
 
 ### Security

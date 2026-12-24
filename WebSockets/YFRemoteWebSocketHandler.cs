@@ -33,7 +33,7 @@ public sealed class YFRemoteWebSocketHandler(
     // Reihenfolge zum Text halten muss.
     private static readonly HashSet<string> OrderedInputs =
     [
-        "key", "hotkey", "redo",
+        "key", "hotkey", "keydown", "keyup", "redo",
         "mousemove", "mouseclick", "mousedown", "mouseup", "mousescroll", "mousezoom",
         "screenclick", "screenmove", "touch", "pen",
         "launch", "focuswindow", "minimizewindow", "closewindow", "killwindow", "lock",
@@ -317,7 +317,7 @@ public sealed class YFRemoteWebSocketHandler(
     private static bool IsRelease(RemoteActionRequest? request) =>
         request?.Type?.Trim().ToLowerInvariant() switch
         {
-            "mouseup" => true,
+            "mouseup" or "keyup" => true,
             "touch" => request.Points is null or { Count: 0 },
             "pen" => request.Pen is null && request.PenPoints is null,
             _ => false

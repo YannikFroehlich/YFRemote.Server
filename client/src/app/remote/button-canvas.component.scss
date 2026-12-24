@@ -44,12 +44,16 @@
   min-height: 0;
 }
 
+.layout-slot--hold,
 .layout-canvas--editing .layout-slot {
   touch-action: none;
-  cursor: grab;
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
+}
+
+.layout-canvas--editing .layout-slot {
+  cursor: grab;
 }
 
 .layout-slot--dragging {

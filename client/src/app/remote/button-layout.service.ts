@@ -64,8 +64,16 @@ export interface CustomButtonDraft {
   readonly label: string;
   readonly icon: RemoteIcon | null;
   readonly steps: readonly MacroStep[];
+  readonly hold?: boolean;
   readonly color?: string | null;
 }
+
+/** Eingebaute Buttons sind nur ausgeblendet und lassen sich beim Bearbeiten zurueckholen. */
+const EMPTY_BUTTON_LAYOUT: ButtonLayout = {
+  ...DEFAULT_BUTTON_LAYOUT,
+  placements: [],
+  hiddenBuiltInIds: BUILT_IN_BUTTONS.map((button) => button.id),
+};
 
 const DEFAULT_CUSTOM_SPAN = { colSpan: 3, rowSpan: 2 } as const;
 
@@ -177,7 +185,8 @@ export class ButtonLayoutService {
 
   readonly visibleRows = computed(() => computeVisibleRows(this.layoutSignal().placements));
 
-  createProfile(rawName: string): boolean {
+  /** Legt ein Profil an und wechselt dorthin: eine Kopie des aktiven oder (`empty`) ganz ohne Buttons. */
+  createProfile(rawName: string, empty = false): boolean {
     this.profileErrorSignal.set(null);
     const name = normalizeProfileName(rawName);
     const profiles = this.profilesSignal();
@@ -202,9 +211,10 @@ export class ButtonLayoutService {
     }
 
     const id = this.createUniqueProfileId();
-    const nextProfiles = [...profiles, { id, name, layout: this.layoutSignal() }];
-    this.profilesSignal.set(nextProfiles);
+    const layout = empty ? EMPTY_BUTTON_LAYOUT : this.layoutSignal();
+    this.profilesSignal.set([...profiles, { id, name, layout }]);
     this.activeProfileIdSignal.set(id);
+    this.layoutSignal.set(layout);
     this.persistProfileState();
     return true;
   }
@@ -463,6 +473,7 @@ export class ButtonLayoutService {
       label: draft.label,
       icon: draft.icon,
       steps: draft.steps,
+      hold: draft.hold,
     });
 
     if (definition === null) {
@@ -503,6 +514,7 @@ export class ButtonLayoutService {
       label: draft.label,
       icon: draft.icon,
       steps: draft.steps,
+      hold: draft.hold,
     });
 
     if (definition === null) {

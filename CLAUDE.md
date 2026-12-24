@@ -126,7 +126,7 @@ Every endpoint with its gate, limits and status codes is described in
 
 **Action pipeline.** `YFRemoteWebSocketHandler` owns the socket loop: reads a length-capped
 (16 KB) framed text message, deserializes it as `RemoteActionRequest`, and passes it to
-`RemoteActionHandler.Handle` (handlers by area in the partial files `RemoteActionHandler.*.cs`), which dispatches on `request.Type` (`key`, `hotkey`, `text`,
+`RemoteActionHandler.Handle` (handlers by area in the partial files `RemoteActionHandler.*.cs`), which dispatches on `request.Type` (`key`, `hotkey`, `keyDown`, `keyUp`, `text`,
 `mouseMove`, `mouseClick`, `mouseDown`, `mouseUp`, `mouseScroll`, `mouseZoom`, `shutdown`, `restart`,
 `sleep`, `lock`, `displayOff`, `volume`, `mediaSeek`, `shutdownTimer`, `voicemeeterParameter`, `launch`,
 `obsScene`/`obsStream`/`obsRecord`/`obsReplay`/`obsVirtualCam`/`obsMute`/`obsVolume`/`obsSource`, ...) into `IInputService` /

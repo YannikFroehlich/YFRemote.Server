@@ -361,6 +361,26 @@ describe('ButtonLayoutService', () => {
     expect(storage.getItem(BUTTON_LAYOUT_PROFILES_STORAGE_KEY)).toContain('"name": "Standard"');
   });
 
+  it('starts an empty profile without touching the existing one and keeps the hold option', () => {
+    const { service, storage } = setupService();
+    const before = service.visibleButtons().length;
+
+    expect(service.createProfile('Assetto Corsa', true)).toBe(true);
+    expect(service.visibleButtons()).toEqual([]);
+    service.addCustomButton({
+      label: 'Blick',
+      icon: null,
+      steps: [{ action: { type: 'key', keys: ['C'] }, delayMs: 0 }],
+      hold: true,
+    });
+
+    TestBed.resetTestingModule();
+    const restored = setupService(storage).service;
+    expect(restored.visibleButtons().map((item) => item.button.hold)).toEqual([true]);
+    restored.switchProfile('profile:standard');
+    expect(restored.visibleButtons()).toHaveLength(before);
+  });
+
   it('keeps edits isolated in named profiles and restores the active profile', () => {
     const { service, storage } = setupService();
     service.movePlacement('up', 3, 2);
@@ -459,7 +479,9 @@ describe('ButtonLayoutService', () => {
     service.applyServerPlatform('android');
     TestBed.resetTestingModule();
 
-    const names = setupService(storage).service.profiles().map((profile) => profile.name);
+    const names = setupService(storage)
+      .service.profiles()
+      .map((profile) => profile.name);
     expect(names).toEqual(['Standard', 'Android', 'Android']);
   });
 });

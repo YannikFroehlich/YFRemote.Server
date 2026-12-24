@@ -32,12 +32,13 @@ flowchart LR
   and hotkeys via touch, low-latency over WebSocket.
 - **Custom buttons & macros** — place your own buttons with key/hotkey actions
   freely on a grid; multi-step macros wait for the server's acknowledgement of
-  each individual step.
+  each individual step. A key button can also be held down for as long as you touch it.
 - **Phone as webcam** — use the phone's camera in Teams, Discord, and other apps on a Windows
   PC. Needs OBS Studio installed there for its virtual camera.
 - **Automation** — the PC runs your macros by itself: at a set time, when an app starts
   or ends, when a device connects, or when the PC is unlocked.
-- **Layout profiles** — create and switch between multiple named button layouts,
+- **Layout profiles** — create and switch between multiple named button layouts
+  right on the first page, for example one per game,
   share them between devices through the PC, or export/import them as JSON.
 - **Screen view** — see the PC's screen live and control it by touch, mouse and
   keyboard, with sound, the phone as a microphone, clipboard and file transfer.
@@ -203,7 +204,7 @@ logged.
 ## Layout profiles
 
 Custom buttons, macros, and their arrangement can be saved into named profiles
-and switched between directly. Settings lets you export all profiles as a JSON
+and switched between directly in the "Remote" tab. Settings lets you export all profiles as a JSON
 file and import them again on another device. Or turn on "Layouts mit diesem PC
 abgleichen" on each device: they then share their profiles through the PC. This
 needs full access. An existing single layout is

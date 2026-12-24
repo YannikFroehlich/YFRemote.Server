@@ -17,6 +17,7 @@
     <div
       class="layout-slot"
       [class.layout-slot--dragging]="draggingId() === item.placement.id"
+      [class.layout-slot--hold]="holdAction(item) !== null"
       [style.--col]="item.placement.col"
       [style.--row]="item.placement.row"
       [style.--w]="item.placement.colSpan"
@@ -27,9 +28,12 @@
       (pointerup)="slotPointerUp($event, item)"
       (pointercancel)="slotPointerCancel($event)"
       (lostpointercapture)="slotPointerCancel($event)"
+      (contextmenu)="slotContextMenu($event, item)"
+      (focusout)="releaseHold('keyboard')"
     >
       <button
         class="control-button"
+        [class.control-button--held]="heldIds().includes(item.placement.id)"
         type="button"
         [disabled]="!editMode() && item.button.disabled === true"
         [attr.aria-disabled]="item.button.disabled === true || null"
@@ -38,8 +42,9 @@
         [style.background]="item.placement.color ?? null"
         [style.border-color]="item.placement.color ?? null"
         [style.color]="item.placement.color ? textColorFor(item.placement.color) : null"
-        (click)="activate(item)"
+        (click)="activate($event, item)"
         (keydown)="slotKeydown($event, item)"
+        (keyup)="slotKeyup($event, item)"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path [attr.d]="iconPaths[item.button.icon]"></path>

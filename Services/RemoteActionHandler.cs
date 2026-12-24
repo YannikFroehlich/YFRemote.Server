@@ -33,8 +33,11 @@ public sealed partial class RemoteActionHandler(
     PollingBroadcaster<ScreenCursorMessage>? screenCursor = null,
     WebSocketConnectionRegistry? connectionRegistry = null,
     PhoneReplies? phoneReplies = null,
-    IClipboardService? clipboard = null)
+    IClipboardService? clipboard = null,
+    TimeProvider? timeProvider = null)
 {
+    private readonly HeldKeys heldKeys = new(inputService, timeProvider ?? TimeProvider.System, logger);
+
     // Bis zu welcher Aenderung (IClipboardService.ChangeCount) ein Geraet die Zwischenablage kennt.
     private readonly ConcurrentDictionary<Guid, long> knownClipboard = new();
 
@@ -80,6 +83,8 @@ public sealed partial class RemoteActionHandler(
                 "ping" => RemoteActionResponse.Ok(),
                 "key" => HandleKey(keys),
                 "hotkey" => HandleHotkey(keys),
+                "keydown" => HandleHeldKeys(keys, isDown: true, session),
+                "keyup" => HandleHeldKeys(keys, isDown: false, session),
                 "redo" => HandleRedo(),
                 "text" => HandleText(request),
                 "mousemove" => HandleMouseMove(request),
@@ -194,7 +199,7 @@ public sealed partial class RemoteActionHandler(
                 => DevicePermissions.Media,
             "volume" or "mediaseek" or "appvolume" or "audiooutput" or "voicemeeter" or "voicemeeterparameter" or "apps"
                 => DevicePermissions.Media,
-            "key" or "hotkey" or "redo" or "text" or "mousemove" or "mouseclick" or "screenclick" or "screenmove" or "touch"
+            "key" or "hotkey" or "keydown" or "keyup" or "redo" or "text" or "mousemove" or "mouseclick" or "screenclick" or "screenmove" or "touch"
                 or "pen" or "mousedown" or "mouseup" or "mousescroll" or "mousezoom" or "gamepad"
                 => DevicePermissions.Input,
             "screencursor" => DevicePermissions.Screen,

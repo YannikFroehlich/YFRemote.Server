@@ -18,8 +18,22 @@ public sealed class WindowsInputSender
         }
     }
 
+    // Spiele lesen die Tastatur oft ueber DirectInput oder Raw Input und sehen dort nur den Scancode; ohne
+    // ihn kaeme bei ihnen Taste 0 an. Die virtuelle Taste bleibt gesetzt, fuer alle anderen Programme
+    // aendert sich nichts. Den Pfeil- und Navigationstasten fehlt bei MapVirtualKey das E0 (gemessen),
+    // es waeren sonst die Tasten auf dem Ziffernblock.
+    internal static (ushort ScanCode, uint Flags) ScanCodeFor(ushort virtualKey)
+    {
+        const ushort printScreen = 0x2C;
+        var mapped = virtualKey == printScreen ? 0xE037 : MapVirtualKey(virtualKey, MapVirtualKeyToScanCodeEx);
+        var isNavigation = virtualKey is >= 0x21 and <= 0x28 or 0x2D or 0x2E;
+        var isExtended = isNavigation || mapped >> 8 == 0xE0;
+        return ((ushort)(mapped & 0xFF), isExtended ? WindowsInputFlags.KeyEventExtendedKey : 0);
+    }
+
     public void SendKeyboardInput(ushort virtualKey, bool keyUp)
     {
+        var (scanCode, scanFlags) = ScanCodeFor(virtualKey);
         var input = new Input
         {
             Type = InputKeyboard,
@@ -28,7 +42,8 @@ public sealed class WindowsInputSender
                 Keyboard = new KeyboardInput
                 {
                     VirtualKey = virtualKey,
-                    Flags = keyUp ? WindowsInputFlags.KeyEventKeyUp : 0
+                    ScanCode = scanCode,
+                    Flags = scanFlags | (keyUp ? WindowsInputFlags.KeyEventKeyUp : 0)
                 }
             }
         };
@@ -131,6 +146,10 @@ public sealed class WindowsInputSender
         error == ErrorAccessDenied ? new InputBlockedException() : new Win32Exception(error, message);
 
     private const int ErrorAccessDenied = 5;
+    private const uint MapVirtualKeyToScanCodeEx = 4;
+
+    [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    private static extern uint MapVirtualKey(uint code, uint mapType);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint inputCount, Input[] inputs, int inputSize);
@@ -199,6 +218,7 @@ public sealed class WindowsInputSender
 
 internal static class WindowsInputFlags
 {
+    public const uint KeyEventExtendedKey = 0x0001;
     public const uint KeyEventKeyUp = 0x0002;
     public const uint KeyEventUnicode = 0x0004;
 

@@ -1730,6 +1730,14 @@ h2 {
     box-shadow 160ms ease;
 }
 
+.control-button--held,
+.control-button--held:not(:disabled):hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: scale(0.95);
+}
+
 .control-button span {
   max-width: 100%;
   overflow: hidden;
@@ -1887,6 +1895,7 @@ a.secondary-button {
 .field input,
 .field select,
 .setting-row select,
+.profile-bar__select,
 .presentation__target select,
 .screen-view__quality,
 .macro-text-input {
@@ -2408,6 +2417,32 @@ a.secondary-button {
   padding: 0 12px;
   border-radius: calc(11px * var(--radius-scale));
   font-size: 0.76rem;
+}
+
+.profile-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-bar__select {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+}
+
+.profile-bar .secondary-button {
+  min-height: 42px;
+  padding: 0 14px;
+}
+
+app-profile-bar {
+  display: grid;
+  gap: 10px;
+}
+
+.profile-bar__form .snap-switch,
+.profile-bar__form .field {
+  flex: 1 0 100%;
 }
 
 .layout-toolbar__confirm {

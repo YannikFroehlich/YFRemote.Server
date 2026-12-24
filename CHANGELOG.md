@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.89.1] - 2026-12-24
+
 ### Security
 
 - Client: Angular 22.3.4 and updated build tools. This closes the known vulnerabilities in `vite`

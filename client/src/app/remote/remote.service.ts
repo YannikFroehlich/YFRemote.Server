@@ -1,40 +1,52 @@
-﻿import { DOCUMENT } from '@angular/common';
-import { computed, inject, Injectable, InjectionToken, OnDestroy, signal } from '@angular/core';
 import {
-  AccessMessage,
+  RemoteSocket,
+  REMOTE_WEBSOCKET_FACTORY,
+  REMOTE_AUTO_CONNECT,
+  REMOTE_VIBRATE,
+} from './remote-tokens';
+import {
+  toDataUrl,
+  parseJson,
+  isRumbleMessage,
+  isMediaStatusMessage,
+  isAccessMessage,
+  isShutdownTimerMessage,
+  isClipboardPushMessage,
+  isForegroundAppMessage,
+  isPcNotificationMessage,
+  isSystemStatsMessage,
+  isVoicemeeterMessage,
+  isScreenCursorMessage,
+  isObsMessage,
+  isAppVolumesMessage,
+  isFileOfferMessage,
+} from './remote-messages';
+import { RemoteHttp } from './remote-http';
+import { DOCUMENT } from '@angular/common';
+import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
+import {
   ClipboardPushMessage,
   ConnectionStatus,
   FileOfferMessage,
-  GamepadRumbleMessage,
   MacroStep,
   MediaStatusMessage,
-  MonitorBrightness,
-  OpenWindow,
   PcNotificationMessage,
   PowerMode,
   DisplayMode,
-  FolderFile,
-  ProcessInfo,
-  ScreenMonitor,
-  StartVirtualDisplayOptions,
-  VirtualDisplayStatus,
   RemoteAction,
   RemoteResponse,
   ServerConfig,
   ServerPlatform,
-  ShutdownTimerMessage,
   TimerPower,
   SystemStatsMessage,
   VoicemeeterMessage,
   AppVolumesMessage,
-  ForegroundAppMessage,
   ObsMessage,
-  ScreenCursorMessage,
   DEVICE_PERMISSIONS,
   DevicePermission,
 } from './remote.models';
 import { MAX_MACRO_STEPS, normalizeMacroStep, splitText } from './button-layout';
-import { PAIRING_FETCH, PairingService } from './pairing.service';
+import { PairingService } from './pairing.service';
 import {
   AUTO_PROFILE_STORAGE_KEY,
   DISMISSED_FILE_OFFER_STORAGE_KEY,
@@ -44,93 +56,17 @@ import {
   getServerHttpBaseUrl,
   getServerPageUrl,
   getServerWebSocketBaseUrl,
-  HAPTICS_STORAGE_KEY,
-  parseScreenQuality,
-  parseStoredPressureCurve,
-  PressureCurve,
-  SCREEN_MONITOR_STORAGE_KEY,
-  SCREEN_QUALITY_STORAGE_KEY,
-  SCREEN_VOLUME_STORAGE_KEY,
-  SCREEN_TOUCH_STORAGE_KEY,
-  ScreenQuality,
-  TABLET_BARREL_ERASER_STORAGE_KEY,
-  TABLET_FINGER_TOUCH_STORAGE_KEY,
-  TABLET_PRESSURE_CURVE_STORAGE_KEY,
-  TABLET_SHOW_SCREEN_STORAGE_KEY,
-  INVERT_SCROLL_STORAGE_KEY,
-  LIVE_TYPING_STORAGE_KEY,
-  MOUSE_SENSITIVITY_STORAGE_KEY,
-  normalizeMouseSensitivity,
-  normalizeScreenVolume,
-  normalizeScrollSpeed,
   normalizeServerConfig,
   parseStoredFlag,
-  parseStoredMouseSensitivity,
-  parseStoredScreenVolume,
-  parseStoredScrollSpeed,
   parseStoredServerProfiles,
-  POINTER_ACCELERATION_STORAGE_KEY,
-  SCROLL_SPEED_STORAGE_KEY,
-  SERVER_LOCATION,
   SERVER_PROFILES_STORAGE_KEY,
   withoutServerProfile,
   withServerProfile,
 } from './server-config';
-import { TranslationService } from './translation.service';
 import { ProfileView } from './button-layout-profiles';
-import {
-  VIEW_PERMISSIONS,
-  normalizeViewTabSettings,
-  parseStoredViewTabSettings,
-  VIEW_TABS_STORAGE_KEY,
-  ViewTabSettings,
-} from './view-tabs';
+import { VIEW_PERMISSIONS } from './view-tabs';
 
-export interface RemoteSocket {
-  readonly url: string;
-  readonly readyState: number;
-  onopen: ((event: Event) => void) | null;
-  onmessage: ((event: MessageEvent<string>) => void) | null;
-  onerror: ((event: Event) => void) | null;
-  onclose: ((event: CloseEvent) => void) | null;
-  send(data: string): void;
-  close(): void;
-}
-
-export type RemoteSocketFactory = (url: string) => RemoteSocket;
-
-export const REMOTE_STORAGE = new InjectionToken<Storage | null>('REMOTE_STORAGE', {
-  providedIn: 'root',
-  factory: () => getBrowserStorage(),
-});
-
-export const REMOTE_WEBSOCKET_FACTORY = new InjectionToken<RemoteSocketFactory>(
-  'REMOTE_WEBSOCKET_FACTORY',
-  {
-    providedIn: 'root',
-    factory: () => (url: string) => new WebSocket(url),
-  },
-);
-
-export const REMOTE_AUTO_CONNECT = new InjectionToken<boolean>('REMOTE_AUTO_CONNECT', {
-  providedIn: 'root',
-  factory: () => true,
-});
-
-export const REMOTE_VIBRATE = new InjectionToken<(pattern: VibratePattern) => void>(
-  'REMOTE_VIBRATE',
-  {
-    providedIn: 'root',
-    // iOS kennt navigator.vibrate nicht; dort bleibt es einfach still.
-    factory: () => (pattern: VibratePattern) => void globalThis.navigator?.vibrate?.(pattern),
-  },
-);
-
-/** Ohne Vibration (iOS) ist der Schalter "Vibration bei Tastendruck" sinnlos und wird ausgeblendet. */
-export const REMOTE_CAN_VIBRATE = new InjectionToken<boolean>('REMOTE_CAN_VIBRATE', {
-  providedIn: 'root',
-  factory: () => typeof globalThis.navigator?.vibrate === 'function',
-});
+export * from './remote-tokens';
 
 const SOCKET_OPEN = 1;
 const RECONNECT_DELAYS_MS = [2000, 4000, 6000, 8000, 10000] as const;
@@ -176,43 +112,14 @@ interface PendingAction {
 @Injectable({
   providedIn: 'root',
 })
-export class RemoteService implements OnDestroy {
-  private readonly storage = inject(REMOTE_STORAGE);
+export class RemoteService extends RemoteHttp implements OnDestroy {
   private readonly createSocket = inject(REMOTE_WEBSOCKET_FACTORY);
   private readonly autoConnect = inject(REMOTE_AUTO_CONNECT);
   private readonly vibrate = inject(REMOTE_VIBRATE);
-  private readonly pairing = inject(PairingService);
-  private readonly fetchFn = inject(PAIRING_FETCH);
-  private readonly serverLocation = inject(SERVER_LOCATION);
-  private readonly i18n = inject(TranslationService);
-
   private readonly configSignal = signal<ServerConfig>(
     getServerConfigFromLocation(this.serverLocation),
   );
   private readonly serverProfilesSignal = signal<ServerConfig[]>(this.loadServerProfiles());
-  private readonly mouseSensitivitySignal = signal(this.loadMouseSensitivity());
-  private readonly scrollSpeedSignal = signal(
-    parseStoredScrollSpeed(this.readStorage(SCROLL_SPEED_STORAGE_KEY)),
-  );
-  private readonly invertScrollSignal = signal(
-    parseStoredFlag(this.readStorage(INVERT_SCROLL_STORAGE_KEY), false),
-  );
-  private readonly hapticsSignal = signal(
-    parseStoredFlag(this.readStorage(HAPTICS_STORAGE_KEY), true),
-  );
-  private readonly screenMonitorSignal = signal(this.readStorage(SCREEN_MONITOR_STORAGE_KEY));
-  private readonly screenVolumeSignal = signal(
-    parseStoredScreenVolume(this.readStorage(SCREEN_VOLUME_STORAGE_KEY)),
-  );
-  private readonly screenQualitySignal = signal(
-    parseScreenQuality(this.readStorage(SCREEN_QUALITY_STORAGE_KEY)),
-  );
-  private readonly pointerAccelerationSignal = signal(
-    parseStoredFlag(this.readStorage(POINTER_ACCELERATION_STORAGE_KEY), true),
-  );
-  private readonly liveTypingSignal = signal(
-    parseStoredFlag(this.readStorage(LIVE_TYPING_STORAGE_KEY), false),
-  );
   private readonly clipboardSyncSignal = signal(
     parseStoredFlag(this.readStorage(CLIPBOARD_SYNC_STORAGE_KEY), false),
   );
@@ -240,9 +147,6 @@ export class RemoteService implements OnDestroy {
     parseStoredFlag(this.readStorage(AUTO_PROFILE_STORAGE_KEY), false),
   );
   private readonly foregroundAppSignal = signal<string | null>(null);
-  private readonly viewTabsSignal = signal(
-    parseStoredViewTabSettings(this.readStorage(VIEW_TABS_STORAGE_KEY)),
-  );
   private readonly pcNotificationSignal = signal<PcNotificationMessage | null>(null);
   private pcNotificationTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly systemStatsSignal = signal<SystemStatsMessage | null>(null);
@@ -251,26 +155,10 @@ export class RemoteService implements OnDestroy {
   private readonly httpsPortSignal = signal<number | null>(null);
   private readonly screenAvailableSignal = signal(false);
   private readonly virtualDisplayAvailableSignal = signal(false);
-  private readonly virtualDisplayDriverInstalledSignal = signal(false);
   private readonly audioAvailableSignal = signal(false);
   private readonly microphoneAvailableSignal = signal(false);
   private readonly touchAvailableSignal = signal(false);
   private readonly serverNameSignal = signal<string | null>(null);
-  private readonly screenTouchSignal = signal(
-    parseStoredFlag(this.readStorage(SCREEN_TOUCH_STORAGE_KEY), false),
-  );
-  private readonly tabletShowScreenSignal = signal(
-    parseStoredFlag(this.readStorage(TABLET_SHOW_SCREEN_STORAGE_KEY), true),
-  );
-  private readonly tabletPressureCurveSignal = signal<PressureCurve>(
-    parseStoredPressureCurve(this.readStorage(TABLET_PRESSURE_CURVE_STORAGE_KEY)),
-  );
-  private readonly tabletBarrelEraserSignal = signal(
-    parseStoredFlag(this.readStorage(TABLET_BARREL_ERASER_STORAGE_KEY), false),
-  );
-  private readonly tabletFingerTouchSignal = signal(
-    parseStoredFlag(this.readStorage(TABLET_FINGER_TOUCH_STORAGE_KEY), false),
-  );
   private readonly voicemeeterSignal = signal<VoicemeeterMessage | null>(null);
   private readonly recordedStepsSignal = signal<readonly MacroStep[] | null>(null);
   private lastRecordedAt = 0;
@@ -286,7 +174,6 @@ export class RemoteService implements OnDestroy {
   // soll dann nicht wieder auftauchen, auch nicht nach einem Neuladen der Seite (die Android-App
   // baut sie bei jedem Oeffnen neu auf), solange es noch gilt.
   private dismissedFileOfferId: string | null = this.readStorage(DISMISSED_FILE_OFFER_STORAGE_KEY);
-
   private socket: RemoteSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private errorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -319,21 +206,8 @@ export class RemoteService implements OnDestroy {
   };
   private requestSequence = 0;
   private readonly pendingActions = new Map<string, PendingAction>();
-
   readonly config = this.configSignal.asReadonly();
   readonly serverProfiles = this.serverProfilesSignal.asReadonly();
-  readonly mouseSensitivity = this.mouseSensitivitySignal.asReadonly();
-  readonly scrollSpeed = this.scrollSpeedSignal.asReadonly();
-  readonly invertScroll = this.invertScrollSignal.asReadonly();
-  readonly haptics = this.hapticsSignal.asReadonly();
-  /** Bildschirm-Tab: Bilder pro Sekunde oder Bildschaerfe vorziehen. */
-  readonly screenQuality = this.screenQualitySignal.asReadonly();
-  readonly screenVolume = this.screenVolumeSignal.asReadonly();
-  /** Der im Tab "Bildschirm" gewaehlte Monitor, `null` = Hauptbildschirm. Eine veraltete Kennung
-   *  ist harmlos: der PC nimmt dann fuer Bild und Klick den Hauptbildschirm. */
-  readonly screenMonitor = this.screenMonitorSignal.asReadonly();
-  readonly pointerAcceleration = this.pointerAccelerationSignal.asReadonly();
-  readonly liveTyping = this.liveTypingSignal.asReadonly();
   /** Gewuenschter Zwischenablage-Abgleich; wirksam nur, wo `clipboardSyncSupported()` gilt. */
   readonly clipboardSync = this.clipboardSyncSignal.asReadonly();
   readonly status = this.statusSignal.asReadonly();
@@ -396,7 +270,6 @@ export class RemoteService implements OnDestroy {
   readonly screenAvailable = this.screenAvailableSignal.asReadonly();
   /** `POST /display/virtual` (Zweiter Monitor ueber Parsec VDD), laut /health. */
   readonly virtualDisplayAvailable = this.virtualDisplayAvailableSignal.asReadonly();
-  readonly virtualDisplayDriverInstalled = this.virtualDisplayDriverInstalledSignal.asReadonly();
   /** `GET /screen/audio` (PC-Ton im Tab "Bildschirm"), ebenfalls laut /health. */
   readonly audioAvailable = this.audioAvailableSignal.asReadonly();
   /** `GET /microphone/ws` (Handy-Mikrofon als PC-Mikrofon), laut /health. */
@@ -406,16 +279,6 @@ export class RemoteService implements OnDestroy {
   /** Rechnername laut /health (z. B. "YUNNIK-LAPTOP"); `null`, solange er unbekannt ist. Bleibt
    *  beim Trennen stehen, damit der Kopf beim Neuverbinden nicht auf die Adresse zurueckspringt. */
   readonly serverName = this.serverNameSignal.asReadonly();
-  /** Schalter "Touch" im Tab "Bildschirm": Finger statt Maus. */
-  readonly screenTouch = this.screenTouchSignal.asReadonly();
-  /** Schalter "Bildschirm" im Tab "Zeichentablett": PC-Bild im Hintergrund anzeigen. */
-  readonly tabletShowScreen = this.tabletShowScreenSignal.asReadonly();
-  /** Druckkurve im Tab "Zeichentablett" ("soft", "linear", "firm"). */
-  readonly tabletPressureCurve = this.tabletPressureCurveSignal.asReadonly();
-  /** Seitentaste des Stifts im Zeichentablett als Radierer statt Stifttaste senden. */
-  readonly tabletBarrelEraser = this.tabletBarrelEraserSignal.asReadonly();
-  /** Finger im Zeichentablett als echte Touch-Eingabe durchlassen statt nur 2-Finger-Zoom/Scroll. */
-  readonly tabletFingerTouch = this.tabletFingerTouchSignal.asReadonly();
   /** Zuletzt gemeldete Voicemeeter-Kanaele; `null`, solange niemand zusieht oder nichts kam. */
   readonly voicemeeter = this.voicemeeterSignal.asReadonly();
   /** Apps mit Ton am PC; `null`, solange niemand zusieht oder nichts kam. Nur PC-Server. */
@@ -426,8 +289,6 @@ export class RemoteService implements OnDestroy {
   readonly obs = this.obsSignal.asReadonly();
   /** CSS-Form des PC-Zeigers, solange `watchScreenCursor(true)` gilt; sonst `null`. */
   readonly screenCursor = this.screenCursorSignal.asReadonly();
-  /** Reihenfolge und ausgeblendete Tabs aus den Einstellungen. */
-  readonly viewTabs = this.viewTabsSignal.asReadonly();
   /** Bisher aufgenommene Makro-Schritte; `null`, solange keine Aufnahme laeuft. */
   readonly recordedSteps = this.recordedStepsSignal.asReadonly();
   readonly lastError = this.lastErrorSignal.asReadonly();
@@ -438,6 +299,8 @@ export class RemoteService implements OnDestroy {
   readonly socketUrl = computed(() => this.createSocketUrl());
 
   constructor() {
+    super();
+
     this.recordServerProfile(this.configSignal());
     this.document.addEventListener('visibilitychange', this.onVisibilityChange);
 
@@ -512,92 +375,6 @@ export class RemoteService implements OnDestroy {
     }
   }
 
-  saveMouseSensitivity(sensitivity: number): boolean {
-    const normalizedSensitivity = normalizeMouseSensitivity(sensitivity);
-
-    if (normalizedSensitivity === null) {
-      this.showError(this.i18n.t('remoteService.error.invalidMouseSensitivity'));
-      return false;
-    }
-
-    this.mouseSensitivitySignal.set(normalizedSensitivity);
-    this.persistMouseSensitivity(normalizedSensitivity);
-    return true;
-  }
-
-  saveScrollSettings(speed: number, invert: boolean): boolean {
-    const normalizedSpeed = normalizeScrollSpeed(speed);
-
-    if (normalizedSpeed === null) {
-      this.showError(this.i18n.t('remoteService.error.invalidScrollSpeed'));
-      return false;
-    }
-
-    this.scrollSpeedSignal.set(normalizedSpeed);
-    this.invertScrollSignal.set(invert);
-    this.storage?.setItem(SCROLL_SPEED_STORAGE_KEY, String(normalizedSpeed));
-    this.storage?.setItem(INVERT_SCROLL_STORAGE_KEY, String(invert));
-    return true;
-  }
-
-  saveScreenMonitor(monitor: string): void {
-    this.screenMonitorSignal.set(monitor);
-    this.writeStorage(SCREEN_MONITOR_STORAGE_KEY, monitor);
-  }
-
-  saveScreenQuality(quality: ScreenQuality): void {
-    this.screenQualitySignal.set(quality);
-    this.writeStorage(SCREEN_QUALITY_STORAGE_KEY, quality);
-  }
-
-  saveScreenVolume(volume: number): void {
-    const normalized = normalizeScreenVolume(volume);
-    if (normalized !== null) {
-      this.screenVolumeSignal.set(normalized);
-      this.writeStorage(SCREEN_VOLUME_STORAGE_KEY, String(normalized));
-    }
-  }
-
-  saveScreenTouch(enabled: boolean): void {
-    this.screenTouchSignal.set(enabled);
-    this.storage?.setItem(SCREEN_TOUCH_STORAGE_KEY, String(enabled));
-  }
-
-  saveTabletShowScreen(enabled: boolean): void {
-    this.tabletShowScreenSignal.set(enabled);
-    this.storage?.setItem(TABLET_SHOW_SCREEN_STORAGE_KEY, String(enabled));
-  }
-
-  saveTabletPressureCurve(curve: PressureCurve): void {
-    this.tabletPressureCurveSignal.set(curve);
-    this.storage?.setItem(TABLET_PRESSURE_CURVE_STORAGE_KEY, curve);
-  }
-
-  saveTabletBarrelEraser(enabled: boolean): void {
-    this.tabletBarrelEraserSignal.set(enabled);
-    this.storage?.setItem(TABLET_BARREL_ERASER_STORAGE_KEY, String(enabled));
-  }
-
-  saveTabletFingerTouch(enabled: boolean): void {
-    this.tabletFingerTouchSignal.set(enabled);
-    this.storage?.setItem(TABLET_FINGER_TOUCH_STORAGE_KEY, String(enabled));
-  }
-
-  saveHaptics(enabled: boolean): void {
-    this.hapticsSignal.set(enabled);
-    this.storage?.setItem(HAPTICS_STORAGE_KEY, String(enabled));
-  }
-
-  savePointerAcceleration(enabled: boolean): void {
-    this.pointerAccelerationSignal.set(enabled);
-    this.storage?.setItem(POINTER_ACCELERATION_STORAGE_KEY, String(enabled));
-  }
-
-  saveLiveTyping(enabled: boolean): void {
-    this.liveTypingSignal.set(enabled);
-    this.storage?.setItem(LIVE_TYPING_STORAGE_KEY, String(enabled));
-  }
-
   // Nur im Speicher, nie in localStorage: Zwischenablagen enthalten oft Passwoerter.
   rememberClipboardText(text: string): void {
     this.clipboardHistorySignal.update((history) =>
@@ -609,12 +386,6 @@ export class RemoteService implements OnDestroy {
     this.pcNotificationsSignal.set(enabled);
     this.storage?.setItem(PC_NOTIFICATIONS_STORAGE_KEY, String(enabled));
     this.sendPcNotifications();
-  }
-
-  saveViewTabs(settings: ViewTabSettings): void {
-    const normalized = normalizeViewTabSettings(settings);
-    this.viewTabsSignal.set(normalized);
-    this.storage?.setItem(VIEW_TABS_STORAGE_KEY, JSON.stringify(normalized));
   }
 
   isAllowed(permission: DevicePermission): boolean {
@@ -851,363 +622,6 @@ export class RemoteService implements OnDestroy {
     });
   }
 
-  /** Die Apps, die ein eigener Button am PC starten darf; leer, wenn der PC nicht antwortet. */
-  async readLaunchApps(): Promise<readonly string[]> {
-    const apps = (await this.readJson('/launch/apps'))?.['apps'];
-    return Array.isArray(apps)
-      ? apps.filter((name): name is string => typeof name === 'string')
-      : [];
-  }
-
-  /** Die offenen Fenster am PC (nur Windows); null, wenn der PC nicht antwortet. */
-  async readWindows(): Promise<readonly OpenWindow[] | null> {
-    const windows = (await this.readJson('/windows'))?.['windows'];
-    return Array.isArray(windows)
-      ? windows.filter(
-          (window): window is OpenWindow =>
-            typeof window?.id === 'string' &&
-            typeof window.title === 'string' &&
-            typeof window.app === 'string',
-        )
-      : null;
-  }
-
-  /** Die Prozesse mit der hoechsten Last; `null` bei einem Server ohne diese Liste. Die Antwort
-   *  dauert eine halbe Sekunde, weil der PC dafuer zweimal misst. */
-  async readProcesses(): Promise<readonly ProcessInfo[] | null> {
-    const processes = (await this.readJson('/processes'))?.['processes'];
-    return Array.isArray(processes)
-      ? processes.filter(
-          (process): process is ProcessInfo =>
-            typeof process?.id === 'number' &&
-            typeof process.name === 'string' &&
-            typeof process.cpu === 'number' &&
-            typeof process.memoryMb === 'number',
-        )
-      : null;
-  }
-
-  /** Die Dateien im Empfangsordner des PCs, neueste zuerst; `null` bei einem Server ohne diese
-   *  Liste (aelter, Android-App) oder wenn er nicht antwortet. */
-  async readFolder(): Promise<readonly FolderFile[] | null> {
-    const files = (await this.readJson('/folder'))?.['files'];
-    return Array.isArray(files)
-      ? files.filter(
-          (file): file is FolderFile =>
-            typeof file?.name === 'string' && typeof file.size === 'number',
-        )
-      : null;
-  }
-
-  /** Die Bildschirme mit regelbarer Helligkeit (nur Windows); leer bei einem Server ohne diese Liste. */
-  async readBrightness(): Promise<readonly MonitorBrightness[]> {
-    const monitors = (await this.readJson('/brightness'))?.['monitors'];
-    return Array.isArray(monitors)
-      ? monitors.filter(
-          (monitor): monitor is MonitorBrightness =>
-            typeof monitor?.id === 'string' && typeof monitor.brightness === 'number',
-        )
-      : [];
-  }
-
-  /** Die Monitore des PCs von links nach rechts; `null` bei einem Server ohne diese Liste. */
-  async readScreenMonitors(): Promise<readonly ScreenMonitor[] | null> {
-    const monitors = (await this.readJson('/screen/monitors'))?.['monitors'];
-    return Array.isArray(monitors)
-      ? monitors.filter(
-          (monitor): monitor is ScreenMonitor =>
-            typeof monitor?.id === 'string' &&
-            typeof monitor.width === 'number' &&
-            typeof monitor.height === 'number' &&
-            typeof monitor.primary === 'boolean',
-        )
-      : null;
-  }
-
-  /** Ein Standbild des PC-Bildschirms, hoechstens `width` Pixel breit; `'blocked'` auf dem
-   *  sicheren Desktop (UAC, Sperrbildschirm), `null`, wenn der PC nicht antwortet. */
-  async readScreen(
-    width: number,
-    quality: number,
-    monitor: string | null = null,
-    signal?: AbortSignal,
-  ): Promise<Blob | 'blocked' | null> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/screen?width=${Math.round(width)}&quality=${quality}${monitorQuery(monitor)}`,
-        { cache: 'no-store', headers: { Authorization: `Bearer ${token}` }, signal },
-      );
-      if (response.status === 503) {
-        return 'blocked';
-      }
-      return response.ok ? await response.blob() : null;
-    } catch {
-      return null;
-    }
-  }
-
-  pairingToken(): string | null {
-    return this.pairing.token();
-  }
-
-  /** Der PC-Bildschirm als H.264-Strom (fragmentiertes MP4) samt Codec-Angabe; `'blocked'` auf
-   *  dem sicheren Desktop, `'unsupported'`, wenn der Server antwortet, aber kein Video kann (kein
-   *  Hardware-Encoder, gedrehter Monitor ohne Drehung im Treiber, aelterer Server, dessen
-   *  SPA-Rueckfall hier `index.html` liefert), `null`, wenn er nicht antwortet. Beendet wird er
-   *  ueber `signal`. */
-  async openScreenVideo(
-    width: number,
-    bitrateKbps: number,
-    signal: AbortSignal,
-    monitor: string | null = null,
-    fps?: number,
-  ): Promise<
-    | { body: ReadableStream<Uint8Array<ArrayBuffer>>; codec: string }
-    | 'blocked'
-    | 'unsupported'
-    | null
-  > {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    const fpsQuery = fps !== undefined ? `&fps=${Math.round(fps)}` : '';
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/screen/video?width=${Math.round(width)}&bitrate=${bitrateKbps}${fpsQuery}${monitorQuery(monitor)}`,
-        { cache: 'no-store', headers: { Authorization: `Bearer ${token}` }, signal },
-      );
-      if (response.status === 503) {
-        return 'blocked';
-      }
-
-      const codec = response.headers.get('X-Codec');
-      return response.ok &&
-        response.body !== null &&
-        codec !== null &&
-        response.headers.get('Content-Type')?.startsWith('video/mp4')
-        ? { body: response.body, codec }
-        : 'unsupported';
-    } catch {
-      return null;
-    }
-  }
-
-  /** Liest den Status des virtuellen Monitors (`GET /display/virtual`). */
-  async readVirtualDisplayStatus(): Promise<VirtualDisplayStatus | null> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual`,
-        { cache: 'no-store', headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!response.ok) {
-        return null;
-      }
-
-      const status = (await response.json()) as VirtualDisplayStatus;
-      this.virtualDisplayDriverInstalledSignal.set(status.driverInstalled === true);
-      return status;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Legt den virtuellen Monitor am PC an oder passt Aufloesung/Position/Hz an (`POST /display/virtual`). */
-  async startVirtualDisplay(
-    options: StartVirtualDisplayOptions,
-  ): Promise<{ ok: true; status: VirtualDisplayStatus } | { ok: false; driverMissing: boolean }> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return { ok: false, driverMissing: false };
-    }
-
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual`,
-        {
-          method: 'POST',
-          cache: 'no-store',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(options),
-        },
-      );
-      if (response.ok) {
-        const status = (await response.json()) as VirtualDisplayStatus;
-        this.virtualDisplayDriverInstalledSignal.set(status.driverInstalled === true);
-        return { ok: true, status };
-      }
-
-      let driverMissing = false;
-      try {
-        const body = (await response.json()) as { readonly error?: unknown };
-        driverMissing = body.error === 'driver_missing';
-        if (driverMissing) {
-          this.virtualDisplayDriverInstalledSignal.set(false);
-        }
-      } catch {
-        // Ignorieren, falls der Fehlertext kein JSON ist.
-      }
-      return { ok: false, driverMissing };
-    } catch {
-      return { ok: false, driverMissing: false };
-    }
-  }
-
-  /** Haelt die Lease des virtuellen Monitors aktiv (`POST /display/virtual/heartbeat`). */
-  async heartbeatVirtualDisplay(): Promise<boolean> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return false;
-    }
-
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual/heartbeat`,
-        { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` } },
-      );
-      return response.ok;
-    } catch {
-      return false;
-    }
-  }
-
-  /** Richtet 120-Hz-Modi im Parsec-Treiber am PC ein (einmalige UAC-Bestaetigung) und startet den Adapter neu. */
-  async configureVirtualDisplay120Hz(): Promise<VirtualDisplayStatus | null> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual/configure-120hz`,
-        { method: 'POST', cache: 'no-store', headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!response.ok) {
-        return null;
-      }
-
-      const status = (await response.json()) as VirtualDisplayStatus;
-      this.virtualDisplayDriverInstalledSignal.set(status.driverInstalled === true);
-      return status;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Entfernt den virtuellen Monitor am PC wieder (`DELETE /display/virtual`). Beim Verlassen des
-   *  Tabs (`leaving`) nur den eigenen, nicht den eines anderen Geraets. */
-  async stopVirtualDisplay(leaving = false): Promise<void> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return;
-    }
-
-    try {
-      await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/display/virtual${leaving ? '?own=1' : ''}`,
-        {
-          method: 'DELETE',
-          cache: 'no-store',
-          keepalive: leaving,
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-    } catch {
-      // Beim Schliessen der Seite oder Netzverlust greift das Server-Timeout.
-    }
-  }
-
-  /** Der PC-Ton als offene Antwort mit rohem PCM; `null`, wenn er nicht geht. Beendet wird er
-   *  ueber `signal`. */
-  async openScreenAudio(signal: AbortSignal): Promise<Response | null> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    try {
-      const response = await this.fetchFn(
-        `${getServerHttpBaseUrl(this.serverLocation)}/screen/audio`,
-        {
-          cache: 'no-store',
-          headers: { Authorization: `Bearer ${token}` },
-          signal,
-        },
-      );
-      return response.ok && response.body !== null ? response : null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** WebSocket-Adresse fuer das Handy-Mikrofon (`/microphone/ws`). */
-  microphoneWsUrl(sampleRate: number, channels = 1): string | null {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    const base = getServerHttpBaseUrl(this.serverLocation).replace(/^http/i, 'ws');
-    const query = new URLSearchParams({
-      token,
-      sampleRate: String(sampleRate),
-      channels: String(channels),
-    });
-    return `${base}/microphone/ws?${query.toString()}`;
-  }
-
-  /** Status des PC-Mikrofon-Ausgangs (`GET /microphone/status`). */
-  async readMicrophoneStatus(): Promise<{
-    available: boolean;
-    deviceName: string | null;
-    active: boolean;
-    inputName?: string | null;
-  } | null> {
-    const data = await this.readJson('/microphone/status');
-    if (data === null || typeof data['available'] !== 'boolean') {
-      return null;
-    }
-
-    return {
-      available: data['available'],
-      deviceName: typeof data['deviceName'] === 'string' ? data['deviceName'] : null,
-      active: data['active'] === true,
-      inputName: typeof data['inputName'] === 'string' ? data['inputName'] : null,
-    };
-  }
-
-  private async readJson(path: string): Promise<Record<string, unknown> | null> {
-    const token = this.pairing.token();
-    if (token === null) {
-      return null;
-    }
-
-    try {
-      const response = await this.fetchFn(`${getServerHttpBaseUrl(this.serverLocation)}${path}`, {
-        cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return response.ok ? ((await response.json()) as Record<string, unknown>) : null;
-    } catch {
-      return null;
-    }
-  }
-
   dismissFileOffer(): void {
     const id = this.fileOfferSignal()?.id;
     if (id !== undefined) {
@@ -1255,7 +669,9 @@ export class RemoteService implements OnDestroy {
     }
 
     const parts: readonly RemoteAction[] =
-      action.type === 'text' ? splitText(action.text).map((text) => ({ ...action, text })) : [action];
+      action.type === 'text'
+        ? splitText(action.text).map((text) => ({ ...action, text }))
+        : [action];
     return parts.every((part) => {
       this.record(part);
       return this.sendActionRequest(part);
@@ -1885,7 +1301,7 @@ export class RemoteService implements OnDestroy {
     }
   }
 
-  private showError(message: string): void {
+  protected showError(message: string): void {
     this.clearErrorTimer();
     this.lastErrorSignal.set(message);
     this.errorTimer = setTimeout(() => this.clearError(), ERROR_VISIBLE_MS);
@@ -1923,10 +1339,6 @@ export class RemoteService implements OnDestroy {
     return token === null ? baseUrl : `${baseUrl}?token=${encodeURIComponent(token)}`;
   }
 
-  private loadMouseSensitivity(): number {
-    return parseStoredMouseSensitivity(this.readStorage(MOUSE_SENSITIVITY_STORAGE_KEY));
-  }
-
   private loadServerProfiles(): ServerConfig[] {
     return parseStoredServerProfiles(this.readStorage(SERVER_PROFILES_STORAGE_KEY));
   }
@@ -1941,22 +1353,6 @@ export class RemoteService implements OnDestroy {
     this.storage?.setItem(SERVER_PROFILES_STORAGE_KEY, JSON.stringify(profiles));
   }
 
-  private readStorage(key: string): string | null {
-    return this.storage?.getItem(key) ?? null;
-  }
-
-  private writeStorage(key: string, value: string): void {
-    try {
-      this.storage?.setItem(key, value);
-    } catch {
-      // Speicher gesperrt oder voll; der Wert im Signal bleibt fuer die Sitzung erhalten.
-    }
-  }
-
-  private persistMouseSensitivity(sensitivity: number): void {
-    this.storage?.setItem(MOUSE_SENSITIVITY_STORAGE_KEY, String(sensitivity));
-  }
-
   private getErrorMessage(error: unknown): string {
     return error instanceof Error && error.message.length > 0
       ? error.message
@@ -1964,261 +1360,6 @@ export class RemoteService implements OnDestroy {
   }
 }
 
-function monitorQuery(monitor: string | null): string {
-  return monitor === null ? '' : `&monitor=${encodeURIComponent(monitor)}`;
-}
-
-function parseJson(rawMessage: string): unknown {
-  try {
-    return JSON.parse(rawMessage);
-  } catch {
-    return null;
-  }
-}
-
-function isRumbleMessage(value: unknown): value is GamepadRumbleMessage {
-  const message = value as Partial<GamepadRumbleMessage> | null;
-  return (
-    message?.type === 'rumble' &&
-    typeof message.largeMotor === 'number' &&
-    typeof message.smallMotor === 'number'
-  );
-}
-
-function isMediaStatusMessage(value: unknown): value is MediaStatusMessage {
-  const message = value as Partial<MediaStatusMessage> | null;
-  const optional = (field: unknown, type: string) => field === undefined || typeof field === type;
-  return (
-    message?.type === 'media' &&
-    optional(message.volume, 'number') &&
-    typeof message.muted === 'boolean' &&
-    optional(message.title, 'string') &&
-    optional(message.artist, 'string') &&
-    typeof message.playing === 'boolean' &&
-    optional(message.position, 'number') &&
-    optional(message.duration, 'number') &&
-    optional(message.canSeek, 'boolean') &&
-    optional(message.coverId, 'string')
-  );
-}
-
-// Data-URL statt Blob-URL: nichts freizugeben, wenn das Cover wechselt. In Stuecken, weil
-// String.fromCharCode nur begrenzt viele Argumente nimmt.
-async function toDataUrl(response: Response): Promise<string> {
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return `data:${response.headers.get('Content-Type') ?? 'image/png'};base64,${btoa(binary)}`;
-}
-
-function isAccessMessage(value: unknown): value is AccessMessage {
-  const message = value as Partial<AccessMessage> | null;
-  return (
-    message?.type === 'access' &&
-    typeof message.mediaOnly === 'boolean' &&
-    (message.permissions === undefined || Array.isArray(message.permissions))
-  );
-}
-
-function isShutdownTimerMessage(value: unknown): value is ShutdownTimerMessage {
-  const message = value as Partial<ShutdownTimerMessage> | null;
-  return (
-    message?.type === 'shutdownTimer' &&
-    (message.remainingSeconds === undefined || typeof message.remainingSeconds === 'number') &&
-    (message.action === undefined ||
-      message.action === 'shutdown' ||
-      message.action === 'sleep' ||
-      message.action === 'displayOff')
-  );
-}
-
-function isClipboardPushMessage(value: unknown): value is ClipboardPushMessage {
-  const message = value as Partial<ClipboardPushMessage> | null;
-  return (
-    message?.type === 'clipboard' &&
-    (typeof message.text === 'string' || typeof message.imageId === 'string')
-  );
-}
-
-function isForegroundAppMessage(value: unknown): value is ForegroundAppMessage {
-  const message = value as Partial<ForegroundAppMessage> | null;
-  return (
-    message?.type === 'foregroundApp' && (message.name === null || typeof message.name === 'string')
-  );
-}
-
-function isPcNotificationMessage(value: unknown): value is PcNotificationMessage {
-  const message = value as Partial<PcNotificationMessage> | null;
-  return (
-    message?.type === 'notification' &&
-    typeof message.id === 'number' &&
-    typeof message.app === 'string' &&
-    typeof message.title === 'string' &&
-    typeof message.text === 'string'
-  );
-}
-
-function isSystemStatsMessage(value: unknown): value is SystemStatsMessage {
-  const message = value as Partial<SystemStatsMessage> | null;
-  const optionalNumber = (field: unknown) => field === undefined || typeof field === 'number';
-  return (
-    message?.type === 'systemStats' &&
-    optionalNumber(message.cpuLoad) &&
-    optionalNumber(message.cpuTemperature) &&
-    optionalNumber(message.gpuLoad) &&
-    optionalNumber(message.gpuTemperature) &&
-    typeof message.memoryUsedMb === 'number' &&
-    typeof message.memoryTotalMb === 'number' &&
-    optionalNumber(message.batteryLevel) &&
-    (message.batteryCharging === undefined || typeof message.batteryCharging === 'boolean') &&
-    optionalNumber(message.batteryTemperature) &&
-    optionalNumber(message.netDownKbps) &&
-    optionalNumber(message.netUpKbps) &&
-    (message.drives === undefined || Array.isArray(message.drives))
-  );
-}
-
-function isVoicemeeterMessage(value: unknown): value is VoicemeeterMessage {
-  const message = value as Partial<VoicemeeterMessage> | null;
-  if (message?.type !== 'voicemeeter') {
-    return false;
-  }
-
-  const channels = message.channels as unknown;
-  const routes = message.routes as unknown;
-  return (
-    (channels === undefined ||
-      (Array.isArray(channels) &&
-        channels.every(
-          (channel) =>
-            typeof channel?.id === 'string' &&
-            typeof channel.name === 'string' &&
-            typeof channel.muted === 'boolean' &&
-            typeof channel.gain === 'number',
-        ))) &&
-    (routes === undefined ||
-      (Array.isArray(routes) && routes.every((route) => typeof route === 'string')))
-  );
-}
-
-const OBS_STATES: ReadonlySet<unknown> = new Set([
-  'connected',
-  'offline',
-  'disabled',
-  'authFailed',
-]);
-
-// Die Formen, die der Windows-Server meldet (WindowsScreenCapture.CursorShapes); nur sie landen in
-// `cursor`, nichts wie url(...).
-const SCREEN_CURSOR_SHAPES: ReadonlySet<string> = new Set([
-  'default',
-  'text',
-  'wait',
-  'crosshair',
-  'nwse-resize',
-  'nesw-resize',
-  'ew-resize',
-  'ns-resize',
-  'move',
-  'not-allowed',
-  'pointer',
-  'progress',
-  'help',
-]);
-
-function isScreenCursorMessage(value: unknown): value is ScreenCursorMessage {
-  const message = value as Partial<ScreenCursorMessage> | null;
-  return (
-    message?.type === 'screenCursor' &&
-    typeof message.shape === 'string' &&
-    SCREEN_CURSOR_SHAPES.has(message.shape)
-  );
-}
-
-function isObsMessage(value: unknown): value is ObsMessage {
-  const message = value as Partial<ObsMessage> | null;
-  const scenes = message?.scenes as unknown;
-  const inputs = message?.inputs as unknown;
-  const sources = message?.sources as unknown;
-  return (
-    message?.type === 'obs' &&
-    OBS_STATES.has(message.state) &&
-    typeof message.streaming === 'boolean' &&
-    typeof message.recording === 'boolean' &&
-    typeof message.recordPaused === 'boolean' &&
-    (message.currentScene === undefined || typeof message.currentScene === 'string') &&
-    [message.streamSeconds, message.recordSeconds].every(
-      (seconds) => seconds === undefined || typeof seconds === 'number',
-    ) &&
-    [message.replayBuffer, message.virtualCam].every(
-      (active) => active === undefined || typeof active === 'boolean',
-    ) &&
-    (scenes === undefined ||
-      (Array.isArray(scenes) && scenes.every((scene) => typeof scene === 'string'))) &&
-    (inputs === undefined ||
-      (Array.isArray(inputs) &&
-        inputs.every(
-          (input) =>
-            typeof input?.name === 'string' &&
-            typeof input.muted === 'boolean' &&
-            typeof input.volume === 'number',
-        ))) &&
-    (sources === undefined ||
-      (Array.isArray(sources) &&
-        sources.every(
-          (source) =>
-            typeof source?.id === 'number' &&
-            typeof source.name === 'string' &&
-            typeof source.enabled === 'boolean',
-        )))
-  );
-}
-
-function isAppVolumesMessage(value: unknown): value is AppVolumesMessage {
-  const message = value as Partial<AppVolumesMessage> | null;
-  const apps = message?.apps as unknown;
-  const outputs = message?.outputs as unknown;
-  return (
-    message?.type === 'apps' &&
-    Array.isArray(apps) &&
-    apps.every(
-      (app) =>
-        typeof app?.id === 'string' &&
-        typeof app.name === 'string' &&
-        typeof app.volume === 'number' &&
-        typeof app.muted === 'boolean',
-    ) &&
-    (outputs === undefined ||
-      (Array.isArray(outputs) &&
-        outputs.every(
-          (output) =>
-            typeof output?.id === 'string' &&
-            typeof output.name === 'string' &&
-            typeof output.default === 'boolean',
-        )))
-  );
-}
-
-function isFileOfferMessage(value: unknown): value is FileOfferMessage {
-  const message = value as Partial<FileOfferMessage> | null;
-  return (
-    message?.type === 'fileOffer' &&
-    typeof message.id === 'string' &&
-    typeof message.name === 'string' &&
-    typeof message.size === 'number'
-  );
-}
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function getBrowserStorage(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
 }

@@ -44,7 +44,7 @@ Android 14+ allows only one `createVirtualDisplay()` per consent, so video and J
 `503` while a video runs. Reconnect, rotation, screenshot and unpairing are checked on the Android 15
 emulator, not yet on a phone.
 
-**The app is also a controller.** `SetupActivity`'s "Steuern" section lists devices
+**The app is also a controller.** (`SetupActivity.kt` holds lifecycle, layout and `refreshUi`; each section is a file of extension functions: `SetupRemoteDevices.kt`, `SetupSharePage.kt`, `SetupGamepadPage.kt`, `SetupSettingsPage.kt`, with the shared views in `SetupWidgets.kt`.) `SetupActivity`'s "Steuern" section lists devices
 this phone controls (`remote/RemoteDevices`, in `SharedPreferences`) with an online dot from
 polling their unauthenticated `GET /health`. Below, "Im Netzwerk gefunden" lists devices that
 answer the UDP search of `remote/Discovery` (same protocol as the PC, see ARCHITECTURE.md "Network

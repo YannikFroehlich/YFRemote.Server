@@ -1,17 +1,21 @@
 import {
   Component,
   computed,
+  DOCUMENT,
+  effect,
   ElementRef,
   inject,
   input,
   OnDestroy,
   output,
   signal,
+  untracked,
   viewChild,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { ButtonLayoutService } from './button-layout.service';
 import {
+  holdableAction,
   labelVisibleFor,
   LAYOUT_COLUMNS,
   LAYOUT_GAP_PX,
@@ -22,7 +26,7 @@ import {
 } from './button-layout';
 import { POWER_ACTIONS, POWER_MENU_ID } from './remote-actions';
 import { REMOTE_ICON_PATHS } from './remote-icons';
-import { RemoteButtonConfig, TimerPower } from './remote.models';
+import { KeyboardAction, RemoteButtonConfig, TimerPower } from './remote.models';
 import { RemoteService } from './remote.service';
 import { TranslationService } from './translation.service';
 
@@ -113,6 +117,72 @@ export class ButtonCanvasComponent implements OnDestroy {
   private pendingPreview: DragPosition | null = null;
   private animationFrameId: number | null = null;
 
+  /** Welcher Finger (`pointerId`) oder die Tastatur welchen Button haelt. */
+  private readonly holds = signal<ReadonlyMap<number | 'keyboard', string>>(new Map());
+  protected readonly heldIds = computed(() => [...this.holds().values()]);
+  private readonly window = inject(DOCUMENT).defaultView;
+  private readonly releaseHolds = (): void => {
+    for (const source of this.holds().keys()) {
+      this.releaseHold(source);
+    }
+  };
+  private readonly releaseWhenHidden = (): void => {
+    if (this.window?.document.visibilityState === 'hidden') {
+      this.releaseHolds();
+    }
+  };
+  // Anderes Profil, geaendertes Layout, Bearbeiten: der gehaltene Button ist dann evtl. weg oder ein
+  // anderer, sein pointerup kaeme nie an.
+  private readonly releaseOnChange = effect(() => {
+    this.layout.layout();
+    this.layout.activeProfileId();
+    this.editMode();
+    untracked(this.releaseHolds);
+  });
+
+  constructor() {
+    this.window?.addEventListener('blur', this.releaseHolds);
+    this.window?.addEventListener('pagehide', this.releaseHolds);
+    this.window?.document.addEventListener('visibilitychange', this.releaseWhenHidden);
+  }
+
+  /** Tasten eines Buttons mit "Gedrueckt halten"; `null`, wenn er normal tippt. Der Android-Server
+   *  kennt kein Halten, dort tippt auch so ein Button. */
+  protected holdAction(item: PlacedButton): KeyboardAction | null {
+    return item.button.hold === true &&
+      !this.editMode() &&
+      this.remote.serverPlatform() !== 'android'
+      ? holdableAction(resolveButtonSteps(item.button))
+      : null;
+  }
+
+  private startHold(source: number | 'keyboard', id: string, action: KeyboardAction): void {
+    if (!this.heldIds().includes(id) && this.remote.holdKeys(id, action)) {
+      this.holds.update((holds) => new Map(holds).set(source, id));
+    }
+  }
+
+  protected releaseHold(source: number | 'keyboard'): void {
+    const id = this.holds().get(source);
+    if (id === undefined) {
+      return;
+    }
+
+    this.holds.update((holds) => {
+      const next = new Map(holds);
+      next.delete(source);
+      return next;
+    });
+    this.remote.releaseKeys(id);
+  }
+
+  // Langes Druecken oeffnet auf Touchgeraeten sonst das Kontextmenue und beendet das Halten.
+  protected slotContextMenu(event: Event, item: PlacedButton): void {
+    if (this.holdAction(item) !== null) {
+      event.preventDefault();
+    }
+  }
+
   /** Ungueltige Minuten lehnt der Server mit Meldung ab; 0 bricht einen Termin ab. */
   protected startTimer(event: Event, minutesValue: string, powerValue: string): void {
     event.preventDefault();
@@ -152,8 +222,14 @@ export class ButtonCanvasComponent implements OnDestroy {
     return readableTextColor(color);
   }
 
-  protected activate(item: PlacedButton): void {
+  protected activate(event: MouseEvent, item: PlacedButton): void {
     if (this.editMode() || item.button.disabled === true) {
+      return;
+    }
+
+    // Den Finger hat schon das Halten bedient. Ein Klick ohne Zeiger (detail 0) kommt von
+    // Bedienungshilfen, die nicht halten koennen - er tippt.
+    if (this.holdAction(item) !== null && event.detail !== 0) {
       return;
     }
 
@@ -203,6 +279,13 @@ export class ButtonCanvasComponent implements OnDestroy {
   }
 
   protected slotPointerDown(event: PointerEvent, item: PlacedButton): void {
+    const holdAction = this.holdAction(item);
+    if (holdAction !== null && event.button === 0 && event.currentTarget instanceof HTMLElement) {
+      this.capturePointer(event.currentTarget, event.pointerId);
+      this.startHold(event.pointerId, item.placement.id, holdAction);
+      return;
+    }
+
     if (!this.editMode() || event.button !== 0) {
       return;
     }
@@ -258,6 +341,7 @@ export class ButtonCanvasComponent implements OnDestroy {
   }
 
   protected slotPointerUp(event: PointerEvent, item: PlacedButton): void {
+    this.releaseHold(event.pointerId);
     if (this.drag === null || this.drag.pointerId !== event.pointerId) {
       return;
     }
@@ -275,6 +359,7 @@ export class ButtonCanvasComponent implements OnDestroy {
   }
 
   protected slotPointerCancel(event: PointerEvent): void {
+    this.releaseHold(event.pointerId);
     if (this.drag === null || this.drag.pointerId !== event.pointerId) {
       return;
     }
@@ -282,7 +367,23 @@ export class ButtonCanvasComponent implements OnDestroy {
     this.endDrag();
   }
 
+  protected slotKeyup(event: KeyboardEvent, item: PlacedButton): void {
+    if (this.holdAction(item) !== null && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      this.releaseHold('keyboard');
+    }
+  }
+
   protected slotKeydown(event: KeyboardEvent, item: PlacedButton): void {
+    const holdAction = this.holdAction(item);
+    if (holdAction !== null && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.startHold('keyboard', item.placement.id, holdAction);
+      }
+      return;
+    }
+
     if (!this.editMode()) {
       return;
     }
@@ -317,6 +418,10 @@ export class ButtonCanvasComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.window?.removeEventListener('blur', this.releaseHolds);
+    this.window?.removeEventListener('pagehide', this.releaseHolds);
+    this.window?.document.removeEventListener('visibilitychange', this.releaseWhenHidden);
+    this.releaseHolds();
     this.cancelScheduledFlush();
   }
 

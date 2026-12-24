@@ -33,6 +33,8 @@ import {
   PcNotificationMessage,
   PowerMode,
   DisplayMode,
+  KeyboardAction,
+  KeyHoldAction,
   RemoteAction,
   RemoteResponse,
   ServerConfig,
@@ -95,6 +97,8 @@ const ELEVATED_WINDOW_ERROR =
   'Input to an administrator window needs the lock screen and UAC service.';
 /** Wortgleich mit RemoteActionHandler.NotAllowedError: dem Geraet fehlt am PC das Recht dafuer. */
 const NOT_ALLOWED_ERROR = 'Not allowed for this device.';
+/** Deutlich unter `HeldKeys.Lease` (3 s) am Server. */
+const KEY_HOLD_RENEW_MS = 1000;
 // Nur für einzelne Tipp-Aktionen vibrieren, nicht für den Strom aus Bewegungen, Scrollen und
 // Text (die Handy-Tastatur gibt beim Tippen schon selbst Rückmeldung).
 const HAPTIC_ACTION_TYPES: ReadonlySet<RemoteAction['type']> = new Set([
@@ -189,6 +193,10 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   private readonly document = inject(DOCUMENT);
   // Zurueck in der App: nicht erst die laufende Wartezeit abwarten. iOS hat den Socket im
   // Hintergrund ohnehin geschlossen.
+  /** Gehaltene Tasten je Button; der Server laesst sie los, wenn ihre Wiederholung ausbleibt. */
+  private readonly heldKeys = new Map<string, readonly string[]>();
+  private holdTimer: ReturnType<typeof setInterval> | undefined;
+
   private readonly onVisibilityChange = (): void => {
     if (this.statusSignal() === 'connected') {
       // Im Hintergrund drosselt der Browser Timer und Netz, eine Frist waere dort wertlos.
@@ -681,6 +689,52 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
     });
   }
 
+  /** Haelt die Tasten eines Buttons gedrueckt, bis `releaseKeys(id)` kommt. */
+  holdKeys(id: string, action: KeyboardAction): boolean {
+    if (this.heldKeys.has(id)) {
+      return true;
+    }
+
+    this.hapticPulse();
+    this.record(action);
+    if (!this.sendActionRequest({ type: 'keyDown', keys: action.keys })) {
+      return false;
+    }
+
+    this.heldKeys.set(id, action.keys);
+    this.holdTimer ??= setInterval(() => {
+      for (const keys of this.heldKeys.values()) {
+        this.sendWhileConnected({ type: 'keyDown', keys });
+      }
+    }, KEY_HOLD_RENEW_MS);
+    return true;
+  }
+
+  releaseKeys(id: string): void {
+    const keys = this.heldKeys.get(id);
+    if (keys === undefined) {
+      return;
+    }
+
+    this.heldKeys.delete(id);
+    // Ein zweiter Button mit denselben Tasten haelt sie weiter.
+    const combo = keys.join('+');
+    if (![...this.heldKeys.values()].some((other) => other.join('+') === combo)) {
+      this.sendWhileConnected({ type: 'keyUp', keys });
+    }
+    if (this.heldKeys.size === 0) {
+      clearInterval(this.holdTimer);
+      this.holdTimer = undefined;
+    }
+  }
+
+  // Ohne Verbindung hat der Server die Tasten schon losgelassen - eine Meldung waere nur verwirrend.
+  private sendWhileConnected(action: KeyHoldAction): void {
+    if (this.socket?.readyState === SOCKET_OPEN) {
+      this.sendActionRequest(action);
+    }
+  }
+
   /** Nimmt ab jetzt alles auf, was ein eigener Button wiederholen kann (Tasten, Text, Klicks,
    *  Öffnen, ...); Mausbewegungen, Scrollen und Controller fallen weg. */
   startRecording(): void {
@@ -764,6 +818,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
     this.clearReconnectTimer();
     this.clearErrorTimer();
     this.dismissPcNotification();
+    clearInterval(this.holdTimer);
     this.closeActiveSocket();
   }
 

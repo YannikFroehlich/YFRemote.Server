@@ -352,6 +352,19 @@ feature.
 
 ## Features
 
+**Holding keys.** An own button with "Gedrückt halten" (`CustomButtonDefinition.hold`, only with exactly
+one `key`/`hotkey` step) sends `{"type":"keyDown","keys":[...]}` on `pointerdown` and `keyUp` with the
+same keys on release: 1 to 4 distinct keys, permission `Input`, only with a connection. `HeldKeys`
+counts every key over all connections, so a modifier shared by two buttons or devices goes up with the
+last one, and a `hotkey` in between leaves held modifiers down. The Client releases on `pointerup`,
+`pointercancel`, a changed profile or layout, edit mode, leaving the tab, `blur`, `pagehide` and a
+hidden page. The server releases when the connection ends, and also when the Client's repeated
+`keyDown` (every second) is missing for 3 s, because a dead Wi-Fi connection otherwise goes unnoticed
+for up to a minute. A repeated `keyDown` never presses again. A release the PC refuses (secure
+desktop, administrator window) is retried every second. The Android server has no `keyDown`, there the
+Client taps instead. `WindowsInputSender.ScanCodeFor` adds the scan code to every key, since games with
+DirectInput or Raw Input do not see the virtual key.
+
 **Volume per app.** The "Mixer" tab subscribes `{"type":"apps","enabled"}` like `systemStats` and
 gets `{"type":"apps","apps":[{id,name,volume,muted}]}` from a `PollingBroadcaster` over
 `IAppVolumeService.ReadAppsAsync`. On Windows (`WindowsMediaStatusReader.Apps.cs`) these are the

@@ -101,6 +101,22 @@
           }
         </div>
 
+        @if (holdPossible()) {
+          <div class="field">
+            <button
+              class="snap-switch"
+              type="button"
+              role="switch"
+              [attr.aria-checked]="holdEnabled()"
+              (click)="holdEnabled.set(!holdEnabled())"
+            >
+              <span class="switch-indicator" aria-hidden="true"></span>
+              <span>{{ i18n.t('buttonEditor.hold.toggle') }}</span>
+            </button>
+            <p class="settings-hint">{{ i18n.t('buttonEditor.hold.hint') }}</p>
+          </div>
+        }
+
         <div class="field">
           <span>{{ i18n.t('buttonEditor.steps.field') }}</span>
 

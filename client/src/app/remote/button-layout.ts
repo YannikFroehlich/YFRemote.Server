@@ -9,6 +9,7 @@ import { REMOTE_ICONS } from './remote-icons';
 import { keysToAction } from './keyboard-keys';
 import {
   DISPLAY_MODES,
+  KeyboardAction,
   MacroStep,
   POWER_MODES,
   RemoteAction,
@@ -88,6 +89,8 @@ export interface CustomButtonDefinition {
   readonly label: string;
   readonly icon: RemoteIcon | null;
   readonly steps: readonly MacroStep[];
+  /** "Gedrueckt halten"; nur mit genau einem Tastenschritt (`holdableAction`). */
+  readonly hold?: boolean;
 }
 
 export interface ButtonLayout {
@@ -133,7 +136,14 @@ export function customButtonToConfig(definition: CustomButtonDefinition): Remote
     ariaLabel: definition.label,
     icon: definition.icon ?? 'key',
     steps: definition.steps,
+    ...(definition.hold === true ? { hold: true } : {}),
   };
+}
+
+/** Die Tasten, die ein Button gedrueckt halten kann; `null` fuer Makros und andere Schritte. */
+export function holdableAction(steps: readonly MacroStep[]): KeyboardAction | null {
+  const action = steps.length === 1 ? steps[0].action : undefined;
+  return action?.type === 'key' || action?.type === 'hotkey' ? action : null;
 }
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -262,7 +272,13 @@ export function normalizeCustomButtonDefinition(candidate: unknown): CustomButto
     return null;
   }
 
-  return { id: value.id, label, icon, steps };
+  return {
+    id: value.id,
+    label,
+    icon,
+    steps,
+    ...(value.hold === true && holdableAction(steps) !== null ? { hold: true } : {}),
+  };
 }
 
 function legacyStepsFromAction(
@@ -417,8 +433,14 @@ function normalizeRemoteAction(candidate: unknown): RemoteAction | null {
       if (mode === undefined) {
         return { type: 'obsRecord' };
       }
-      return OBS_OUTPUT_MODES.has(mode) || mode === 'pause' || mode === 'resume' || mode === 'togglePause'
-        ? { type: 'obsRecord', mode: mode as 'start' | 'stop' | 'toggle' | 'pause' | 'resume' | 'togglePause' }
+      return OBS_OUTPUT_MODES.has(mode) ||
+        mode === 'pause' ||
+        mode === 'resume' ||
+        mode === 'togglePause'
+        ? {
+            type: 'obsRecord',
+            mode: mode as 'start' | 'stop' | 'toggle' | 'pause' | 'resume' | 'togglePause',
+          }
         : null;
     }
 

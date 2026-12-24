@@ -1,0 +1,54 @@
+<div class="profile-bar">
+  <select
+    class="profile-bar__select"
+    [attr.aria-label]="i18n.t('settings.profiles.active.label')"
+    (change)="select($event)"
+  >
+    @for (profile of profiles(); track profile.id) {
+      <option [value]="profile.id" [selected]="profile.id === layout.activeProfileId()">
+        {{ profile.name }}
+      </option>
+    }
+  </select>
+  <button
+    class="secondary-button"
+    type="button"
+    [attr.aria-expanded]="creating()"
+    (click)="creating.set(!creating())"
+  >
+    {{ i18n.t('settings.profiles.new.label') }}
+  </button>
+</div>
+
+@if (creating()) {
+  <form class="layout-toolbar profile-bar__form" (submit)="create($event, name.value)">
+    <label class="field">
+      <span>{{ i18n.t('profileBar.name') }}</span>
+      <input
+        #name
+        type="text"
+        [attr.maxlength]="maxNameLength"
+        [placeholder]="i18n.t('profileBar.placeholder')"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      @if (layout.profileError(); as error) {
+        <small role="alert">{{ error }}</small>
+      }
+    </label>
+    <button
+      class="snap-switch"
+      type="button"
+      role="switch"
+      [attr.aria-checked]="empty()"
+      (click)="empty.set(!empty())"
+    >
+      <span class="switch-indicator" aria-hidden="true"></span>
+      <span>{{ i18n.t('profileBar.empty') }}</span>
+    </button>
+    <button class="secondary-button" type="button" (click)="creating.set(false)">
+      {{ i18n.t('common.cancel') }}
+    </button>
+    <button class="primary-button" type="submit">{{ i18n.t('settings.profiles.create') }}</button>
+  </form>
+}

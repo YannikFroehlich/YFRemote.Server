@@ -39,8 +39,45 @@ public sealed partial class RemoteActionHandler
         }
 
         logger.LogDebug("Executing hotkey action: {Keys}", string.Join("+", keys));
-        inputService.PressHotkey(keys);
+        var free = heldKeys.WithoutHeldModifiers(keys);
+        if (free.Count == 1)
+        {
+            inputService.PressKey(free[0]);
+        }
+        else if (free.Count > 1)
+        {
+            inputService.PressHotkey(free);
+        }
         logger.LogDebug("Hotkey action succeeded: {Keys}", string.Join("+", keys));
+
+        return RemoteActionResponse.Ok();
+    }
+
+    private const int MaxHeldKeys = 4;
+
+    // Eigener Button mit "Gedrueckt halten". Nur mit Verbindung: mit ihr geht die Taste spaetestens hoch.
+    private RemoteActionResponse HandleHeldKeys(IReadOnlyList<string> keys, bool isDown, RemoteActionSession? session)
+    {
+        var actionName = isDown ? "keyDown" : "keyUp";
+        if (session is null)
+        {
+            return Fail($"Action '{actionName}' requires a connection.");
+        }
+
+        if (keys.Count is < 1 or > MaxHeldKeys || keys.Distinct().Count() != keys.Count)
+        {
+            return Fail($"Action '{actionName}' requires 1 to {MaxHeldKeys} distinct keys.");
+        }
+
+        if (isDown)
+        {
+            heldKeys.Press(session, keys);
+            session.HoldMouseButton(KeysHoldKey, () => heldKeys.ReleaseAll(session));
+        }
+        else
+        {
+            heldKeys.Release(session, keys);
+        }
 
         return RemoteActionResponse.Ok();
     }
@@ -213,6 +250,7 @@ public sealed partial class RemoteActionHandler
     private const int MaxPenBatch = 32;
     private const string TouchHoldKey = "touch";
     private const string PenHoldKey = "pen";
+    private const string KeysHoldKey = "keys";
 
     // Der Stift mit "Touch" und im Zeichentablett: wie bei den Fingern nimmt ein Abbruch der Verbindung ihn vom Bildschirm.
     private RemoteActionResponse HandlePen(RemoteActionRequest request, RemoteActionSession? session)

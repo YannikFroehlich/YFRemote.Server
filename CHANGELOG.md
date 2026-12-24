@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.89.0] - 2026-12-24
+
 ### Added
 
 - Automation: the PC runs macros on its own, without a connected phone - at a time on chosen

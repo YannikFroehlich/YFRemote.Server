@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.90.0] - 2026-12-24
+
 ### Added
 
 - Profiles on the first page: the "Remote" tab now has a profile picker and a "Neues Profil" button,

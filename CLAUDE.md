@@ -113,7 +113,7 @@ crashing silently.
 **Web layer.** Minimal-API endpoints, wired up in `Program.BuildApplication`. `/health` and
 `/ca.crt`/`/ca.mobileconfig` are mapped there directly; everything else lives in `Endpoints/` as one `Map…` extension
 method on `WebApplication` per area (`WebSocketEndpoint`, `PairingEndpoints`, `FileEndpoints`,
-`ClipboardEndpoints`), so they keep logging through `app.Logger`. `RequestGuards` holds
+`ClipboardEndpoints`, `AutomationEndpoints`, ...), so they keep logging through `app.Logger`. `RequestGuards` holds
 `IsAllowedOrigin`, `GetBearerToken`, and `AuthorizePairedDeviceAsync` — the shared gate of the
 `Bearer`-token endpoints (`POST /files`, `/clipboard/*`): 403 unless the `Origin` matches (a
 missing `Origin` is only tolerated with `originOptional: true`, i.e. `GET /clipboard/text`), 401
@@ -126,7 +126,7 @@ Every endpoint with its gate, limits and status codes is described in
 
 **Action pipeline.** `YFRemoteWebSocketHandler` owns the socket loop: reads a length-capped
 (16 KB) framed text message, deserializes it as `RemoteActionRequest`, and passes it to
-`RemoteActionHandler.Handle`, which dispatches on `request.Type` (`key`, `hotkey`, `text`,
+`RemoteActionHandler.Handle` (handlers by area in the partial files `RemoteActionHandler.*.cs`), which dispatches on `request.Type` (`key`, `hotkey`, `text`,
 `mouseMove`, `mouseClick`, `mouseDown`, `mouseUp`, `mouseScroll`, `mouseZoom`, `shutdown`, `restart`,
 `sleep`, `lock`, `displayOff`, `volume`, `mediaSeek`, `shutdownTimer`, `voicemeeterParameter`, `launch`,
 `obsScene`/`obsStream`/`obsRecord`/`obsReplay`/`obsVirtualCam`/`obsMute`/`obsVolume`/`obsSource`, ...) into `IInputService` /
@@ -166,9 +166,9 @@ docs/ARCHITECTURE.md "Lock screen and UAC prompt".
 **Tray app.** `TrayApplicationContext` (Windows Forms `ApplicationContext`) builds the
 `NotifyIcon` context menu and owns the actions behind it; `MainWindow` (opened on a manual start,
 by double-click on the tray icon, "YFRemote öffnen...", "Gekoppelte Geräte") is the app window with
-a sidebar and five pages - "Fernzugriff" (`ControlPage`: other YFRemote devices, found by
+a sidebar and six pages - "Fernzugriff" (`ControlPage`: other YFRemote devices, found by
 `NetworkDiscovery`, opened in a WebView2 `RemoteDeviceWindow`), "Dieser PC" (status, PIN + QR,
-device table), "Einstellungen", "Meldungen" (one switch per `TrayNotification`) and "Erweiterungen"
+device table), "Einstellungen", "Automatik" (macros the PC starts itself, `AutomationService`), "Meldungen" (one switch per `TrayNotification`) and "Erweiterungen"
 (drivers, temperature tool) - and calls those same `internal` actions, refreshing itself once a second
 while open (the device table is only rebuilt when its content changed, so the selection survives).
 The Windows autostart passes `--autostart` and stays in the tray; a second start sends `--show` over

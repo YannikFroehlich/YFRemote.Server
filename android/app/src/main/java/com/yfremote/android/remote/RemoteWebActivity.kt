@@ -75,6 +75,9 @@ class RemoteWebActivity : Activity() {
     private var pendingAudioPermission: PermissionRequest? = null
     // Nativer Mikrofon-Stream (Tab "Bildschirm" ueber YFRemoteMic).
     private var nativeMic: NativeMicrophoneStreamer? = null
+    // Handy als Webcam (Tab "PC" ueber YFRemoteCamera).
+    private var nativeCamera: NativeCameraStreamer? = null
+    private var pendingCameraStart: PendingCameraStart? = null
     private var pendingMicStart: PendingMicStart? = null
     @Volatile
     private var destroyed = false
@@ -143,6 +146,8 @@ class RemoteWebActivity : Activity() {
                     if (pageOrigin != origin) {
                         stopNativeMic()
                     }
+                    // Auch beim Neuladen: die neue Seite weiss nichts von der laufenden Kamera.
+                    stopNativeCamera()
                 }
 
                 override fun onPageFinished(view: WebView, url: String) = copyToken()
@@ -168,6 +173,7 @@ class RemoteWebActivity : Activity() {
             addJavascriptInterface(MediaBridge(origin), "YFRemoteMedia")
             addJavascriptInterface(RingBridge(origin), "YFRemoteRing")
             addJavascriptInterface(MicBridge(origin), "YFRemoteMic")
+            addJavascriptInterface(CameraBridge(origin), "YFRemoteCamera")
             addJavascriptInterface(TabletBridge(origin), "YFRemoteTablet")
             addJavascriptInterface(DisplayBridge(origin), "YFRemoteDisplay")
             // Ohne onShowFileChooser tut ein <input type="file"> im WebView nichts ("Datei senden"),
@@ -557,6 +563,70 @@ class RemoteWebActivity : Activity() {
         )
     }
 
+    // Handy als Webcam: im WebView gibt es getUserMedia ueber HTTP nicht, wie beim Mikrofon
+    // (client/src/app/remote/phone-camera.ts).
+    private inner class CameraBridge(private val origin: String) {
+        @JavascriptInterface
+        fun isAvailable(): Boolean =
+            pageOrigin == origin && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+
+        @JavascriptInterface
+        fun start(token: String, front: Boolean): Boolean {
+            if (pageOrigin != origin || token.isBlank()) return false
+            runOnUiThread {
+                if (!destroyed && pageOrigin == origin) startNativeCamera(origin, token, front)
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun switchCamera() = runOnUiThread { nativeCamera?.switchCamera() }
+
+        @JavascriptInterface
+        fun setTorch(on: Boolean) = runOnUiThread { nativeCamera?.setTorch(on) }
+
+        @JavascriptInterface
+        fun setZoom(zoom: Double) = runOnUiThread { nativeCamera?.setZoom(zoom.toFloat()) }
+
+        @JavascriptInterface
+        fun stop() = runOnUiThread { stopNativeCamera() }
+    }
+
+    private fun startNativeCamera(origin: String, token: String, front: Boolean) {
+        stopNativeCamera()
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            pendingCameraStart = PendingCameraStart(origin, token, front)
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), NATIVE_CAMERA_REQUEST)
+            return
+        }
+        lateinit var streamer: NativeCameraStreamer
+        streamer = NativeCameraStreamer(this, origin, ca, token, front) { event ->
+            runOnUiThread {
+                if (!destroyed && nativeCamera === streamer) {
+                    if (event.optString("type") == "close") stopNativeCamera()
+                    sendCameraEvent(event)
+                }
+            }
+        }
+        nativeCamera = streamer
+        // Sonst sperrt sich das Handy mitten im Gespraech.
+        webView.keepScreenOn = true
+        streamer.start()
+    }
+
+    private fun stopNativeCamera() {
+        pendingCameraStart = null
+        val active = nativeCamera
+        nativeCamera = null
+        if (::webView.isInitialized) webView.keepScreenOn = false
+        active?.stop()
+    }
+
+    private fun sendCameraEvent(detail: JSONObject) {
+        if (destroyed) return
+        webView.evaluateJavascript("dispatchEvent(new CustomEvent('yfremote-camera',{detail:$detail}))", null)
+    }
+
     private fun sendMedia(detail: JSONObject) {
         webView.evaluateJavascript("dispatchEvent(new CustomEvent('yfremote-media',{detail:$detail}))", null)
     }
@@ -672,6 +742,15 @@ class RemoteWebActivity : Activity() {
                     sendMicEvent(JSONObject().put("type", "error").put("error", "mic-permission-denied"))
                 }
             }
+            NATIVE_CAMERA_REQUEST -> {
+                val pending = pendingCameraStart ?: return
+                pendingCameraStart = null
+                if (granted && !destroyed && pageOrigin == pending.origin) {
+                    startNativeCamera(pending.origin, pending.token, pending.front)
+                } else {
+                    sendCameraEvent(JSONObject().put("type", "close").put("reason", "camera-denied"))
+                }
+            }
         }
     }
 
@@ -767,6 +846,15 @@ class RemoteWebActivity : Activity() {
     }
 
     @Deprecated("Activity ohne AndroidX - onActivityResult ist hier der einzige Weg.")
+    // Android nimmt einer App im Hintergrund die Kamera ohnehin weg; so weiss es auch die Seite.
+    override fun onStop() {
+        if (nativeCamera != null) {
+            stopNativeCamera()
+            sendCameraEvent(JSONObject().put("type", "close").put("reason", "camera-background"))
+        }
+        super.onStop()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == FILE_REQUEST) {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
@@ -778,6 +866,7 @@ class RemoteWebActivity : Activity() {
     override fun onDestroy() {
         destroyed = true
         stopNativeMic()
+        stopNativeCamera()
         pendingAudioPermission?.deny()
         pendingAudioPermission = null
         speech?.destroy()
@@ -794,6 +883,8 @@ class RemoteWebActivity : Activity() {
         val token: String,
         val sampleRate: Int,
     )
+
+    private data class PendingCameraStart(val origin: String, val token: String, val front: Boolean)
 
     companion object {
         const val EXTRA_URL = "url"
@@ -814,6 +905,7 @@ class RemoteWebActivity : Activity() {
         private const val AUDIO_REQUEST = 2
         private const val WEB_AUDIO_REQUEST = 3
         private const val NATIVE_MIC_REQUEST = 4
+        private const val NATIVE_CAMERA_REQUEST = 5
     }
 }
 

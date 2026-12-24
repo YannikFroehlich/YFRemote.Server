@@ -66,6 +66,9 @@ new component the same, unless everything its template reads is a signal or an i
    fire-and-forget and use the compact existing message format. It is injected everywhere else
    that needs connection state or wants to send an action — components never touch `WebSocket`
    or `localStorage` directly.
+   The class sits on plain abstract bases: `remote-preferences.ts` (persisted preferences) and
+   `remote-http.ts` (HTTP reads and streams). `remote-messages.ts` holds the type guards for server
+   pushes, `remote-tokens.ts` the injection tokens (re-exported by `remote.service.ts`).
    - The socket, page location, storage, vibration, and auto-connect-on-construct behavior are all
      swapped via `InjectionToken`s (`REMOTE_WEBSOCKET_FACTORY`, `SERVER_LOCATION`,
      `REMOTE_STORAGE`, `REMOTE_VIBRATE`, `REMOTE_CAN_VIBRATE`, `REMOTE_AUTO_CONNECT`) so
@@ -323,6 +326,13 @@ new component the same, unless everything its template reads is a signal or an i
      performs a full-page navigation instead of attempting a cross-origin socket connection. Its
      content is split into categories (`category` signal, one `@case` each), so a control exists
      in the DOM only while its category is open - a test has to click the category first.
+   - `PhoneCameraComponent` (card in the "PC" tab where `/health` reports `camera: true`) switches the phone
+     as webcam. `PhoneCameraService` is a root service, so the stream survives a tab change;
+     `phone-camera.ts` captures with `getUserMedia` plus a canvas (needs HTTPS) or, in the Android app,
+     through `window.YFRemoteCamera` and its `yfremote-camera` events.
+   - `AutomationsComponent` (settings category "Automatik", a lazy chunk) lists, creates and switches the
+     macros the PC starts itself (`automations.ts`, `RemoteService.readAutomations`/`saveAutomation`/
+     `deleteAutomation`). It copies the steps of a custom button; later edits of the button do not follow.
    - Tab bar: `view-tabs.ts` holds every tab's label and icon (`VIEW_TAB_DETAILS`) and the
      per-device order and hidden tabs (`yfremote.viewTabs`; `normalizeViewTabSettings` appends tabs
      a stored order doesn't know yet and never hides `remote`, the fallback tab). Without a stored

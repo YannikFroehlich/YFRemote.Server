@@ -21,6 +21,11 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
     // Kommt auf dem Thread der Verbindung, ausserhalb der Sperre.
     public event Action? ConnectionsChanged;
 
+    // Erste Verbindung eines Geraets auf bzw. letzte zu; fuer AutomationService.
+    public event Action<Guid>? DeviceConnected;
+
+    public event Action<Guid>? DeviceDisconnected;
+
     // Jede offene Verbindung des Geraets schickt die Meldung ("ring", "dismissPhoneNotification").
     public event Action<Guid, object>? PushRequested;
 
@@ -169,10 +174,12 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
 
     public IDisposable Register(Guid deviceId, CancellationTokenSource connectionCts)
     {
+        var first = false;
         lock (syncRoot)
         {
             if (!connectionsByDeviceId.TryGetValue(deviceId, out var connections))
             {
+                first = true;
                 connections = [];
                 connectionsByDeviceId[deviceId] = connections;
             }
@@ -181,6 +188,11 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
         }
 
         ConnectionsChanged?.Invoke();
+        if (first)
+        {
+            DeviceConnected?.Invoke(deviceId);
+        }
+
         return new Registration(this, deviceId, connectionCts);
     }
 
@@ -212,6 +224,7 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
 
     private void Unregister(Guid deviceId, CancellationTokenSource connectionCts)
     {
+        var last = false;
         lock (syncRoot)
         {
             if (!connectionsByDeviceId.TryGetValue(deviceId, out var connections))
@@ -222,12 +235,17 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
             connections.Remove(connectionCts);
             if (connections.Count == 0)
             {
+                last = true;
                 connectionsByDeviceId.Remove(deviceId);
                 phoneStatusByDeviceId.Remove(deviceId);
             }
         }
 
         ConnectionsChanged?.Invoke();
+        if (last)
+        {
+            DeviceDisconnected?.Invoke(deviceId);
+        }
     }
 
     private sealed class Registration(

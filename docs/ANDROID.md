@@ -44,7 +44,7 @@ Android 14+ allows only one `createVirtualDisplay()` per consent, so video and J
 `503` while a video runs. Reconnect, rotation, screenshot and unpairing are checked on the Android 15
 emulator, not yet on a phone.
 
-**The app is also a controller.** `SetupActivity`'s "Steuern" section lists devices
+**The app is also a controller.** (`SetupActivity.kt` holds lifecycle, layout and `refreshUi`; each section is a file of extension functions: `SetupRemoteDevices.kt`, `SetupSharePage.kt`, `SetupGamepadPage.kt`, `SetupSettingsPage.kt`, with the shared views in `SetupWidgets.kt`.) `SetupActivity`'s "Steuern" section lists devices
 this phone controls (`remote/RemoteDevices`, in `SharedPreferences`) with an online dot from
 polling their unauthenticated `GET /health`. Below, "Im Netzwerk gefunden" lists devices that
 answer the UDP search of `remote/Discovery` (same protocol as the PC, see ARCHITECTURE.md "Network
@@ -232,6 +232,13 @@ as `http://<host>:5050`. Switching a device to HTTPS changes its origin, so it p
 Unit tests only (fixed openssl certificates in `PinnedCaTest`), **not yet checked on a device**.
 The "Freigeben" section shows the same kind of QR code for this phone, always
 with the current PIN (it is displayed right next to it anyway).
+
+The phone as webcam works the same way: `window.YFRemoteCamera` starts `NativeCameraStreamer` (Camera2,
+`CAMERA` permission on first use), which sends 1280x720 JPEGs to `/camera/ws` over the same pinned
+OkHttp client. The upright rotation comes from `OrientationEventListener`, so it is right with the
+rotation lock on too. The page gets `yfremote-camera` events: `started` (camera, light, zoom range),
+`preview` (four pictures a second, because the page has no video of its own) and `close` with
+a reason. `onStop` ends the stream, since Android takes the camera from a background app anyway.
 
 **Bluetooth controller.** The "Controller" section registers the phone as a Bluetooth HID gamepad
 (`bluetooth/BluetoothGamepad`, `BluetoothHidDevice`, API 28+) - for targets like another Android

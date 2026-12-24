@@ -108,6 +108,16 @@ feature.
   it only when `GET /clipboard/text` found no text, and never on the Android server, which has no
   such endpoint. `WindowsClipboardService` converts the bitmap to PNG; Linux asks
   `wl-paste`/`xclip` for `image/png`.
+- `GET /automations`, `PUT`/`DELETE /automations/{id}` (`AutomationEndpoints`) → the macros the PC
+  starts by itself (see "Automation" below), full access only because their steps later run without a
+  permission check. The list also carries each last run and the paired devices for the trigger's select.
+  `PUT` creates or replaces (64 KB, `413` above; `400` with `error` for an invalid one), `DELETE`
+  answers `404` for an unknown id.
+- `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use);
+  `/camera/ws` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
+  one byte with the clockwise quarter turns, then a JPEG (at most 4 MB and 4096 pixels per side). Both
+  need `Screen`, like `/microphone/*`, and exist where `/health` reports `camera: true` (Windows). `503`
+  with `camera-missing` or `camera-busy`; the socket closes with 1007 for anything that is not a JPEG.
 - `GET`/`PUT /layouts` (`LayoutEndpoints`, `LayoutStore`) → the button profiles that devices share,
   kept as the Client's export JSON in `layouts.json` next to `devices.json` (1 MB, `204` while there is
   none). Both need every permission: macros may contain passwords, and a restricted device could
@@ -407,6 +417,30 @@ change (scheduled, cancelled, elapsed) is pushed to all connected devices as
 `remainingSeconds` = none pending), and again on connect while one is pending. Remaining seconds rather than a time of day,
 because the device clock may differ from the PC's. The Client shows a countdown with "Abbrechen"
 above the Remote buttons.
+
+**Automation.** `AutomationService` (hosted service) runs macros by itself. An `Automation` holds a
+name, a trigger and a copy of the macro's steps, stored in `automations.json` next to `devices.json`.
+Triggers: `time` (local `HH:mm` plus weekdays, 0 = Sunday), `appStarted`/`appEnded` (process name or
+file description, compared by `AppKey`), `deviceConnected` (one device or any; a reconnect within a
+minute does not count) and `unlocked` (Windows, `SystemEvents.SessionSwitch`). A loop checks clock and
+process list every two seconds; the process list is read only while an enabled automation needs it, and
+an app that runs for less than that can be missed. A time that passed more than 30 seconds ago (PC was
+asleep) is dropped, like the shutdown timer. Steps go through `RemoteActionHandler.Handle` one automation
+at a time and stop at the first failure or when the automation is switched off. `Validate` allows the
+step types of the button editor only (no shutdown or restart) and refuses `lock` on `unlocked`, which
+would lock the user out. The Client's `AutomationsComponent` (settings category "Automatik", lazy, shown
+where `LayoutSyncService.supported`) edits them; `MainWindow`'s page "Automatik" switches and deletes.
+
+**Phone as webcam (Windows).** `WindowsVirtualCamera` writes the phone's pictures into the shared memory
+of the OBS Virtual Camera, a DirectShow filter that OBS Studio installs, so YFRemote needs no signed
+driver of its own. The layout (`OBSVirtualCamVideo`: 96-byte header, three NV12 slots with a 32-byte
+frame header each) follows `shared/obs-shared-memory-queue` in obsproject/obs-studio. The picture is
+always 1280x720 with black bars, so a rotating phone never changes the format. The filter shows its
+placeholder after ten identical reads, so the last picture is written again every 100 ms while the
+network stalls. The memory exists only once per session: if OBS itself or another device uses it,
+`OpenAsync` waits up to two seconds (a reader releases it late after a stop) and then answers
+`camera-busy`. The Client side is `PhoneCameraService` with `phone-camera.ts`; the stream goes on while
+the user switches tabs.
 
 **Server pushes besides responses.** The tray's "Gerät klingeln lassen" lists the connected
 devices and calls `WebSocketConnectionRegistry.Ring(deviceId)`; every open connection of that device

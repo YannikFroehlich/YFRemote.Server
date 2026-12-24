@@ -35,7 +35,7 @@
         role="tablist"
         [attr.aria-label]="i18n.t('settings.categoriesAriaLabel')"
       >
-        @for (entry of categories; track entry.value) {
+        @for (entry of categories(); track entry.value) {
           <button
             class="view-tab"
             [class.view-tab--active]="category() === entry.value"
@@ -510,6 +510,13 @@
                 </div>
               </div>
             </section>
+          }
+          @case ('automations') {
+            @defer (on immediate) {
+              <app-automations />
+            } @error {
+              <app-reload-hint message="app.loadFailed" />
+            }
           }
           @case ('connection') {
             <section class="setting-group">

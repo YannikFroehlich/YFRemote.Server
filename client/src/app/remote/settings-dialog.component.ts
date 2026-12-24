@@ -6,6 +6,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { AutomationsComponent } from './automations.component';
 import { ClipboardSyncService } from './clipboard-sync.service';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonLayoutService } from './button-layout.service';
@@ -30,6 +31,7 @@ import {
   SCROLL_SPEED_STEP,
   SERVER_LOCATION,
 } from './server-config';
+import { ReloadHintComponent } from './reload-hint.component';
 import { SettingSwitchComponent } from './setting-switch.component';
 import { IS_IOS } from './device';
 import { CustomTheme, ThemeMode, ThemeStyle } from './theme';
@@ -44,11 +46,18 @@ import {
   viewTabLabelKey,
 } from './view-tabs';
 
-type SettingsCategory = 'connection' | 'controls' | 'tabs' | 'appearance' | 'layouts';
+type SettingsCategory =
+  'connection' | 'controls' | 'tabs' | 'appearance' | 'layouts' | 'automations';
 
 @Component({
   selector: 'app-settings-dialog',
-  imports: [ReactiveFormsModule, SettingSwitchComponent, ThemeEditorDialogComponent],
+  imports: [
+    AutomationsComponent,
+    ReactiveFormsModule,
+    ReloadHintComponent,
+    SettingSwitchComponent,
+    ThemeEditorDialogComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-dialog.component.html',
 })
@@ -85,13 +94,19 @@ export class SettingsDialogComponent {
   protected readonly profileViews: readonly { value: ProfileView; label: string }[] =
     PROFILE_VIEWS.map((value) => ({ value, label: VIEW_TAB_DETAILS[value].label }));
   /** label sind Keys ins Uebersetzungs-Dictionary. */
-  protected readonly categories: readonly { value: SettingsCategory; label: string }[] = [
-    { value: 'controls', label: 'settings.category.controls' },
-    { value: 'tabs', label: 'settings.category.tabs' },
-    { value: 'appearance', label: 'settings.category.appearance' },
-    { value: 'layouts', label: 'settings.category.layouts' },
-    { value: 'connection', label: 'settings.category.connection' },
-  ];
+  protected readonly categories = computed<readonly { value: SettingsCategory; label: string }[]>(
+    () => [
+      { value: 'controls', label: 'settings.category.controls' },
+      { value: 'tabs', label: 'settings.category.tabs' },
+      { value: 'appearance', label: 'settings.category.appearance' },
+      { value: 'layouts', label: 'settings.category.layouts' },
+      // Der PC gibt sie wie die Layouts nur an Geraete mit Vollzugriff heraus.
+      ...(this.layoutSync.supported()
+        ? [{ value: 'automations' as const, label: 'settings.category.automations' }]
+        : []),
+      { value: 'connection', label: 'settings.category.connection' },
+    ],
+  );
   // Ohne Verbindung sucht man hier die Adresse, sonst fast immer etwas anderes.
   protected readonly addressOpen = this.remote.status() !== 'connected';
   protected readonly category = signal<SettingsCategory>(

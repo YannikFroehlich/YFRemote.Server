@@ -2818,8 +2818,9 @@ a.secondary-button {
 // Gleich breit, solange alle in eine Zeile passen, aber nie schmaler als ihr Text; sonst Umbruch.
 .step-type-tabs,
 .settings-categories {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  // Drei je Zeile, auf breiten Schirmen alle nebeneinander.
+  grid-template-columns: repeat(auto-fit, minmax(max(30%, 84px), 1fr));
   gap: 4px;
   padding: 4px;
   border: var(--border-width) solid var(--line);
@@ -3914,4 +3915,46 @@ app-setting-switch {
   ::backdrop {
     @include no-motion;
   }
+}
+
+app-automations {
+  display: grid;
+  gap: 16px;
+}
+
+.automation {
+  margin-bottom: 10px;
+}
+
+.automation-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.automation-actions button {
+  flex: 1;
+}
+
+.automation-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.phone-camera {
+  display: grid;
+  height: 240px;
+  overflow: hidden;
+  background: var(--surface-sunken);
+  place-items: center;
+}
+
+.phone-camera video,
+.phone-camera img {
+  max-width: 240px;
+  max-height: 240px;
+}
+
+.phone-camera video {
+  max-width: 100%;
 }

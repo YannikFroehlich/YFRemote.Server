@@ -79,4 +79,46 @@ internal static class RequestGuards
 
         return deviceId;
     }
+
+    // Einlass der Medien-WebSockets vom Geraet (/microphone/ws, /camera/ws): das Token steht im Query,
+    // weil ein Browser-WebSocket keine Header setzen kann. Die Android-App schickt nicht immer einen Origin.
+    internal static async Task<Guid?> AuthorizeStreamSocketAsync(
+        HttpContext context,
+        string stream,
+        string token,
+        DevicePermissions required)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("YFRemote.Server");
+        if (context.Request.Headers.Origin.Count > 0 && !IsAllowedOrigin(context.Request))
+        {
+            logger.LogWarning(
+                "{Stream} rejected: disallowed Origin {Origin} from {RemoteIp}.",
+                stream,
+                // Ohne Zeilenumbrueche: fremder Text darf keine eigenen Protokollzeilen erzeugen.
+                context.Request.Headers.Origin.ToString().Replace("\r", "").Replace("\n", ""),
+                context.Connection.RemoteIpAddress);
+            await WriteOriginRejectedAsync(context.Response);
+            return null;
+        }
+
+        var pairing = context.RequestServices.GetRequiredService<PairingService>();
+        if (!pairing.TryValidateToken(token, out var deviceId, out var permissions))
+        {
+            logger.LogWarning(
+                "{Stream} rejected: invalid pairing token from {RemoteIp}.", stream, context.Connection.RemoteIpAddress);
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsync("Pairing required.");
+            return null;
+        }
+
+        if (!permissions.HasFlag(required))
+        {
+            logger.LogWarning("{Stream} rejected: device {DeviceId} lacks {Permission}.", stream, deviceId, required);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsync(RemoteActionHandler.NotAllowedError);
+            return null;
+        }
+
+        return deviceId;
+    }
 }

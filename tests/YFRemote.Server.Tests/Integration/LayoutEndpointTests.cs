@@ -132,13 +132,37 @@ public sealed class LayoutEndpointTests
         Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Get, token)).StatusCode);
     }
 
+    [TestMethod]
+    public async Task Automations_AreStoredListedAndRemovedWithFullAccessOnly()
+    {
+        var token = await PairAndGetTokenAsync();
+        var path = $"/automations/{Guid.NewGuid()}";
+        const string body = """{"name":"Abend","enabled":true,"trigger":{"type":"time","time":"20:00","days":[5]},"steps":[{"action":{"type":"displayOff"},"delayMs":0}]}""";
+
+        Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, token, body, path: path)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Put, token, "{}", path: path)).StatusCode);
+        var listed = await (await SendAsync(HttpMethod.Get, token, path: "/automations")).Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(listed);
+        Assert.AreEqual("Abend", json.RootElement.GetProperty("automations")[0].GetProperty("name").GetString());
+        Assert.AreEqual("Testgerät", json.RootElement.GetProperty("devices")[0].GetProperty("name").GetString());
+
+        Assert.AreEqual(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, token, path: path)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, token, path: path)).StatusCode);
+
+        var pairing = app.Services.GetRequiredService<PairingService>();
+        pairing.SetPermissions(pairing.GetPairedDevices()[0].Id, DevicePermissions.Media);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Put, token, body, path: path)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, token, path: "/automations")).StatusCode);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
         string token,
         string? body = null,
-        string? ifMatch = null)
+        string? ifMatch = null,
+        string path = "/layouts")
     {
-        using var request = new HttpRequestMessage(method, "/layouts");
+        using var request = new HttpRequestMessage(method, path);
         request.Headers.Add("Origin", baseUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null)

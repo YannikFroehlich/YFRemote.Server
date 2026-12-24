@@ -12,6 +12,7 @@ namespace YFRemote.Server.Models;
 // /screen/audio gibt es, der Tab zeigt dann den Schalter "Ton". Touch: die Aktion "touch" gibt es,
 // der Tab zeigt den Schalter "Touch". HttpsPort: HTTPS ist eingeschaltet, der Client fuehrt ein
 // iPhone ueber HTTP damit zur Zertifikatsinstallation und zur https-Adresse; null bei nur HTTP.
+// Camera: /camera/ws gibt es, der Tab "PC" bietet "Handy als Webcam" an.
 // Obs: OBS Studio ist eingerichtet (Konfigurationsordner gefunden), der Client zeigt den Tab "OBS".
 public sealed record HealthResponse(
     string Status,
@@ -30,4 +31,5 @@ public sealed record HealthResponse(
     bool VirtualDisplay = false,
     bool VirtualDisplayDriverInstalled = false,
     string[]? LanAddresses = null,
-    bool Microphone = false);
+    bool Microphone = false,
+    bool Camera = false);

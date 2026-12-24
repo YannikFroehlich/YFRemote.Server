@@ -21,6 +21,19 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Automation: the PC runs macros on its own, without a connected phone - at a time on chosen
+  weekdays, when an app starts or ends, when a device connects, or when the PC is unlocked. Create
+  them in the app under Settings > "Automatik"; the YFRemote window on the PC lists them on a new
+  page, where they can be switched off or deleted. Needs full access.
+- Phone as webcam (Windows): the "PC" tab streams the phone's camera to the PC, where Teams, Discord
+  and other apps can select it as "OBS Virtual Camera". Front and back camera, zoom, and light. Needs
+  OBS Studio installed on the PC, because its virtual camera is used; OBS itself does not have to run.
+  In the Android app it works right away, in a browser it needs HTTPS.
+
+## [2.88.1] - 2026-12-23
+
 ### Fixed
 
 - Tab bar: the names "Zweiter Monitor (Beta)" and "Zeichentablett (Beta)" were cut off on tablets

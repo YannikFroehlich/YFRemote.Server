@@ -1,0 +1,187 @@
+<section class="setting-group">
+  <h3>{{ i18n.t('automations.title') }}</h3>
+  <p class="settings-hint">{{ i18n.t('automations.hint') }}</p>
+
+  @if (loading()) {
+    <p class="settings-hint" role="status">{{ i18n.t('automations.loading') }}</p>
+  } @else {
+    @if (automations(); as list) {
+      @for (automation of list; track automation.id) {
+        <div class="setting-group__card automation">
+          <app-setting-switch
+            [label]="automation.name"
+            [hint]="describe(automation)"
+            [checked]="automation.enabled"
+            (toggled)="toggle(automation)"
+          />
+          @if (deletePending() === automation.id) {
+            <div class="confirm-row setting-block" role="alert">
+              <span>{{ i18n.t('automations.confirmDelete') }}</span>
+              <button class="danger-button" type="button" (click)="remove(automation.id)">
+                {{ i18n.t('common.delete') }}
+              </button>
+              <button class="secondary-button" type="button" (click)="deletePending.set(null)">
+                {{ i18n.t('common.cancel') }}
+              </button>
+            </div>
+          } @else {
+            <div class="setting-block">
+              <div class="automation-actions">
+                <button class="secondary-button" type="button" (click)="open(automation)">
+                  {{ i18n.t('common.edit') }}
+                </button>
+                <button
+                  class="danger-button"
+                  type="button"
+                  (click)="deletePending.set(automation.id)"
+                >
+                  {{ i18n.t('common.delete') }}
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      } @empty {
+        <p class="settings-hint">{{ i18n.t('automations.empty') }}</p>
+      }
+
+      @if (editing() === undefined) {
+        @if (macros().length === 0) {
+          <p class="settings-hint">{{ i18n.t('automations.noMacros') }}</p>
+        } @else {
+          <button class="primary-button" type="button" (click)="open(null)">
+            {{ i18n.t('automations.add') }}
+          </button>
+        }
+      }
+    } @else {
+      <p class="settings-hint">{{ i18n.t('automations.unavailable') }}</p>
+    }
+  }
+
+  @if (errorKey(); as key) {
+    <p class="settings-message" role="alert">{{ i18n.t(key) }}</p>
+  }
+</section>
+
+@if (editing() !== undefined) {
+  <section class="setting-group">
+    <h3>{{ i18n.t(editing() === null ? 'automations.add' : 'common.edit') }}</h3>
+    <div class="setting-group__card setting-block">
+      <label class="field" for="automation-name">
+        <span>{{ i18n.t('automations.name') }}</span>
+        <input
+          id="automation-name"
+          type="text"
+          autocomplete="off"
+          [attr.maxlength]="maxNameLength"
+          [value]="name()"
+          (input)="name.set(value($event))"
+        />
+      </label>
+
+      <label class="field" for="automation-macro">
+        <span>{{ i18n.t('automations.macro') }}</span>
+        <select id="automation-macro" (change)="macroId.set(value($event))">
+          @if (editing() !== null) {
+            <option value="" [selected]="macroId() === ''">
+              {{ i18n.t('automations.macro.keep') }}
+            </option>
+          }
+          @for (macro of macros(); track macro.id) {
+            <option [value]="macro.id" [selected]="macroId() === macro.id">
+              {{ macro.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <p class="settings-hint">{{ i18n.t('automations.macro.hint') }}</p>
+
+      <label class="field" for="automation-trigger">
+        <span>{{ i18n.t('automations.trigger') }}</span>
+        <select id="automation-trigger" (change)="selectTrigger($event)">
+          @for (trigger of triggers; track trigger) {
+            <option [value]="trigger" [selected]="triggerType() === trigger">
+              {{ i18n.t('automations.trigger.' + trigger) }}
+            </option>
+          }
+        </select>
+      </label>
+
+      @if (triggerType() === 'time') {
+        <label class="field" for="automation-time">
+          <span>{{ i18n.t('automations.time') }}</span>
+          <input
+            id="automation-time"
+            type="time"
+            [value]="time()"
+            (input)="time.set(value($event))"
+          />
+        </label>
+        <div class="automation-days" role="group" [attr.aria-label]="i18n.t('automations.days')">
+          @for (day of weekdays; track day) {
+            <button
+              class="view-tab"
+              type="button"
+              [class.view-tab--active]="days().includes(day)"
+              [attr.aria-pressed]="days().includes(day)"
+              [attr.aria-label]="weekdayName(day, 'long')"
+              (click)="toggleDay(day)"
+            >
+              {{ weekdayName(day) }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (needsApp()) {
+        <label class="field" for="automation-app">
+          <span>{{ i18n.t('automations.app') }}</span>
+          <input
+            id="automation-app"
+            type="text"
+            autocomplete="off"
+            list="automation-apps"
+            [attr.maxlength]="maxAppLength"
+            [value]="app()"
+            (input)="app.set(value($event))"
+          />
+          <datalist id="automation-apps">
+            @for (entry of apps(); track entry) {
+              <option [value]="entry"></option>
+            }
+          </datalist>
+        </label>
+      }
+
+      @if (triggerType() === 'deviceConnected') {
+        <label class="field" for="automation-device">
+          <span>{{ i18n.t('automations.device') }}</span>
+          <select id="automation-device" (change)="deviceId.set(value($event))">
+            <option value="" [selected]="deviceId() === ''">
+              {{ i18n.t('automations.anyDevice') }}
+            </option>
+            @for (device of devices(); track device.id) {
+              <option [value]="device.id" [selected]="deviceId() === device.id">
+                {{ device.name }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+
+      @if (locksOnUnlock()) {
+        <p class="settings-message" role="alert">{{ i18n.t('automations.lockLoop') }}</p>
+      }
+
+      <div class="settings-actions">
+        <button class="secondary-button" type="button" (click)="cancel()">
+          {{ i18n.t('common.cancel') }}
+        </button>
+        <button class="primary-button" type="button" [disabled]="!canSave()" (click)="save()">
+          {{ i18n.t('common.save') }}
+        </button>
+      </div>
+    </div>
+  </section>
+}

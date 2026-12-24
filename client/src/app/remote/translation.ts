@@ -1431,6 +1431,14 @@ export const TRANSLATIONS = {
   'buttonEditor.icon.ariaLabel': { de: 'Symbol: {{icon}}', en: 'Icon: {{icon}}' },
   'buttonEditor.color.toggle': { de: 'Eigene Farbe verwenden', en: 'Use a custom color' },
   'buttonEditor.color.field': { de: 'Farbe', en: 'Color' },
+  'buttonEditor.hold.toggle': { de: 'Gedrückt halten', en: 'Hold down' },
+  'buttonEditor.hold.hint': {
+    de: 'Die Taste bleibt unten, solange du den Button hältst. Empfohlen für Spiele. Geht mit genau einem Tastenschritt.',
+    en: 'The key stays down for as long as you hold the button. Recommended for games. Works with exactly one key step.',
+  },
+  'profileBar.name': { de: 'Name des Profils', en: 'Profile name' },
+  'profileBar.placeholder': { de: 'z. B. Assetto Corsa', en: 'e.g. Assetto Corsa' },
+  'profileBar.empty': { de: 'Ohne Buttons beginnen', en: 'Start without buttons' },
   'buttonEditor.steps.field': { de: 'Schritte', en: 'Steps' },
   'buttonEditor.steps.empty': {
     de: 'Noch keine Schritte hinzugefügt.',

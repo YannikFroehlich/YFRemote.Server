@@ -527,6 +527,7 @@ public sealed class YFRemoteWebSocketHandlerTests
 
     [TestMethod]
     [DataRow("""{"type":"mouseUp","button":"left"}""")]
+    [DataRow("""{"type":"keyUp","keys":["C"]}""")]
     [DataRow("""{"type":"touch","points":[]}""")]
     [DataRow("""{"type":"pen","pen":null}""")]
     public async Task HandleAsync_ExceedsRateLimit_StillHandlesReleases(string release)

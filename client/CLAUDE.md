@@ -222,6 +222,12 @@ new component the same, unless everything its template reads is a signal or an i
      asks via `globalThis.confirm` first, since those actions are not undoable from a phone.
      `POWER_MENU_ID` ("Energie") has no action of its own: the canvas opens its `.power-dialog`
      with all `POWER_ACTIONS`, which run through the same `trigger` path (confirm, timer dialog).
+   - A custom button with `hold` (`holdableAction`: exactly one key step) presses its keys for as long as
+     it is touched: `ButtonCanvasComponent.holds` maps each `pointerId` to its button and calls
+     `RemoteService.holdKeys`/`releaseKeys` (`keyDown`, repeated every second as a sign of life, and
+     `keyUp`). Every way to lose the button has to end in `releaseHolds`. On the Android server it taps.
+   - `ProfileBarComponent` above the canvas switches and creates profiles
+     (`ButtonLayoutService.createProfile(name, empty)`); the rest of the profile options is in Settings.
    - `ButtonEditorDialogComponent` is the create/edit modal for custom buttons (label, one of the
      existing `RemoteIcon`s, and a key/hotkey picker built from `keyboard-keys.ts`), structured
      like `SettingsDialogComponent`.

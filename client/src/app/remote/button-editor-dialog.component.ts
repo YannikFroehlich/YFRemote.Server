@@ -12,6 +12,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
+  holdableAction,
   isCustomButtonId,
   MAX_APP_NAME_LENGTH,
   MAX_AUDIO_OUTPUT_NAME_LENGTH,
@@ -183,6 +184,16 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
     icon: new FormControl<RemoteIcon>('key', { nonNullable: true }),
   });
 
+  protected readonly holdEnabled = signal(false);
+  /** Halten geht nur mit genau einem Tastenschritt und nur am PC, nicht am Android-Server. */
+  protected readonly holdPossible = computed(
+    () =>
+      !this.isReadOnly() &&
+      this.remote.serverPlatform() !== 'android' &&
+      (this.steps().length === 0
+        ? this.stepType() === 'keys'
+        : holdableAction(this.steps()) !== null),
+  );
   protected readonly colorEnabled = signal(false);
   protected readonly colorValue = signal(DEFAULT_CUSTOM_COLOR);
 
@@ -218,6 +229,7 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
     this.form.patchValue({ label: this.i18n.t(button.label), icon: button.icon });
     this.steps.set(resolveButtonSteps(button));
+    this.holdEnabled.set(button.hold === true);
 
     const color = this.layout.getButtonColor(id);
     if (color !== null) {
@@ -642,6 +654,7 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       label: this.form.controls.label.value.trim(),
       icon: this.form.controls.icon.value,
       steps,
+      hold: this.holdEnabled(),
       color,
     };
 

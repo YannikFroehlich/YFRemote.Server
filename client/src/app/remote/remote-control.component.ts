@@ -12,7 +12,7 @@ import { DOCUMENT } from '@angular/common';
 import { ButtonCanvasComponent } from './button-canvas.component';
 import { ButtonEditorDialogComponent } from './button-editor-dialog.component';
 import { ButtonLayoutService } from './button-layout.service';
-import { ProfileView } from './button-layout-profiles';
+import { ANDROID_PROFILE_ID, ProfileView } from './button-layout-profiles';
 import { ClipboardSyncService } from './clipboard-sync.service';
 import { MediaBridgeService } from './media-bridge.service';
 import { FileTransferService } from './file-transfer.service';
@@ -22,6 +22,7 @@ import { REMOTE_ICON_PATHS } from './remote-icons';
 import { MAX_MACRO_STEPS } from './button-layout';
 import { formatDuration } from './duration';
 import { ConnectionStatus, FileOfferMessage, MacroStep } from './remote.models';
+import { ProfileBarComponent } from './profile-bar.component';
 import { ReloadHintComponent } from './reload-hint.component';
 import { REMOTE_STORAGE, RemoteService } from './remote.service';
 import { IS_IOS, IS_STANDALONE, PAGE_RELOAD } from './device';
@@ -59,6 +60,7 @@ const SEEK_SETTLE_MS = 1500;
     MixerComponent,
     ObsComponent,
     PresentationComponent,
+    ProfileBarComponent,
     ReloadHintComponent,
     ScreenViewComponent,
     ExtendedDisplayComponent,
@@ -215,6 +217,10 @@ export class RemoteControlComponent implements OnDestroy {
     }
   });
   protected readonly editMode = signal(false);
+  /** Am Android-Server gilt immer dessen eigenes Profil. */
+  protected readonly profilesAvailable = computed(
+    () => this.layout.activeProfileId() !== ANDROID_PROFILE_ID,
+  );
   // Nur bei neuem Programm vorne, nicht bei jedem Profilwechsel (untracked): ein Wechsel von Hand
   // bleibt so stehen, bis ein anderes Programm nach vorne kommt. Beim Bearbeiten springt nichts.
   private readonly autoProfileEffect = effect(() => {

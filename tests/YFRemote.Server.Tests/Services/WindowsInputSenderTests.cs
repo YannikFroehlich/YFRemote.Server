@@ -61,4 +61,21 @@ public sealed class WindowsInputSenderTests
 
         Assert.IsTrue(executed);
     }
+
+    // Nur layoutunabhaengige Tasten: die Buchstaben Y und Z tauschen je nach Tastaturlayout.
+    [TestMethod]
+    [DataRow((ushort)0x11, (ushort)0x1D, false)] // Strg
+    [DataRow((ushort)0x10, (ushort)0x2A, false)] // Umschalt
+    [DataRow((ushort)0x5B, (ushort)0x5B, true)] // Win
+    [DataRow((ushort)0x70, (ushort)0x3B, false)] // F1
+    [DataRow((ushort)0x25, (ushort)0x4B, true)] // Pfeil links, nicht die 4 auf dem Ziffernblock
+    [DataRow((ushort)0x2E, (ushort)0x53, true)] // Entf
+    [DataRow((ushort)0x2C, (ushort)0x37, true)] // Druck
+    public void ScanCodeFor_MatchesTheRealKey(ushort virtualKey, ushort scanCode, bool extended)
+    {
+        var (actual, flags) = WindowsInputSender.ScanCodeFor(virtualKey);
+
+        Assert.AreEqual(scanCode, actual);
+        Assert.AreEqual(extended ? WindowsInputFlags.KeyEventExtendedKey : 0u, flags);
+    }
 }

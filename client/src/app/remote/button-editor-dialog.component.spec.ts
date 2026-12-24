@@ -166,6 +166,33 @@ describe('ButtonEditorDialogComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('saves a key button that can be held down', async () => {
+    const { fixture, root, layout } = await setupDialog();
+    const click = (text: string) => {
+      [...root.querySelectorAll('button')].find((b) => b.textContent!.trim() === text)!.click();
+      fixture.detectChanges();
+    };
+    const label = root.querySelector<HTMLInputElement>('#button-label')!;
+    label.value = 'Blick';
+    label.dispatchEvent(new Event('input'));
+
+    click('C');
+    click('Gedrückt halten');
+    click('Schritt hinzufügen');
+    click('Speichern');
+
+    expect(layout.layout().customButtons[0]).toMatchObject({ label: 'Blick', hold: true });
+  });
+
+  it('offers no hold for macros', async () => {
+    const { fixture, root } = await setupDialog();
+    const tab = [...root.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Text')!;
+    expect(root.textContent).toContain('Gedrückt halten');
+    tab.click();
+    fixture.detectChanges();
+    expect(root.textContent).not.toContain('Gedrückt halten');
+  });
+
   it('disables save with no steps added', async () => {
     const { root } = await setupDialog();
     expect(saveButton(root).disabled).toBe(true);

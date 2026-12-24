@@ -476,6 +476,9 @@
       [class.view-content--keyboard]="activeView() === 'keyboard'"
     >
       @if (activeView() === 'remote') {
+        @if (profilesAvailable()) {
+          <app-profile-bar (created)="editMode.set(true)" />
+        }
         @if (editMode()) {
           <div class="layout-toolbar" role="toolbar" [attr.aria-label]="i18n.t('shell.editLayout')">
             <button class="primary-button" type="button" (click)="toggleEditMode()">

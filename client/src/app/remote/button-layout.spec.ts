@@ -228,6 +228,17 @@ describe('button-layout', () => {
     });
   });
 
+  it('keeps "hold" only for a button with exactly one key step', () => {
+    const key = { action: { type: 'key', keys: ['C'] }, delayMs: 0 };
+    const hold = (steps: unknown[], value: unknown = true) =>
+      normalizeCustomButtonDefinition({ id: 'custom:a', label: 'A', steps, hold: value })?.hold;
+
+    expect(hold([key])).toBe(true);
+    expect(hold([key], 'yes')).toBeUndefined();
+    expect(hold([key, key])).toBeUndefined();
+    expect(hold([{ action: { type: 'text', text: 'x' }, delayMs: 0 }])).toBeUndefined();
+  });
+
   describe('normalizeCustomButtonDefinition', () => {
     it('accepts a valid candidate using the legacy single-action format', () => {
       const result = normalizeCustomButtonDefinition({

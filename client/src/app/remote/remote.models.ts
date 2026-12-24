@@ -3,6 +3,13 @@ export interface KeyboardAction {
   readonly keys: readonly string[];
 }
 
+/** Eigener Button mit "Gedrueckt halten": Tasten runter und erst mit `keyUp` wieder hoch. Der Server
+ *  laesst sie auch los, wenn `keyDown` nicht jede Sekunde wiederkommt. */
+export interface KeyHoldAction {
+  readonly type: 'keyDown' | 'keyUp';
+  readonly keys: readonly string[];
+}
+
 export interface RedoAction {
   readonly type: 'redo';
 }
@@ -588,6 +595,7 @@ export interface PcNotificationMessage {
 
 export type RemoteAction =
   | KeyboardAction
+  | KeyHoldAction
   | RedoAction
   | MouseMoveAction
   | MouseClickAction
@@ -713,6 +721,8 @@ export interface RemoteButtonConfig {
   readonly action?: RemoteAction;
   /** Mehrschrittige Aktionskette; nimmt Vorrang vor `action`, wenn gesetzt. */
   readonly steps?: readonly MacroStep[];
+  /** Tasten bleiben unten, solange der Finger auf dem Button liegt. */
+  readonly hold?: boolean;
   /** Sicherheitsabfrage vor dem Ausloesen; Text der Rueckfrage. */
   readonly confirm?: string;
   readonly disabled?: boolean;

@@ -295,6 +295,28 @@ public sealed class ServerEndpointsTests
     }
 
     [TestMethod]
+    public async Task WebSocket_LostConnection_ReleasesHeldKeys()
+    {
+        var token = (await PostPairAsync(CurrentPin(), "Testgerät")).Token!;
+        using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Origin", baseUrl);
+        await socket.ConnectAsync(new Uri($"{wsUrl}/ws?token={token}"), CancellationToken.None);
+        await socket.SendAsync("""{"type":"keyDown","keys":["SHIFT","C"]}"""u8.ToArray(), WebSocketMessageType.Text, true, CancellationToken.None);
+        Assert.IsTrue((await ReceiveResponseAsync(socket)).Success);
+
+        socket.Abort();
+
+        for (var i = 0; i < 100 && fakeInput.Calls.Count < 4; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { "keyDown SHIFT", "keyDown C", "keyUp C", "keyUp SHIFT" },
+            fakeInput.Calls.ToArray());
+    }
+
+    [TestMethod]
     public async Task WebSocket_InvalidAction_IsRejectedWithoutClosingTheConnection()
     {
         var token = (await PostPairAsync(CurrentPin(), "Testgerät")).Token!;

@@ -283,6 +283,125 @@ describe('ButtonCanvasComponent', () => {
     expect(view.button('Wiedergabe stoppen').disabled).toBe(false);
     expect(view.sockets[0].sentMessages).toEqual(['{"type":"key","keys":["MEDIA_STOP"]}']);
   });
+
+  describe('Gedrückt halten', () => {
+    const HOLD = { label: 'Blick', icon: null, hold: true } as const;
+    const LOOK_BACK = [{ action: { type: 'hotkey', keys: ['SHIFT', 'C'] }, delayMs: 0 }] as const;
+
+    async function setupHold() {
+      const harness = await setupCanvas(false);
+      harness.layout.addCustomButton({ ...HOLD, steps: LOOK_BACK });
+      harness.fixture.detectChanges();
+      const slot = harness.slot('custom:test1');
+      const messages = harness.sockets[0].sentMessages;
+      const press = (type: string, pointerId = 1) => {
+        slot.dispatchEvent(new PointerEvent(type, { pointerId, button: 0, bubbles: true }));
+        harness.fixture.detectChanges();
+      };
+      return { ...harness, slot, messages, press };
+    }
+
+    const DOWN = '{"type":"keyDown","keys":["SHIFT","C"]}';
+    const UP = '{"type":"keyUp","keys":["SHIFT","C"]}';
+
+    it('keeps the keys down until the finger lifts and swallows the click', async () => {
+      const { press, messages, slot } = await setupHold();
+      const button = slot.querySelector('button')!;
+
+      press('pointerdown');
+      expect(messages).toEqual([DOWN]);
+      expect(button.classList).toContain('control-button--held');
+
+      press('pointerup');
+      press('lostpointercapture');
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      expect(messages).toEqual([DOWN, UP]);
+      expect(button.classList).not.toContain('control-button--held');
+    });
+
+    it('renews the hold every second so the PC knows the device is still there', async () => {
+      vi.useFakeTimers();
+      try {
+        const { press, messages } = await setupHold();
+        press('pointerdown');
+        vi.advanceTimersByTime(2000);
+        press('pointerup');
+        vi.advanceTimersByTime(2000);
+        expect(messages.filter((message) => message.includes('"key'))).toEqual([
+          DOWN,
+          DOWN,
+          DOWN,
+          UP,
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([
+      ['pointercancel', ({ press }: Hold) => press('pointercancel')],
+      ['window blur', () => window.dispatchEvent(new Event('blur'))],
+      ['page hidden', () => window.dispatchEvent(new Event('pagehide'))],
+      ['profile change', ({ layout }: Hold) => layout.createProfile('Spiel', true)],
+      ['editing', ({ fixture }: Hold) => fixture.componentRef.setInput('editMode', true)],
+      ['tab change', ({ fixture }: Hold) => fixture.destroy()],
+    ])('releases the keys on %s', async (_name, interrupt) => {
+      const hold = await setupHold();
+      hold.press('pointerdown');
+
+      interrupt(hold);
+      if (!hold.fixture.componentRef.hostView.destroyed) {
+        hold.fixture.detectChanges();
+      }
+
+      expect(hold.messages).toEqual([DOWN, UP]);
+    });
+
+    type Hold = Awaited<ReturnType<typeof setupHold>>;
+
+    it('holds two buttons at once and sends keyUp for shared keys only once', async () => {
+      const { layout, press, messages, fixture } = await setupHold();
+      const remote = TestBed.inject(RemoteService);
+      expect(layout.layout().customButtons).toHaveLength(1);
+
+      press('pointerdown');
+      remote.holdKeys('other', { type: 'hotkey', keys: ['SHIFT', 'C'] });
+      remote.holdKeys('gas', { type: 'key', keys: ['W'] });
+      press('pointerup');
+      expect(messages).not.toContain(UP);
+
+      remote.releaseKeys('other');
+      remote.releaseKeys('gas');
+      expect(messages.slice(-2)).toEqual([UP, '{"type":"keyUp","keys":["W"]}']);
+      fixture.destroy();
+    });
+
+    it('follows the keyboard and only taps for a click without a pointer', async () => {
+      const { slot, messages, fixture } = await setupHold();
+      const button = slot.querySelector('button')!;
+      const key = (type: string, init: KeyboardEventInit = {}) =>
+        button.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true, ...init }));
+
+      key('keydown');
+      key('keydown', { repeat: true });
+      key('keyup');
+      expect(messages).toEqual([DOWN, UP]);
+
+      button.click();
+      fixture.detectChanges();
+      expect(messages.at(-1)).toBe('{"type":"hotkey","keys":["SHIFT","C"]}');
+    });
+
+    it('stays silent when the connection is gone at release', async () => {
+      const { press, messages, sockets } = await setupHold();
+      press('pointerdown');
+      sockets[0].readyState = 3;
+      press('pointerup');
+
+      expect(messages).toEqual([DOWN]);
+      expect(TestBed.inject(RemoteService).lastError()).toBeNull();
+    });
+  });
 });
 
 async function setupCanvas(editMode: boolean): Promise<CanvasHarness> {

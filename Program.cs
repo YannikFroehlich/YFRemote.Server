@@ -595,6 +595,8 @@ internal static class Program
         builder.Services.AddSingleton<LayoutStore>();
         builder.Services.AddSingleton<PairingService>();
         builder.Services.AddHostedService<NetworkDiscoveryResponder>();
+        builder.Services.AddSingleton<AutomationService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<AutomationService>());
 
         configureServices?.Invoke(builder.Services);
 
@@ -664,6 +666,7 @@ internal static class Program
         app.MapFileEndpoints();
         app.MapClipboardEndpoints();
         app.MapLayoutEndpoints();
+        app.MapAutomationEndpoints();
         app.MapMediaEndpoints();
         app.MapLaunchEndpoints();
         app.MapWindowEndpoints();

@@ -535,6 +535,143 @@ export const TRANSLATIONS = {
   'settings.group.backup': { de: 'Abgleich und Sicherung', en: 'Sync and backup' },
   'settings.server.change': { de: 'Anderer Server', en: 'Other server' },
   'settings.server.connect': { de: 'Verbinden', en: 'Connect' },
+  'settings.category.automations': { de: 'Automatik', en: 'Automation' },
+  'automations.title': {
+    de: 'Automatik',
+    en: 'Automation',
+  },
+  'automations.hint': {
+    de: 'Der PC startet diese Makros selbst, auch ohne verbundenes Handy. YFRemote muss dort laufen.',
+    en: 'The PC starts these macros on its own, even without a connected phone. YFRemote has to be running there.',
+  },
+  'automations.loading': {
+    de: 'Lädt …',
+    en: 'Loading …',
+  },
+  'automations.empty': {
+    de: 'Noch keine Automatik angelegt.',
+    en: 'No automation yet.',
+  },
+  'automations.noMacros': {
+    de: 'Lege zuerst über „Layout bearbeiten“ einen eigenen Button oder ein Makro an.',
+    en: 'First create a custom button or macro with “Edit layout”.',
+  },
+  'automations.unavailable': {
+    de: 'Dieser PC bietet die Automatik nicht an. Sie braucht die aktuelle YFRemote-Version.',
+    en: 'This PC does not offer automation. It needs the current YFRemote version.',
+  },
+  'automations.add': {
+    de: 'Neue Automatik',
+    en: 'New automation',
+  },
+  'automations.confirmDelete': {
+    de: 'Automatik wirklich löschen?',
+    en: 'Really delete this automation?',
+  },
+  'automations.error': {
+    de: 'Die Änderung wurde nicht gespeichert.',
+    en: 'The change was not saved.',
+  },
+  'automations.name': {
+    de: 'Name',
+    en: 'Name',
+  },
+  'automations.macro': {
+    de: 'Makro',
+    en: 'Macro',
+  },
+  'automations.macro.keep': {
+    de: 'Gespeicherter Ablauf',
+    en: 'Saved steps',
+  },
+  'automations.macro.hint': {
+    de: 'Der Ablauf wird kopiert. Änderst du den Button später, wähle ihn hier neu aus.',
+    en: 'The steps are copied. If you change the button later, select it here again.',
+  },
+  'automations.trigger': {
+    de: 'Auslöser',
+    en: 'Trigger',
+  },
+  'automations.trigger.time': {
+    de: 'Uhrzeit',
+    en: 'Time of day',
+  },
+  'automations.trigger.appStarted': {
+    de: 'Programm startet',
+    en: 'App starts',
+  },
+  'automations.trigger.appEnded': {
+    de: 'Programm endet',
+    en: 'App ends',
+  },
+  'automations.trigger.deviceConnected': {
+    de: 'Gerät verbindet sich',
+    en: 'Device connects',
+  },
+  'automations.trigger.unlocked': {
+    de: 'PC wird entsperrt',
+    en: 'PC is unlocked',
+  },
+  'automations.time': {
+    de: 'Uhrzeit (am PC)',
+    en: 'Time (on the PC)',
+  },
+  'automations.days': {
+    de: 'Wochentage',
+    en: 'Weekdays',
+  },
+  'automations.everyDay': {
+    de: 'Täglich',
+    en: 'Every day',
+  },
+  'automations.app': {
+    de: 'Programm',
+    en: 'App',
+  },
+  'automations.device': {
+    de: 'Gerät',
+    en: 'Device',
+  },
+  'automations.anyDevice': {
+    de: 'Jedes Gerät',
+    en: 'Any device',
+  },
+  'automations.unknownDevice': {
+    de: 'entkoppeltes Gerät',
+    en: 'unpaired device',
+  },
+  'automations.lockLoop': {
+    de: 'Beim Entsperren darf das Makro den PC nicht wieder sperren.',
+    en: 'A macro that runs on unlock must not lock the PC again.',
+  },
+  'automations.lastRun': {
+    de: 'zuletzt {{time}}',
+    en: 'last run {{time}}',
+  },
+  'automations.lastRunFailed': {
+    de: 'zuletzt {{time}} abgebrochen',
+    en: 'stopped with an error {{time}}',
+  },
+  'automations.describe.time': {
+    de: '{{days}}, {{time}} Uhr',
+    en: '{{days}}, {{time}}',
+  },
+  'automations.describe.appStarted': {
+    de: 'Wenn {{app}} startet',
+    en: 'When {{app}} starts',
+  },
+  'automations.describe.appEnded': {
+    de: 'Wenn {{app}} endet',
+    en: 'When {{app}} ends',
+  },
+  'automations.describe.device': {
+    de: 'Wenn sich {{device}} verbindet',
+    en: 'When {{device}} connects',
+  },
+  'automations.describe.anyDevice': {
+    de: 'Wenn sich ein Gerät verbindet',
+    en: 'When a device connects',
+  },
   'settings.category.connection': { de: 'Verbindung', en: 'Connection' },
   'settings.category.controls': { de: 'Bedienung', en: 'Controls' },
   'settings.category.tabs': { de: 'Tabs', en: 'Tabs' },

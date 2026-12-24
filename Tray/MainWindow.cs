@@ -15,6 +15,7 @@ internal sealed class MainWindow : Form
     internal const string ControlPageId = "control";
     internal const string PcPageId = "pc";
     internal const string SettingsPageId = "settings";
+    private const string AutomationsPageId = "automations";
     private const string NotificationsPageId = "notifications";
     private const string ExtensionsPageId = "extensions";
 
@@ -48,6 +49,7 @@ internal sealed class MainWindow : Form
     private readonly Label gamepadDriverStatus;
     private readonly Label displayDriverStatus;
     private readonly PillButton updateButton;
+    private readonly TableLayoutPanel automationRows;
     private readonly System.Windows.Forms.Timer refreshTimer;
 
     private readonly Font headerFont = new("Segoe UI Semibold", 8F);
@@ -55,6 +57,7 @@ internal sealed class MainWindow : Form
     private readonly Font badgeFont = new("Segoe UI Semibold", 8.5F);
 
     private string shownDevicesKey = string.Empty;
+    private string? shownAutomationsKey;
     private string shownQrPayload = string.Empty;
     private int hoveredRow = -1;
 
@@ -300,6 +303,21 @@ internal sealed class MainWindow : Form
             Row(
                 new PillButton("YFRemote beenden", ButtonKind.Danger, tray.ExitApplication),
                 Theme.Hint("Beendet den Server. Andere Geräte können diesen PC dann nicht mehr steuern.", 420))));
+        automationRows = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            Margin = new Padding(0)
+        };
+        automationRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        AddPage(content, AutomationsPageId, "Automatik", "\uE823", Page(
+            "Automatik",
+            "Makros, die dieser PC selbst startet - nach Zeitplan oder wenn etwas passiert.",
+            new Card("Makros",
+                Theme.Hint("Anlegen und ändern geht am Handy unter Einstellungen → Automatik.", 640),
+                automationRows)));
         AddPage(content, NotificationsPageId, "Meldungen", "\uEA8F", Page(
             "Meldungen",
             "Welche Meldungen YFRemote unten rechts am Bildschirm anzeigt.",
@@ -582,6 +600,7 @@ internal sealed class MainWindow : Form
         updateButton.Enabled = updateEnabled;
 
         RefreshDevices();
+        RefreshAutomations();
     }
 
     private static void ShowDriverState(Label status, Button install, string driver, bool missing)
@@ -759,6 +778,96 @@ internal sealed class MainWindow : Form
         (TrayNotification.ShutdownTimer, "Ausschalt-Timer", "Ein Gerät plant Herunterfahren, Ruhemodus oder Bildschirm aus."),
         (TrayNotification.Confirmations, "Bestätigungen", "Rückmeldung auf eigene Aktionen wie \"PIN kopiert\"."),
     ];
+
+    // Nur bei einer Aenderung neu gebaut, sonst verloere der Schalter jede Sekunde den Fokus.
+    private void RefreshAutomations()
+    {
+        var entries = tray.Automations.List()
+            .Select(automation => (Automation: automation, Description: DescribeAutomation(automation)))
+            .ToList();
+        var key = string.Join('\n', entries.Select(entry =>
+            $"{entry.Automation.Id}|{entry.Automation.Name}|{entry.Automation.Enabled}|{entry.Description}"));
+        if (key == shownAutomationsKey)
+        {
+            return;
+        }
+
+        shownAutomationsKey = key;
+        automationRows.SuspendLayout();
+        var previous = automationRows.Controls.Cast<Control>().ToList();
+        automationRows.Controls.Clear();
+        automationRows.RowStyles.Clear();
+        previous.ForEach(control => control.Dispose());
+        Theme.AddRows(automationRows, entries.Count == 0
+            ? [Theme.Hint("Noch kein Makro angelegt.", 640)]
+            : [.. entries.SelectMany(entry => AutomationControls(entry.Automation, entry.Description))]);
+        automationRows.ResumeLayout();
+    }
+
+    private Control[] AutomationControls(Automation automation, string description)
+    {
+        var toggle = new ToggleSwitch(automation.Name!, description) { Checked = automation.Enabled };
+        // Erst nach dem Klick neu aufbauen: RefreshAutomations gibt den Schalter frei.
+        toggle.Click += (_, _) => ChangeAutomation(() => tray.Automations.SetEnabled(automation.Id, toggle.Checked));
+        return
+        [
+            toggle,
+            Row(new PillButton("Löschen", ButtonKind.Danger, () =>
+            {
+                if (MessageDialog.Show(this, $"Das Makro \"{automation.Name}\" löschen?", "YFRemote",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    ChangeAutomation(() => tray.Automations.Remove(automation.Id));
+                }
+            }))
+        ];
+    }
+
+    private void ChangeAutomation(Action change)
+    {
+        try
+        {
+            change();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageDialog.Show(this, $"Die Änderung konnte nicht gespeichert werden.\n\n{exception.Message}", "YFRemote",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        shownAutomationsKey = null;
+        BeginInvoke(RefreshAutomations);
+    }
+
+    private string DescribeAutomation(Automation automation)
+    {
+        var trigger = automation.Trigger!;
+        var text = trigger.Type switch
+        {
+            "time" => $"{DescribeDays(trigger.Days!)} um {trigger.Time} Uhr",
+            "appStarted" => $"Wenn {trigger.App} startet",
+            "appEnded" => $"Wenn {trigger.App} endet",
+            "deviceConnected" when trigger.DeviceId is { } id =>
+                $"Wenn sich {pairingService.GetPairedDevices().FirstOrDefault(device => device.Id == id)?.Name ?? "ein entkoppeltes Gerät"} verbindet",
+            "deviceConnected" => "Wenn sich ein Gerät verbindet",
+            _ => "Wenn der PC entsperrt wird"
+        };
+        return tray.Automations.LastRun(automation.Id) is { } run
+            ? $"{text}. Zuletzt {run.At:dd.MM. HH:mm}{(run.Error is null ? string.Empty : ", abgebrochen")}"
+            : text;
+    }
+
+    internal static string DescribeDays(IReadOnlyList<int> days)
+    {
+        // Montag zuerst, 0 ist Sonntag.
+        var sorted = days.Distinct().OrderBy(day => (day + 6) % 7).ToArray();
+        return sorted switch
+        {
+            [1, 2, 3, 4, 5, 6, 0] => "Täglich",
+            [1, 2, 3, 4, 5] => "Montag bis Freitag",
+            _ => string.Join(", ", sorted.Select(day => "SoMoDiMiDoFrSa".Substring(day * 2, 2)))
+        };
+    }
 
     private IEnumerable<Control> NotificationSwitches() => Notifications.Select(entry =>
     {

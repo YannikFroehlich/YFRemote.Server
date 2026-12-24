@@ -32,6 +32,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly IVirtualDisplayService? virtualDisplayService;
     private readonly Icon trayIcon;
     private readonly NotifyIcon notifyIcon;
+
+    internal AutomationService Automations { get; }
+
     private readonly ToolStripMenuItem updateItem;
     private readonly ToolStripMenuItem statusItem;
     private readonly ToolStripMenuItem pinItem;
@@ -86,6 +89,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         gamepadService = app.Services.GetRequiredService<IGamepadService>();
         virtualDisplayService = app.Services.GetService<IVirtualDisplayService>();
         shutdownTimer = app.Services.GetRequiredService<ShutdownTimer>();
+        Automations = app.Services.GetRequiredService<AutomationService>();
         httpsOptions = app.Services.GetRequiredService<HttpsOptions>();
         var scheme = httpsOptions.Enabled ? "https" : "http";
         var port = httpsOptions.Enabled ? httpsOptions.Port : serverOptions.Port;

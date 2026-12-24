@@ -9,8 +9,10 @@ import org.junit.Test
 class NativeCameraStreamerTest {
     @Test
     fun wsUrl_followsTheOrigin() {
-        assertEquals("ws://10.0.0.2:5050/camera/ws?token=a%2Bb", buildCameraWsUrl("http://10.0.0.2:5050", "a+b"))
-        assertEquals("wss://10.0.0.2:5443/camera/ws?token=t", buildCameraWsUrl("https://10.0.0.2:5443", "t"))
+        val url = buildCameraWsUrl("https://10.0.0.2:5443", "a_b-c")!!
+        assertEquals("https://10.0.0.2:5443/camera/ws", url.newBuilder().query(null).build().toString())
+        assertEquals("a_b-c", url.queryParameter("token"))
+        assertNull(buildCameraWsUrl("http://10.0.0.2:5050", "t@evil.example"))
         assertNull(buildCameraWsUrl("http://10.0.0.2:5050", ""))
     }
 

@@ -36,7 +36,7 @@ internal static class CameraEndpoints
         app.Map("/camera/ws", async (HttpContext context) =>
         {
             var token = context.Request.Query["token"].ToString();
-            if (await RequestGuards.AuthorizeStreamSocketAsync(context, token, Permission) is not { } deviceId)
+            if (await RequestGuards.AuthorizeStreamSocketAsync(context, "Camera", token, Permission) is not { } deviceId)
             {
                 return;
             }

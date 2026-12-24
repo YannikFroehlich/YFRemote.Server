@@ -146,6 +146,8 @@ class RemoteWebActivity : Activity() {
                     if (pageOrigin != origin) {
                         stopNativeMic()
                     }
+                    // Auch beim Neuladen: die neue Seite weiss nichts von der laufenden Kamera.
+                    stopNativeCamera()
                 }
 
                 override fun onPageFinished(view: WebView, url: String) = copyToken()

@@ -18,10 +18,11 @@ import android.util.Base64
 import android.util.Size
 import android.view.OrientationEventListener
 import java.io.ByteArrayOutputStream
-import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.security.cert.X509Certificate
 import kotlin.math.abs
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -295,10 +296,15 @@ internal class NativeCameraStreamer(
     }
 }
 
-internal fun buildCameraWsUrl(origin: String, token: String): String? {
-    val normalized = normalizeOrigin(origin) ?: return null
-    if (token.isBlank() || !normalized.startsWith("http")) return null
-    return "ws${normalized.removePrefix("http")}/camera/ws?token=${URLEncoder.encode(token, "UTF-8")}"
+/** Das Token kommt aus der Seite (JavaScript-Bruecke) und darf die Adresse nicht veraendern: nur das
+ *  Format von PairingService, und HttpUrl setzt es als Parameter. OkHttp macht aus http(s) ws(s). */
+internal fun buildCameraWsUrl(origin: String, token: String): HttpUrl? {
+    if (!token.matches(Regex("[A-Za-z0-9_-]{1,200}"))) return null
+    return origin.toHttpUrlOrNull()?.newBuilder()
+        ?.encodedPath("/camera/ws")
+        ?.query(null)
+        ?.addQueryParameter("token", token)
+        ?.build()
 }
 
 /** 1280x720 oder die naechstliegende 16:9-Groesse, sonst irgendeine nahe daran. */

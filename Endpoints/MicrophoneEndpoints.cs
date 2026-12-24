@@ -40,7 +40,7 @@ internal static class MicrophoneEndpoints
         {
             var token = context.Request.Query["token"].ToString();
             var pairing = context.RequestServices.GetRequiredService<PairingService>();
-            if (await RequestGuards.AuthorizeStreamSocketAsync(context, token, DevicePermissions.Screen) is not { } deviceId)
+            if (await RequestGuards.AuthorizeStreamSocketAsync(context, "Microphone", token, DevicePermissions.Screen) is not { } deviceId)
             {
                 return;
             }

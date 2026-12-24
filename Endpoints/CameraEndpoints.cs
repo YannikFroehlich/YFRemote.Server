@@ -35,7 +35,9 @@ internal static class CameraEndpoints
         // Jede Nachricht ist ein Byte Drehung (0-3 Vierteldrehungen) und dahinter ein JPEG.
         app.Map("/camera/ws", async (HttpContext context) =>
         {
-            var token = context.Request.Query["token"].ToString();
+            // Die Android-App schickt das Token im Header, damit es in keiner Adresse steht; ein
+            // Browser-WebSocket kann keine Header setzen.
+            var token = RequestGuards.GetBearerToken(context.Request) ?? context.Request.Query["token"].ToString();
             if (await RequestGuards.AuthorizeStreamSocketAsync(context, "Camera", token, Permission) is not { } deviceId)
             {
                 return;

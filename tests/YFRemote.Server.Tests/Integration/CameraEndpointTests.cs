@@ -78,7 +78,9 @@ public sealed class CameraEndpointTests
     public async Task Unpairing_EndsTheStream()
     {
         using var socket = new ClientWebSocket();
-        await socket.ConnectAsync(StreamUri(Pair(DevicePermissions.All)), CancellationToken.None);
+        // Wie die Android-App: Token im Header statt in der Adresse.
+        socket.Options.SetRequestHeader("Authorization", $"Bearer {Pair(DevicePermissions.All)}");
+        await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/camera/ws"), CancellationToken.None);
         app.Services.GetRequiredService<YFRemote.Server.WebSockets.WebSocketConnectionRegistry>()
             .CloseConnections(app.Services.GetRequiredService<PairingService>().GetPairedDevices()[0].Id);
 

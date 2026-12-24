@@ -114,7 +114,7 @@ feature.
   `PUT` creates or replaces (64 KB, `413` above; `400` with `error` for an invalid one), `DELETE`
   answers `404` for an unknown id.
 - `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use);
-  `/camera/ws?token=...` (`CameraEndpoints`) takes the phone's camera pictures, one binary message each:
+  `/camera/ws` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
   one byte with the clockwise quarter turns, then a JPEG (at most 4 MB and 4096 pixels per side). Both
   need `Screen`, like `/microphone/*`, and exist where `/health` reports `camera: true` (Windows). `503`
   with `camera-missing` or `camera-busy`; the socket closes with 1007 for anything that is not a JPEG.

@@ -127,10 +127,14 @@ internal class NativeCameraStreamer(
     }
 
     private fun connect() {
-        val url = buildCameraWsUrl(origin, token) ?: return close("no-connection")
+        val url = cameraUrl(origin) ?: return close("no-connection")
         val http = streamHttpClient(ca).also { client = it }
         socket = http.newWebSocket(
-            Request.Builder().url(url).header("Origin", origin).build(),
+            Request.Builder()
+                .url(url)
+                .header("Origin", origin)
+                .header("Authorization", "Bearer $token")
+                .build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) = run(::openCamera)
 
@@ -296,16 +300,9 @@ internal class NativeCameraStreamer(
     }
 }
 
-/** Das Token kommt aus der Seite (JavaScript-Bruecke) und darf die Adresse nicht veraendern: nur das
- *  Format von PairingService, und HttpUrl setzt es als Parameter. OkHttp macht aus http(s) ws(s). */
-internal fun buildCameraWsUrl(origin: String, token: String): HttpUrl? {
-    if (!token.matches(Regex("[A-Za-z0-9_-]{1,200}"))) return null
-    return origin.toHttpUrlOrNull()?.newBuilder()
-        ?.encodedPath("/camera/ws")
-        ?.query(null)
-        ?.addQueryParameter("token", token)
-        ?.build()
-}
+/** OkHttp macht aus http(s) selbst ws(s). */
+internal fun cameraUrl(origin: String): HttpUrl? =
+    origin.toHttpUrlOrNull()?.newBuilder()?.encodedPath("/camera/ws")?.query(null)?.build()
 
 /** 1280x720 oder die naechstliegende 16:9-Groesse, sonst irgendeine nahe daran. */
 internal fun chooseCameraSize(sizes: List<Pair<Int, Int>>): Pair<Int, Int>? =

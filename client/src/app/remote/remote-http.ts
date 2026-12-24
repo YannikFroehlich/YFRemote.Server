@@ -1,3 +1,4 @@
+import { Automation, AutomationList, parseAutomationList } from './automations';
 import { RemotePreferences } from './remote-preferences';
 import { inject, signal } from '@angular/core';
 import {
@@ -362,6 +363,37 @@ export abstract class RemoteHttp extends RemotePreferences {
       active: data['active'] === true,
       inputName: typeof data['inputName'] === 'string' ? data['inputName'] : null,
     };
+  }
+
+  /** Die Makros, die der PC selbst startet; `null` bei einem Server ohne sie. */
+  async readAutomations(): Promise<AutomationList | null> {
+    return parseAutomationList(await this.readJson('/automations'));
+  }
+
+  saveAutomation({ id, name, enabled, trigger, steps }: Automation): Promise<boolean> {
+    return this.sendJson('PUT', `/automations/${id}`, { name, enabled, trigger, steps });
+  }
+
+  deleteAutomation(id: string): Promise<boolean> {
+    return this.sendJson('DELETE', `/automations/${id}`);
+  }
+
+  private async sendJson(method: string, path: string, body?: unknown): Promise<boolean> {
+    const token = this.pairing.token();
+    if (token === null) {
+      return false;
+    }
+
+    try {
+      const response = await this.fetchFn(`${getServerHttpBaseUrl(this.serverLocation)}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
   }
 
   protected async readJson(path: string): Promise<Record<string, unknown> | null> {

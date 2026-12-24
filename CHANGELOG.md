@@ -21,6 +21,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Automation: the PC runs macros on its own, without a connected phone - at a time on chosen
+  weekdays, when an app starts or ends, when a device connects, or when the PC is unlocked. Create
+  them in the app under Settings > "Automatik"; the YFRemote window on the PC lists them on a new
+  page, where they can be switched off or deleted. Needs full access.
+
 ## [2.88.1] - 2026-12-23
 
 ### Fixed

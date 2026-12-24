@@ -326,6 +326,9 @@ new component the same, unless everything its template reads is a signal or an i
      performs a full-page navigation instead of attempting a cross-origin socket connection. Its
      content is split into categories (`category` signal, one `@case` each), so a control exists
      in the DOM only while its category is open - a test has to click the category first.
+   - `AutomationsComponent` (settings category "Automatik", a lazy chunk) lists, creates and switches the
+     macros the PC starts itself (`automations.ts`, `RemoteService.readAutomations`/`saveAutomation`/
+     `deleteAutomation`). It copies the steps of a custom button; later edits of the button do not follow.
    - Tab bar: `view-tabs.ts` holds every tab's label and icon (`VIEW_TAB_DETAILS`) and the
      per-device order and hidden tabs (`yfremote.viewTabs`; `normalizeViewTabSettings` appends tabs
      a stored order doesn't know yet and never hides `remote`, the fallback tab). Without a stored

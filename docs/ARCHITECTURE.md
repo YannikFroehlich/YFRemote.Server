@@ -698,6 +698,9 @@ content back. The text carries the marker that keeps it out of the clipboard his
 `WindowsClipboardService.ChangeCount` hides these changes from the sync. It types as before when nobody
 fetches the text within 2 s (some games, the lock screen), when the clipboard holds something marked as
 confidential, or when its content could not be restored (files that exist only inside the source program).
+Checked on 2026-12-25 on a GitHub Windows runner with 480 characters in Notepad, Edge, Chrome, the console
+window and Windows Terminal (0.5 s each, clipboard back as before) and in a text box without paste (typed).
+Remote Desktop windows are unverified.
 `WindowsGamepadService`
 uses the ViGEmBus driver via `Nefarius.ViGEm.Client` and caps at 4 controllers (XInput slots). The
 driver needs admin rights and is not bundled with the per-user Velopack install: without it

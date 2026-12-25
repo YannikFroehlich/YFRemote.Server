@@ -199,6 +199,7 @@ Client (from `client/`):
 ```powershell
 cd client
 npm ci
+npm run format:check
 npm test -- --watch=false
 npm run build
 ```
@@ -207,6 +208,8 @@ Server (from the repository root):
 
 ```powershell
 dotnet restore
+dotnet format whitespace YFRemote.Server.csproj --verify-no-changes
+dotnet format whitespace tests\YFRemote.Server.Tests\YFRemote.Server.Tests.csproj --verify-no-changes
 dotnet test tests\YFRemote.Server.Tests\YFRemote.Server.Tests.csproj --configuration Release
 dotnet build --configuration Release
 ```
@@ -222,12 +225,18 @@ Merging to `main` triggers a release automatically. Nothing else is required —
 covers Client-only changes too, because the Client lives in this repository.
 
 `.github/workflows/ci.yml` runs on every pull request with four jobs: `build-and-test`
-(restores, builds, and tests the Server on `windows-latest`), `client` (`npm ci`, Client
-tests, and the Client production build on `ubuntu-latest`), `linux` (the `net10.0` Server build
+(restores, checks the C# whitespace format, builds, and tests the Server on `windows-latest`),
+`client` (`npm ci`, Prettier check, Client tests, and the Client production build on
+`ubuntu-latest`), `linux` (the `net10.0` Server build
 and tests), and `android` (`gradle -p android assemble testDebugUnitTest`, no signing
 secrets needed). None has a `paths` filter, so all run for every change. The Android SDK setup is
 shared with `release-android` via the composite action `.github/actions/setup-android`, so a fix
 to it (retries, license handling) applies to both.
+
+`.github/dependabot.yml` opens weekly update pull requests into `develop` for NuGet, npm, Gradle
+and the GitHub Actions. GitHub reads that file only from `main`. Two things stay manual: Velopack
+(package and `vpk` version must match, see "Updates and installation") and the Android libraries
+beyond patch versions, which Kotlin 1.9, Gradle 8.7 and compileSdk 34 hold back.
 
 `main` is protected by exactly one required status check, named `build-and-test`. Because that
 check only runs on `pull_request`, a merge into `main` has to go through a pull request. The

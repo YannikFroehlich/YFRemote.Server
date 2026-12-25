@@ -23,10 +23,16 @@ describe('PresentationComponent', () => {
             setItem: (key: string, value: string) => storage.set(key, value),
           },
         },
-        { provide: REMOTE_VIBRATE, useValue: (pattern: VibratePattern) => vibrations.push(pattern) },
+        {
+          provide: REMOTE_VIBRATE,
+          useValue: (pattern: VibratePattern) => vibrations.push(pattern),
+        },
         {
           provide: RemoteService,
-          useValue: { mouseSensitivity: () => 1, sendAction: (action: RemoteAction) => sent.push(action) },
+          useValue: {
+            mouseSensitivity: () => 1,
+            sendAction: (action: RemoteAction) => sent.push(action),
+          },
         },
         {
           provide: MediaBridgeService,

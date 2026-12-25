@@ -44,7 +44,13 @@ describe('MediaBridgeService', () => {
     const { remote, calls } = setup();
     expect(calls).toEqual(['clear', 'cover ', 'capture true']);
 
-    remote.mediaStatus.set({ type: 'media', muted: false, playing: true, title: 'Song', position: 3 });
+    remote.mediaStatus.set({
+      type: 'media',
+      muted: false,
+      playing: true,
+      title: 'Song',
+      position: 3,
+    });
     remote.mediaCover.set('data:image/png;base64,AA==');
     TestBed.tick();
     remote.mediaStatus.set({ type: 'media', muted: false, playing: false });

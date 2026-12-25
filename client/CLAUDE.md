@@ -62,7 +62,8 @@ new component the same, unless everything its template reads is a signal or an i
    is on. Owns reconnect-with-backoff logic (`RECONNECT_DELAYS_MS`) and transient-error
    display (`ERROR_VISIBLE_MS`). Every step in a multi-step macro carries a connection-local
    `requestId`; `runSteps` advances only after the matching successful server response and stops
-   on rejection, disconnect, or a five-second acknowledgement timeout. Single actions remain
+   on rejection, disconnect, or a five-second acknowledgement timeout. A second multi-step macro
+   waits until the running one has ended, so their keys never mix. Single actions remain
    fire-and-forget and use the compact existing message format. It is injected everywhere else
    that needs connection state or wants to send an action — components never touch `WebSocket`
    or `localStorage` directly.

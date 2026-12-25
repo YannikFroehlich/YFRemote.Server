@@ -27,6 +27,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
   resolution), the "Bildschirm" tab could stay on single images until it was opened again. Those need
   more Wi-Fi and processor time than the video. The tab now returns to the video on its own. The same
   goes for the second monitor and the drawing tablet.
+- Own buttons: two quick taps on a macro ran it twice at the same time, which could mix up its keys.
+  A second macro now waits until the running one has finished. This also applies to voice commands,
+  home screen widgets and quick settings tiles.
 
 ## [2.90.0] - 2026-12-24
 

@@ -196,6 +196,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   /** Gehaltene Tasten je Button; der Server laesst sie los, wenn ihre Wiederholung ausbleibt. */
   private readonly heldKeys = new Map<string, readonly string[]>();
   private holdTimer: ReturnType<typeof setInterval> | undefined;
+  private runningMacro: Promise<void> | null = null;
 
   private readonly onVisibilityChange = (): void => {
     if (this.statusSignal() === 'connected') {
@@ -653,10 +654,27 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   }
 
   /** Führt eine Aktionskette sequenziell aus und wartet neben der konfigurierten
-   *  Verzögerung auch auf die Serverbestätigung jedes einzelnen Schritts. */
+   *  Verzögerung auch auf die Serverbestätigung jedes einzelnen Schritts. Zwei Makros zugleich
+   *  mischten ihre Tasten, daher wartet das zweite; ein einzelner Schritt geht sofort raus. */
   async runSteps(steps: readonly MacroStep[]): Promise<void> {
-    const waitForServerConfirmation = steps.length > 1;
     this.hapticPulse();
+    if (steps.length < 2) {
+      return this.executeSteps(steps);
+    }
+
+    const run = this.runningMacro?.then(() => this.executeSteps(steps)) ?? this.executeSteps(steps);
+    this.runningMacro = run;
+    try {
+      await run;
+    } finally {
+      if (this.runningMacro === run) {
+        this.runningMacro = null;
+      }
+    }
+  }
+
+  private async executeSteps(steps: readonly MacroStep[]): Promise<void> {
+    const waitForServerConfirmation = steps.length > 1;
 
     for (const step of steps) {
       if (step.delayMs > 0) {

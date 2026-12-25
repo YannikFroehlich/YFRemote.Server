@@ -322,6 +322,43 @@ describe('RemoteService', () => {
     expect(remote.lastError()).toBe('Taste nicht erlaubt');
   });
 
+  it('runs a second macro only after the first one, single steps at once', async () => {
+    const { remote, sockets } = setupRemoteService();
+    remote.connect();
+    sockets[0].open();
+    const run = (...keys: string[]) =>
+      remote.runSteps(keys.map((key) => ({ action: { type: 'key', keys: [key] }, delayMs: 0 })));
+    const sent = () =>
+      sockets[0].sentMessages.map(
+        (message) => JSON.parse(message) as { requestId?: string; keys: string[] },
+      );
+    const sentKeys = () => sent().map((message) => message.keys[0]);
+    const answer = async (key: string, success = true) => {
+      const requestId = sent().find((message) => message.keys[0] === key)?.requestId;
+      sockets[0].receive(JSON.stringify({ requestId, success }));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    void run('F1', 'F2');
+    void run('F3', 'F4');
+    void run('F5', 'F6');
+    void run('ESC');
+    expect(sentKeys()).toEqual(['F1', 'ESC']);
+
+    await answer('F1');
+    await answer('F2');
+    expect(sentKeys()).toEqual(['F1', 'ESC', 'F2', 'F3']);
+
+    // Auch ein abgelehnter Schritt gibt das naechste Makro frei.
+    await answer('F3', false);
+    expect(sentKeys()).toEqual(['F1', 'ESC', 'F2', 'F3', 'F5']);
+
+    await answer('F5');
+    await answer('F6');
+    void run('F7', 'F8');
+    expect(sentKeys().at(-1)).toBe('F7');
+  });
+
   it('explains input blocked by the UAC prompt instead of showing the raw server error', () => {
     const { remote, sockets } = setupRemoteService();
     remote.connect();

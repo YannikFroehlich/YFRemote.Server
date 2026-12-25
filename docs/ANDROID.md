@@ -211,8 +211,9 @@ point at one device + button id in `ButtonTargets`, chosen in `ButtonPickerActiv
 configure, first tap on an empty tile, or long press via `QS_TILE_PREFERENCES`). A tap starts
 `MediaWidgetService` with `EXTRA_TARGET`, which looks the steps up fresh and runs them through
 `RemoteClient.sendSteps`: one `/ws` connection, each step only after the previous one's `requestId`
-answer, stopping at the first rejection, like the Client's `runSteps`. If Android refuses the
-foreground service from a tile, the tile sends directly. A button only shows up after the remote
+answer, stopping at the first rejection, like the Client's `runSteps`. A second macro for the same
+device waits until the running one has ended. If Android refuses the foreground service from a tile,
+the tile sends directly. A button only shows up after the remote
 was left once (`onPause`), and a deleted button leaves its widget/tile asking for a new choice.
 Devices are added by typing an address or by scanning a connection QR code
 (`zxing-android-embedded`'s `CaptureActivity`, no Google Play services needed):

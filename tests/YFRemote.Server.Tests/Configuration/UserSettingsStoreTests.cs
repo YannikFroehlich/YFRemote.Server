@@ -137,6 +137,19 @@ public sealed class UserSettingsStoreTests
         CollectionAssert.AreEquivalent(new[] { "Started" }, UserSettingsStore.GetDisabledNotifications(filePath).ToArray());
     }
 
+    [TestMethod]
+    public void Updates_AreAutomaticByDefaultAndRememberTheAttemptedVersion()
+    {
+        Assert.IsTrue(UserSettingsStore.GetAutomaticUpdates(filePath));
+        Assert.IsNull(UserSettingsStore.GetAttemptedUpdate(filePath));
+
+        UserSettingsStore.SetAutomaticUpdates(filePath, enabled: false);
+        UserSettingsStore.SetAttemptedUpdate(filePath, "2.92.0");
+
+        Assert.IsFalse(UserSettingsStore.GetAutomaticUpdates(filePath));
+        Assert.AreEqual("2.92.0", UserSettingsStore.GetAttemptedUpdate(filePath));
+    }
+
     private bool ReadHttpsEnabled()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(filePath));

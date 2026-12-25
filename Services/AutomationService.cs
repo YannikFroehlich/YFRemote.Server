@@ -58,9 +58,16 @@ public sealed class AutomationService(
     private readonly Dictionary<Guid, DateTimeOffset> disconnectedAt = [];
     private readonly Dictionary<Guid, (DateTimeOffset At, string? Error)> lastRuns = [];
     private readonly Dictionary<int, (string Process, string? Description)> knownProcesses = [];
+    private DateTimeOffset restartedAt = DateTimeOffset.MinValue;
     private IReadOnlyList<Automation>? automations;
     private HashSet<string>? runningApps;
     private DateTime? lastTimeCheck;
+
+    public bool IsRunning => runLock.CurrentCount == 0;
+
+    // Nach einem Update oder einer neuen Einstellung verbinden sich alle Geraete neu. Das ist wie ein
+    // WLAN-Aussetzer kein "Gerät verbunden".
+    public void AfterRestart() => restartedAt = timeProvider.GetUtcNow();
 
     public IReadOnlyList<Automation> List()
     {
@@ -337,7 +344,7 @@ public sealed class AutomationService(
     {
         lock (gate)
         {
-            if (disconnectedAt.TryGetValue(deviceId, out var since) && timeProvider.GetUtcNow() - since < ReconnectGrace)
+            if (timeProvider.GetUtcNow() - disconnectedAt.GetValueOrDefault(deviceId, restartedAt) < ReconnectGrace)
             {
                 return;
             }

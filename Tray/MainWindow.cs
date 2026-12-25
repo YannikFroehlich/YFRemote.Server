@@ -44,6 +44,7 @@ internal sealed class MainWindow : Form
     private readonly ToggleSwitch httpsSwitch;
     private readonly ToggleSwitch startWithWindowsSwitch;
     private readonly ToggleSwitch secureDesktopSwitch;
+    private readonly ToggleSwitch automaticUpdatesSwitch;
     private readonly PillButton gamepadDriverButton;
     private readonly PillButton displayDriverButton;
     private readonly Label gamepadDriverStatus;
@@ -216,7 +217,7 @@ internal sealed class MainWindow : Form
         secureDesktopSwitch = new ToggleSwitch(
             "Sperrbildschirm und UAC vom Handy bedienen",
             WindowsSecureDesktop.IsAvailable
-                ? "Ein Windows-Dienst zeigt und bedient beides, dazu Admin-Fenster wie den Task-Manager. Einrichten braucht einmal Adminrechte."
+                ? "Ein Windows-Dienst zeigt und bedient beides, dazu Admin-Fenster wie den Task-Manager. Er installiert auch YFRemote-Updates ohne Windows-Abfrage. Einrichten braucht einmal Adminrechte."
                 : "Nur bei Installation für alle Benutzer (MSI unter \"Program Files\") verfügbar.")
         {
             Enabled = WindowsSecureDesktop.IsAvailable
@@ -242,6 +243,11 @@ internal sealed class MainWindow : Form
             deviceFullscreenSwitch.Checked = tray.ChangeDeviceFullscreen(deviceFullscreenSwitch.Checked);
 
         updateButton = new PillButton(string.Empty, ButtonKind.Primary, () => _ = tray.HandleUpdateClickAsync());
+        automaticUpdatesSwitch = new ToggleSwitch(
+            "Updates automatisch installieren",
+            "Sobald kein Gerät verbunden und kein YFRemote-Fenster offen ist. Bei Installation für alle Benutzer nur mit dem Windows-Dienst oben, sonst fragt Windows jedes Mal nach Adminrechten.");
+        automaticUpdatesSwitch.Click += (_, _) =>
+            automaticUpdatesSwitch.Checked = tray.ChangeAutomaticUpdates(automaticUpdatesSwitch.Checked);
 
         var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
         AddPage(content, ControlPageId, "Fernzugriff", "", Page(
@@ -299,6 +305,7 @@ internal sealed class MainWindow : Form
             new Card("Fernzugriff", deviceFullscreenSwitch),
             new Card("Updates",
                 Theme.Hint($"Installiert ist v{tray.Version}. YFRemote sucht alle 6 Stunden selbst nach Updates."),
+                automaticUpdatesSwitch,
                 Row(updateButton)),
             Row(
                 new PillButton("YFRemote beenden", ButtonKind.Danger, tray.ExitApplication),
@@ -598,6 +605,8 @@ internal sealed class MainWindow : Form
         var (updateText, updateEnabled) = tray.UpdateState;
         updateButton.Text = updateText;
         updateButton.Enabled = updateEnabled;
+        automaticUpdatesSwitch.Enabled = tray.CanUpdateAutomatically;
+        automaticUpdatesSwitch.Checked = tray.CanUpdateAutomatically && UserSettingsStore.GetAutomaticUpdates();
 
         RefreshDevices();
         RefreshAutomations();

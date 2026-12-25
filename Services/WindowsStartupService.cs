@@ -11,6 +11,9 @@ internal static class WindowsStartupService
     // Beim Windows-Start bleibt YFRemote im Infobereich; jeder andere Start oeffnet das Fenster.
     internal const string AutostartArgument = "--autostart";
 
+    // Damit startet der Updater YFRemote nach einem Update.
+    internal const string AfterUpdateArgument = "--after-update";
+
     public static bool IsAvailable => GetLauncherPath() is not null;
 
     public static bool IsEnabled()

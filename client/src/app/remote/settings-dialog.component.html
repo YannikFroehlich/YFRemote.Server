@@ -637,6 +637,12 @@
               </section>
             }
 
+            @if (layoutSync.supported()) {
+              @defer (on immediate) {
+                <app-pc-update />
+              }
+            }
+
             <section class="setting-group">
               <h3>{{ i18n.t('settings.device.eyebrow') }}</h3>
               <div class="setting-group__card setting-block">

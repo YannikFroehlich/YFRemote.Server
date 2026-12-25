@@ -13,6 +13,7 @@ import { ButtonLayoutService } from './button-layout.service';
 import { normalizeProfileView, PROFILE_VIEWS, ProfileView } from './button-layout-profiles';
 import { FILE_SAVER } from './file-transfer.service';
 import { LayoutSyncService } from './layout-sync.service';
+import { PcUpdateComponent } from './pc-update.component';
 import { REMOTE_ICON_PATHS } from './remote-icons';
 import { ServerConfig } from './remote.models';
 import { REMOTE_CAN_VIBRATE, RemoteService } from './remote.service';
@@ -53,6 +54,7 @@ type SettingsCategory =
   selector: 'app-settings-dialog',
   imports: [
     AutomationsComponent,
+    PcUpdateComponent,
     ReactiveFormsModule,
     ReloadHintComponent,
     SettingSwitchComponent,

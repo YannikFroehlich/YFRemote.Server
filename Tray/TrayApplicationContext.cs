@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
-using Velopack;
 using YFRemote.Server.Configuration;
 using YFRemote.Server.Diagnostics;
 using YFRemote.Server.Models;
@@ -15,10 +14,11 @@ namespace YFRemote.Server.Tray;
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan AutomaticUpdateInterval = TimeSpan.FromMinutes(5);
     private const string GamepadDriverUrl = "https://github.com/nefarius/ViGEmBus/releases/latest";
     private const string SensorToolUrl = "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/latest";
 
-    private readonly UpdateService updateService = new();
+    private readonly UpdateService updateService;
     private readonly ILogger<TrayApplicationContext> logger;
     private readonly PairingService pairingService;
     private readonly WebSocketConnectionRegistry connectionRegistry;
@@ -46,6 +46,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ShutdownTimer shutdownTimer;
     private readonly System.Windows.Forms.Timer initialUpdateTimer;
     private readonly System.Windows.Forms.Timer periodicUpdateTimer;
+    private readonly System.Windows.Forms.Timer automaticUpdateTimer;
     private readonly Control uiDispatcher = new();
     private readonly CancellationTokenSource offerPipeStop = new();
     private readonly ToolStripMenuItem addressItem;
@@ -56,8 +57,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HttpsOptions httpsOptions;
     private readonly string? authoritySha256;
 
-    private UpdateInfo? availableUpdate;
-    private bool updateOperationRunning;
     private string? balloonFilePath;
     private bool exiting;
     private MainWindow? mainWindow;
@@ -74,9 +73,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal bool DisplayDriverMissing => virtualDisplayService is not null && !virtualDisplayService.IsDriverInstalled;
     internal string StatusText => statusItem.Text ?? string.Empty;
     internal (string Text, bool Enabled) UpdateState => (updateItem.Text ?? string.Empty, updateItem.Enabled);
+    internal bool CanUpdateAutomatically => updateService.CanUpdate && !UpdateService.NeedsConfirmation;
 
-    public TrayApplicationContext(WebApplication app)
+    public TrayApplicationContext(WebApplication app, bool afterUpdate = false)
     {
+        updateService = app.Services.GetRequiredService<UpdateService>();
         serverOptions = app.Services.GetRequiredService<ServerOptions>();
         logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<TrayApplicationContext>();
         pairingService = app.Services.GetRequiredService<PairingService>();
@@ -180,13 +181,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         ringItem = new ToolStripMenuItem("Gerät klingeln lassen");
 
-        updateItem = new ToolStripMenuItem(
-            updateService.CanUpdate
-                ? "Nach Updates suchen..."
-                : "Updates nach Installation verfügbar");
-        updateItem.Enabled = updateService.CanUpdate;
-        updateItem.Visible = !updateService.IsDevBuild;
+        updateItem = new ToolStripMenuItem { Visible = !updateService.IsDevBuild };
         updateItem.Click += async (_, _) => await HandleUpdateClickAsync();
+        RefreshUpdateItem();
+        updateService.Changed += OnUpdateChanged;
+        updateService.ReadyToRestart += OnReadyToRestart;
 
         startWithWindowsItem = new ToolStripMenuItem("Mit Windows starten")
         {
@@ -271,22 +270,49 @@ internal sealed class TrayApplicationContext : ApplicationContext
         initialUpdateTimer.Tick += async (_, _) =>
         {
             initialUpdateTimer.Stop();
-            await CheckForUpdatesAsync(showResult: false);
+            await CheckForUpdatesAsync();
         };
 
         periodicUpdateTimer = new System.Windows.Forms.Timer
         {
             Interval = checked((int)UpdateCheckInterval.TotalMilliseconds)
         };
-        periodicUpdateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(showResult: false);
+        periodicUpdateTimer.Tick += async (_, _) => await CheckForUpdatesAsync();
+
+        automaticUpdateTimer = new System.Windows.Forms.Timer
+        {
+            Interval = checked((int)AutomaticUpdateInterval.TotalMilliseconds)
+        };
+        automaticUpdateTimer.Tick += async (_, _) => await InstallUpdateAutomaticallyAsync();
 
         if (updateService.CanUpdate)
         {
             initialUpdateTimer.Start();
             periodicUpdateTimer.Start();
+            automaticUpdateTimer.Start();
         }
 
-        Notify(TrayNotification.Started, "YFRemote läuft", $"Der Server ist unter {DeviceAddress} erreichbar.");
+        if (afterUpdate && UserSettingsStore.GetAttemptedUpdate() is { } attempted)
+        {
+            if (updateService.HasReached(attempted))
+            {
+                Notify(TrayNotification.Update, "YFRemote aktualisiert", $"Version v{updateService.CurrentVersion} ist installiert.");
+            }
+            else
+            {
+                logger.LogError("The update to v{Version} was not applied.", attempted);
+                Notify(
+                    TrayNotification.Update,
+                    "Update fehlgeschlagen",
+                    $"v{attempted} ließ sich nicht installieren. Es läuft weiter v{updateService.CurrentVersion}.",
+                    ToolTipIcon.Warning);
+            }
+        }
+        else
+        {
+            Notify(TrayNotification.Started, "YFRemote läuft", $"Der Server ist unter {DeviceAddress} erreichbar.");
+        }
+
         _ = WindowsExplorerSendMenu.ListenAsync(
             path => uiDispatcher.BeginInvoke(() =>
             {
@@ -306,6 +332,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (disposing)
         {
+            updateService.Changed -= OnUpdateChanged;
+            updateService.ReadyToRestart -= OnReadyToRestart;
             NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
             offerPipeStop.Cancel();
             offerPipeStop.Dispose();
@@ -324,6 +352,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             mainWindow?.Dispose();
             initialUpdateTimer.Dispose();
             periodicUpdateTimer.Dispose();
+            automaticUpdateTimer.Dispose();
             notifyIcon.Visible = false;
             notifyIcon.ContextMenuStrip?.Dispose();
             notifyIcon.Dispose();
@@ -356,112 +385,79 @@ internal sealed class TrayApplicationContext : ApplicationContext
         mainWindow.Activate();
     }
 
+    // Ein Klick installiert ohne Rueckfrage: YFRemote startet neu und oeffnet sein Fenster wieder.
     internal async Task HandleUpdateClickAsync()
     {
-        if (updateOperationRunning || exiting)
+        if (updateService.AvailableVersion is not null)
         {
-            return;
-        }
-
-        if (availableUpdate is null)
-        {
-            await CheckForUpdatesAsync(showResult: true);
-            return;
-        }
-
-        var update = availableUpdate;
-        var version = update.TargetFullRelease.Version;
-        var answer = MessageDialog.Show(
-            $"YFRemote v{version} wird heruntergeladen und anschließend neu gestartet.\n\nUpdate jetzt installieren?",
-            "YFRemote-Update",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question);
-
-        if (answer != DialogResult.Yes)
-        {
-            return;
-        }
-
-        updateOperationRunning = true;
-        updateItem.Enabled = false;
-        updateItem.Text = $"Update v{version} wird heruntergeladen...";
-
-        try
-        {
-            await updateService.DownloadUpdatesAsync(update, progress =>
+            await updateService.InstallAsync(atPc: true);
+            if (updateService.Error is { } error)
             {
-                if (uiDispatcher.IsDisposed || !uiDispatcher.IsHandleCreated)
-                {
-                    return;
-                }
+                ShowUpdateError("Das Update konnte nicht installiert werden.", error);
+            }
 
-                uiDispatcher.BeginInvoke((Action)(() =>
-                    updateItem.Text = $"Update v{version}: {progress}%"));
-            });
-
-            updateItem.Text = "Update wird installiert...";
-            updateService.ApplyAfterExit(update);
-            ExitApplication();
+            return;
         }
-        catch (Exception exception)
+
+        await CheckForUpdatesAsync();
+        if (updateService.Error is { } checkError)
         {
-            logger.LogError(exception, "Failed to download or install update v{Version}.", version);
-            updateOperationRunning = false;
-            updateItem.Enabled = true;
-            updateItem.Text = $"Neue Version v{version} verfügbar - installieren";
-            ShowUpdateError("Das Update konnte nicht installiert werden.", exception);
+            ShowUpdateError("Die Updatesuche ist fehlgeschlagen.", checkError);
+        }
+        else if (updateService.AvailableVersion is null)
+        {
+            Notify(TrayNotification.Confirmations, "YFRemote ist aktuell", $"Installierte Version: v{updateService.CurrentVersion}");
         }
     }
 
-    private async Task CheckForUpdatesAsync(bool showResult)
+    private async Task CheckForUpdatesAsync()
     {
-        if (!updateService.CanUpdate || updateOperationRunning || exiting)
+        await updateService.CheckAsync();
+        if (updateService.AvailableVersion is { } version && !exiting)
         {
-            return;
+            Notify(
+                TrayNotification.Update,
+                "YFRemote-Update verfügbar",
+                CanUpdateAutomatically && UserSettingsStore.GetAutomaticUpdates()
+                    ? $"Version v{version} wird installiert, sobald YFRemote gerade nicht gebraucht wird."
+                    : $"Version v{version} kann über das Tray-Menü installiert werden.");
         }
+    }
 
-        updateOperationRunning = true;
-        updateItem.Enabled = false;
-        updateItem.Text = "Suche nach Updates...";
-
-        try
+    // Von selbst nur, wenn niemand den Neustart merkt. Jede Version nur einmal: laesst sie sich nicht
+    // einspielen, startet die alte wieder und versuchte es sonst alle fuenf Minuten neu.
+    private async Task InstallUpdateAutomaticallyAsync()
+    {
+        if (updateService is { AvailableVersion: { } version, Error: null }
+            && CanUpdateAutomatically
+            && UserSettingsStore.GetAutomaticUpdates()
+            && UserSettingsStore.GetAttemptedUpdate() != version
+            && !connectionRegistry.InUse
+            && !Automations.IsRunning
+            && shutdownTimer.DueAt is null
+            && fileOfferService.Current is null
+            && !Application.OpenForms.Cast<Form>().Any(form => form.Visible))
         {
-            availableUpdate = await updateService.CheckForUpdatesAsync();
-
-            if (availableUpdate is null)
-            {
-                updateItem.Text = "Nach Updates suchen...";
-                updateItem.Enabled = true;
-
-                if (showResult)
-                {
-                    Notify(TrayNotification.Confirmations, "YFRemote ist aktuell", $"Installierte Version: v{updateService.CurrentVersion}");
-                }
-
-                return;
-            }
-
-            var version = availableUpdate.TargetFullRelease.Version;
-            updateItem.Text = $"Neue Version v{version} verfügbar - installieren";
-            updateItem.Enabled = true;
-
-            Notify(TrayNotification.Update, "YFRemote-Update verfügbar", $"Version v{version} kann über das Tray-Menü installiert werden.");
+            await updateService.InstallAsync(atPc: false);
         }
-        catch (Exception exception)
+    }
+
+    // Beide kommen vom Thread des Updates oder einer Anfrage vom Handy.
+    private void OnUpdateChanged() => uiDispatcher.BeginInvoke(RefreshUpdateItem);
+
+    private void OnReadyToRestart() => uiDispatcher.BeginInvoke(ExitApplication);
+
+    private void RefreshUpdateItem()
+    {
+        (updateItem.Text, updateItem.Enabled) = updateService switch
         {
-            logger.LogWarning(exception, "Update check failed.");
-            updateItem.Text = "Updatesuche fehlgeschlagen - erneut versuchen";
-            updateItem.Enabled = true;
-
-            if (showResult)
-            {
-                ShowUpdateError("Die Updatesuche ist fehlgeschlagen.", exception);
-            }
-        }
-        finally
-        {
-            updateOperationRunning = false;
-        }
+            { CanUpdate: false } => ("Updates nach Installation verfügbar", false),
+            { IsChecking: true } => ("Suche nach Updates...", false),
+            { IsInstalling: true } => ($"Update v{updateService.AvailableVersion} wird installiert...", false),
+            { AvailableVersion: { } version } => ($"Neue Version v{version} verfügbar - installieren", true),
+            { Error: not null } => ("Updatesuche fehlgeschlagen - erneut versuchen", true),
+            _ => ("Nach Updates suchen...", true),
+        };
     }
 
     internal void OpenInBrowser()
@@ -1118,6 +1114,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         return UserSettingsStore.GetDeviceFullscreen();
     }
 
+    internal bool ChangeAutomaticUpdates(bool enabled)
+    {
+        StoreSetting("AutomaticUpdates", () => UserSettingsStore.SetAutomaticUpdates(enabled));
+        return UserSettingsStore.GetAutomaticUpdates();
+    }
+
     private void StoreSetting(string name, Action store)
     {
         try
@@ -1173,8 +1175,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 + "WLAN nicht verschlüsselt.\n"
                 + "- Schadsoftware, die schon unter deinem Benutzer läuft, könnte darüber ihre eigene "
                 + "UAC-Abfrage bestätigen.\n\n"
+                + "Der Dienst installiert außerdem Updates von YFRemote, ohne dass Windows jedes Mal nach "
+                + "Adminrechten fragt.\n\n"
                 + "Windows fragt gleich nach Adminrechten."
-            : "Den Dienst für Sperrbildschirm und UAC-Abfragen entfernen?\n\nWindows fragt gleich nach Adminrechten.";
+            : "Den Dienst für Sperrbildschirm und UAC-Abfragen entfernen?\n\nWindows fragt dann auch bei jedem "
+                + "YFRemote-Update wieder nach Adminrechten - und gleich für das Entfernen.";
         if (MessageDialog.Show(question, "YFRemote", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
         {
             return !requestedState;
@@ -1292,10 +1297,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
             MessageBoxIcon.Information);
     }
 
-    private static void ShowUpdateError(string message, Exception exception)
+    private static void ShowUpdateError(string message, string details)
     {
         MessageDialog.Show(
-            $"{message}\n\n{exception.Message}",
+            $"{message}\n\n{details}",
             "YFRemote-Update",
             MessageBoxButtons.OK,
             MessageBoxIcon.Error);
@@ -1320,6 +1325,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         logger.LogInformation("Exit requested from the tray menu.");
         initialUpdateTimer.Stop();
         periodicUpdateTimer.Stop();
+        automaticUpdateTimer.Stop();
         notifyIcon.Visible = false;
         ExitThread();
     }

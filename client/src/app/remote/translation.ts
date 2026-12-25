@@ -744,6 +744,33 @@ export const TRANSLATIONS = {
     de: 'Wenn sich ein Gerät verbindet',
     en: 'When a device connects',
   },
+  'pcUpdate.title': { de: 'Updates am PC', en: 'PC updates' },
+  'pcUpdate.checking': { de: 'Suche nach Updates …', en: 'Checking for updates …' },
+  'pcUpdate.current': {
+    de: 'YFRemote {{version}} ist aktuell.',
+    en: 'YFRemote {{version}} is up to date.',
+  },
+  'pcUpdate.checkFailed': {
+    de: 'Installiert ist YFRemote {{version}}. Die Suche nach Updates ist fehlgeschlagen.',
+    en: 'YFRemote {{version}} is installed. Checking for updates failed.',
+  },
+  'pcUpdate.available': {
+    de: 'YFRemote {{available}} ist da, installiert ist {{version}}. Der PC installiert es und startet YFRemote neu.',
+    en: 'YFRemote {{available}} is available, {{version}} is installed. The PC installs it and restarts YFRemote.',
+  },
+  'pcUpdate.needsPc': {
+    de: 'YFRemote {{available}} ist da. Von hier geht es nur mit dem Windows-Dienst: am PC im YFRemote-Fenster unter Einstellungen einschalten.',
+    en: 'YFRemote {{available}} is available. Installing it from here needs the Windows service: turn it on at the PC in the YFRemote window under Settings.',
+  },
+  'pcUpdate.installing': {
+    de: 'Update wird installiert. YFRemote startet gleich neu und verbindet sich wieder.',
+    en: 'Installing the update. YFRemote restarts in a moment and reconnects.',
+  },
+  'pcUpdate.failed': {
+    de: 'Das Update ließ sich nicht installieren.',
+    en: 'The update could not be installed.',
+  },
+  'pcUpdate.install': { de: 'Jetzt installieren', en: 'Install now' },
   'settings.category.connection': { de: 'Verbindung', en: 'Connection' },
   'settings.category.controls': { de: 'Bedienung', en: 'Controls' },
   'settings.category.tabs': { de: 'Tabs', en: 'Tabs' },

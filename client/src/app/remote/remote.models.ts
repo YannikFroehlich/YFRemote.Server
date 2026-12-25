@@ -321,6 +321,18 @@ export interface DismissNotificationAction {
   readonly id: string;
 }
 
+/** Antwort auf `/update`: YFRemote am PC aktualisieren. */
+export interface PcUpdate {
+  readonly version: string;
+  /** Neuere Version; `null`, wenn die installierte aktuell ist. */
+  readonly available: string | null;
+  readonly installing: boolean;
+  /** Windows fragt am PC nach Adminrechten: von hier aus geht es nicht. */
+  readonly needsPc: boolean;
+  /** Letzte Suche oder Installation gescheitert. */
+  readonly failed: boolean;
+}
+
 /** Ein Bildschirm aus `GET /brightness`; `id` ist `internal` fuer das eingebaute Display. */
 export interface MonitorBrightness {
   readonly id: string;

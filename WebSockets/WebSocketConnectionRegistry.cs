@@ -13,6 +13,7 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
     private readonly object syncRoot = new();
     private readonly Dictionary<Guid, List<CancellationTokenSource>> connectionsByDeviceId = new();
     private readonly Dictionary<Guid, PhoneStatus> phoneStatusByDeviceId = new();
+    private int foregroundConnections;
     // Entkoppelte Geraete raeumt PairingService beim naechsten Start weg (KeepActivityOf).
     private readonly Dictionary<Guid, List<DeviceActivity>> activityByDeviceId = LoadActivity(historyFilePath);
 
@@ -64,6 +65,19 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
             lock (syncRoot)
             {
                 return connectionsByDeviceId.Count;
+            }
+        }
+    }
+
+    // Ob jemand YFRemote gerade benutzt: ohne die Hintergrundverbindungen der Android-App, die den
+    // ganzen Tag offen sind.
+    public bool InUse
+    {
+        get
+        {
+            lock (syncRoot)
+            {
+                return foregroundConnections > 0;
             }
         }
     }
@@ -172,11 +186,12 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
         }
     }
 
-    public IDisposable Register(Guid deviceId, CancellationTokenSource connectionCts)
+    public IDisposable Register(Guid deviceId, CancellationTokenSource connectionCts, bool background = false)
     {
         var first = false;
         lock (syncRoot)
         {
+            foregroundConnections += background ? 0 : 1;
             if (!connectionsByDeviceId.TryGetValue(deviceId, out var connections))
             {
                 first = true;
@@ -193,7 +208,7 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
             DeviceConnected?.Invoke(deviceId);
         }
 
-        return new Registration(this, deviceId, connectionCts);
+        return new Registration(this, deviceId, connectionCts, background);
     }
 
     public void CloseConnections(Guid deviceId)
@@ -222,11 +237,12 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
         }
     }
 
-    private void Unregister(Guid deviceId, CancellationTokenSource connectionCts)
+    private void Unregister(Guid deviceId, CancellationTokenSource connectionCts, bool background)
     {
         var last = false;
         lock (syncRoot)
         {
+            foregroundConnections -= background ? 0 : 1;
             if (!connectionsByDeviceId.TryGetValue(deviceId, out var connections))
             {
                 return;
@@ -251,8 +267,9 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
     private sealed class Registration(
         WebSocketConnectionRegistry registry,
         Guid deviceId,
-        CancellationTokenSource connectionCts) : IDisposable
+        CancellationTokenSource connectionCts,
+        bool background) : IDisposable
     {
-        public void Dispose() => registry.Unregister(deviceId, connectionCts);
+        public void Dispose() => registry.Unregister(deviceId, connectionCts, background);
     }
 }

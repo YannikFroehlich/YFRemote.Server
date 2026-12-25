@@ -17,17 +17,24 @@ namespace YFRemote.Server.Services;
 public static class WindowsSecureDesktop
 {
     internal const string ServiceName = "YFRemoteSecureDesktop";
-    internal const string PipeName = "YFRemote.SecureDesktop";
+    // Kein const: der Test nimmt einen eigenen Namen, sonst antwortete ihm der Dienst dieses PCs.
+    internal static string PipeName = "YFRemote.SecureDesktop";
     internal const string ServiceArgument = "--secure-desktop-service";
     internal const string HelperArgument = "--secure-desktop-helper";
     internal const string InstallArgument = "--secure-desktop-install";
     internal const string UninstallArgument = "--secure-desktop-uninstall";
+    // Danach die Sitzung und die Argumente fuer YFRemote. Die alte Version laesst so die neue starten:
+    // Name und Form duerfen sich nicht aendern.
+    internal const string StartAppArgument = "--start-app-in-session";
 
     internal const byte RequestInput = 1;
     internal const byte RequestCapture = 2;
+    internal const byte RequestUpdate = 3;
     internal const int StatusOk = 0;
     // Der Eingabe-Desktop ist gerade der normale: dort arbeitet der Server selbst.
     internal const int StatusNotSecureDesktop = -1;
+    internal const int StatusUpdateRunning = -2;
+    internal const int StatusUpdateFailed = -3;
     internal const int MaxPayloadBytes = 64 * 1024;
 
     private static readonly TimeSpan ServiceWait = TimeSpan.FromSeconds(20);
@@ -109,8 +116,7 @@ public static class WindowsSecureDesktop
 
         var binaryPath = $"\\\"{ExecutablePath}\\\" {ServiceArgument} {allowedSid}";
         return RunServiceControl($"create {ServiceName} binPath= \"{binaryPath}\" start= auto DisplayName= \"YFRemote Sperrbildschirm und UAC\"") == 0
-            && RunServiceControl($"description {ServiceName} \"Zeigt und bedient Sperrbildschirm und UAC-Abfragen fuer gekoppelte YFRemote-Geraete.\"") == 0
-            && ConfigureRestartOnFailure()
+            && Configure()
             && Start()
             ? 0
             : 1;
@@ -144,8 +150,9 @@ public static class WindowsSecureDesktop
 
     // Velopack beendet nach dem Update-Hook alle Prozesse aus dem Installationsordner, also auch den
     // gerade gestarteten Dienst (gemessen beim Update auf 2.66.3). Windows startet ihn danach neu.
-    internal static bool ConfigureRestartOnFailure() =>
-        RunServiceControl($"failure {ServiceName} reset= 86400 actions= restart/5000/restart/5000/restart/5000") == 0;
+    internal static bool Configure() =>
+        RunServiceControl($"failure {ServiceName} reset= 86400 actions= restart/5000/restart/5000/restart/5000") == 0
+        && RunServiceControl($"description {ServiceName} \"Zeigt und bedient Sperrbildschirm und UAC-Abfragen fuer gekoppelte YFRemote-Geraete und installiert YFRemote-Updates.\"") == 0;
 
     internal static bool Start()
     {
@@ -195,6 +202,22 @@ public static class WindowsSecureDesktop
         return Request(RequestCapture, payload.ToArray()) is { Status: StatusOk, Payload.Length: > 0 } response
             ? response.Payload
             : null;
+    }
+
+    // Laesst den Dienst die neueste Version installieren, ohne UAC-Abfrage. true: der Updater wartet
+    // nur noch auf das Ende dieses Prozesses.
+    internal static async Task<bool> TryInstallUpdateAsync(bool openWindow)
+    {
+        while (true)
+        {
+            var response = await Task.Run(() => Request(RequestUpdate, [openWindow ? (byte)1 : (byte)0]));
+            if (response is not { Status: StatusUpdateRunning })
+            {
+                return response is { Status: StatusOk };
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
     }
 
     internal static (int Status, byte[] Payload)? Request(byte kind, byte[] payload)

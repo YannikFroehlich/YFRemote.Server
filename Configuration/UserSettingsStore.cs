@@ -15,6 +15,9 @@ internal static class UserSettingsStore
     private const string NotificationsSectionName = "Notifications";
     private const string WindowSectionName = "Window";
     private const string DeviceFullscreenPropertyName = "DeviceFullscreen";
+    private const string UpdatesSectionName = "Updates";
+    private const string AutomaticUpdatesPropertyName = "Automatic";
+    private const string AttemptedUpdatePropertyName = "Attempted";
 
     public static string FilePath => GetFilePath(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
@@ -44,16 +47,7 @@ internal static class UserSettingsStore
     internal static void SetNotificationEnabled(string filePath, string name, bool enabled)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var root = ReadForUpdate(filePath);
-
-        if (root[NotificationsSectionName] is not JsonObject section)
-        {
-            section = [];
-            root[NotificationsSectionName] = section;
-        }
-
-        section[name] = enabled;
-        Write(filePath, root);
+        SetValue(filePath, NotificationsSectionName, name, enabled);
     }
 
     internal static string GetFilePath(string localApplicationData)
@@ -62,19 +56,8 @@ internal static class UserSettingsStore
         return Path.Combine(localApplicationData, "YFRemote", "settings.json");
     }
 
-    internal static void SetHttpsEnabled(string filePath, bool enabled)
-    {
-        var root = ReadForUpdate(filePath);
-
-        if (root[HttpsOptions.SectionName] is not JsonObject httpsSection)
-        {
-            httpsSection = [];
-            root[HttpsOptions.SectionName] = httpsSection;
-        }
-
-        httpsSection[EnabledPropertyName] = enabled;
-        Write(filePath, root);
-    }
+    internal static void SetHttpsEnabled(string filePath, bool enabled) =>
+        SetValue(filePath, HttpsOptions.SectionName, EnabledPropertyName, enabled);
 
     // Geraetefenster beim Verbinden im Vollbild; fehlt der Eintrag, gilt ja.
     public static bool GetDeviceFullscreen() => GetDeviceFullscreen(FilePath);
@@ -82,22 +65,49 @@ internal static class UserSettingsStore
     public static void SetDeviceFullscreen(bool enabled) => SetDeviceFullscreen(FilePath, enabled);
 
     internal static bool GetDeviceFullscreen(string filePath) =>
-        Read(filePath)[WindowSectionName] is not JsonObject section
-        || section[DeviceFullscreenPropertyName] is not JsonValue value
-        || !value.TryGetValue(out bool enabled)
-        || enabled;
+        IsEnabled(filePath, WindowSectionName, DeviceFullscreenPropertyName);
 
     internal static void SetDeviceFullscreen(string filePath, bool enabled) =>
-        SetWindowValue(filePath, DeviceFullscreenPropertyName, enabled);
+        SetValue(filePath, WindowSectionName, DeviceFullscreenPropertyName, enabled);
 
-    private static void SetWindowValue(string filePath, string name, JsonNode value)
+    // Updates von selbst installieren; fehlt der Eintrag, gilt ja.
+    public static bool GetAutomaticUpdates() => GetAutomaticUpdates(FilePath);
+
+    public static void SetAutomaticUpdates(bool enabled) => SetAutomaticUpdates(FilePath, enabled);
+
+    internal static bool GetAutomaticUpdates(string filePath) =>
+        IsEnabled(filePath, UpdatesSectionName, AutomaticUpdatesPropertyName);
+
+    internal static void SetAutomaticUpdates(string filePath, bool enabled) =>
+        SetValue(filePath, UpdatesSectionName, AutomaticUpdatesPropertyName, enabled);
+
+    // Die Version, die der Updater zuletzt einspielen sollte.
+    public static string? GetAttemptedUpdate() => GetAttemptedUpdate(FilePath);
+
+    public static void SetAttemptedUpdate(string version) => SetAttemptedUpdate(FilePath, version);
+
+    internal static string? GetAttemptedUpdate(string filePath) =>
+        ReadValue(filePath, UpdatesSectionName, AttemptedUpdatePropertyName) is { } value && value.TryGetValue(out string? version)
+            ? version
+            : null;
+
+    internal static void SetAttemptedUpdate(string filePath, string version) =>
+        SetValue(filePath, UpdatesSectionName, AttemptedUpdatePropertyName, version);
+
+    private static JsonValue? ReadValue(string filePath, string sectionName, string name) =>
+        Read(filePath)[sectionName] is JsonObject section ? section[name] as JsonValue : null;
+
+    private static bool IsEnabled(string filePath, string sectionName, string name) =>
+        ReadValue(filePath, sectionName, name) is not { } value || !value.TryGetValue(out bool enabled) || enabled;
+
+    private static void SetValue(string filePath, string sectionName, string name, JsonNode value)
     {
         var root = ReadForUpdate(filePath);
 
-        if (root[WindowSectionName] is not JsonObject section)
+        if (root[sectionName] is not JsonObject section)
         {
             section = [];
-            root[WindowSectionName] = section;
+            root[sectionName] = section;
         }
 
         section[name] = value;

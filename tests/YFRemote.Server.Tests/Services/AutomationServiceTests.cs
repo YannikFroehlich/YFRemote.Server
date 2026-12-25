@@ -101,6 +101,21 @@ public sealed class AutomationServiceTests
     }
 
     [TestMethod]
+    public async Task DeviceConnected_IgnoresDevicesThatComeBackAfterARestart()
+    {
+        Save(new AutomationTrigger { Type = "deviceConnected" });
+
+        service.AfterRestart();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        service.OnDeviceConnected(Guid.NewGuid());
+        await ExpectRunsAsync(0);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        service.OnDeviceConnected(Guid.NewGuid());
+        await ExpectRunsAsync(1);
+    }
+
+    [TestMethod]
     public async Task Disabled_DoesNotRunAndSurvivesARestart()
     {
         var automation = Save(new AutomationTrigger { Type = "deviceConnected" });

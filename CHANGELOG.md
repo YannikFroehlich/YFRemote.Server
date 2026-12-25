@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Changed
+
+- Updated libraries, nothing looks or works differently: `Vortice` 3.9.0 (screen video), `QRCoder` 1.10.0,
+  `WebView2` 1.0.4443.33 and `Serilog.Sinks.File` 8.0.0 on the PC, Ktor 2.3.13, OkHttp 4.12.1 and
+  Kotlin 1.9.25 in the Android app, plus newer test and build tools (`vitest` 5, `jsdom` 31).
+
 ## [2.91.0] - 2026-12-25
 
 ### Added

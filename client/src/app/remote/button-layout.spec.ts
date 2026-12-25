@@ -448,6 +448,31 @@ describe('button-layout', () => {
     });
   });
 
+  describe('normalizeMacroStep (Home Assistant)', () => {
+    it('keeps switching and brightness steps', () => {
+      for (const action of [
+        { type: 'homeAssistant', id: 'light.sofa', name: 'Sofa' },
+        { type: 'homeAssistant', id: 'switch.tv', mode: 'off' },
+        { type: 'homeAssistant', id: 'light.sofa', value: 30 },
+      ]) {
+        expect(normalizeMacroStep({ action, delayMs: 0 })).toEqual({ action, delayMs: 0 });
+      }
+    });
+
+    it('drops other domains, modes and brightness values', () => {
+      for (const action of [
+        { type: 'homeAssistant' },
+        { type: 'homeAssistant', id: 'lock.haustuer' },
+        { type: 'homeAssistant', id: 'light.sofa/../x' },
+        { type: 'homeAssistant', id: 'light.sofa', mode: 'explode' },
+        { type: 'homeAssistant', id: 'light.sofa', value: 0 },
+        { type: 'homeAssistant', id: 'switch.tv', value: 50 },
+      ]) {
+        expect(normalizeMacroStep({ action, delayMs: 0 })).toBeNull();
+      }
+    });
+  });
+
   describe('normalizeMacroStep (PC)', () => {
     it('keeps the PC steps as the server allows them', () => {
       for (const action of [

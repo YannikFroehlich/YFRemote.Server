@@ -59,6 +59,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly int addressPort;
     private readonly ServerOptions serverOptions;
     private readonly HttpsOptions httpsOptions;
+    private readonly HomeAssistantOptions homeAssistantOptions;
+    private readonly HomeAssistantService homeAssistantService;
     private readonly string? authoritySha256;
 
     private string? balloonFilePath;
@@ -75,6 +77,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal bool CertificateAvailable => httpsOptions.Enabled;
     internal bool GamepadDriverMissing => !gamepadService.IsAvailable;
     internal bool DisplayDriverMissing => virtualDisplayService is not null && !virtualDisplayService.IsDriverInstalled;
+    internal string? HomeAssistantUrl => homeAssistantOptions.IsConfigured ? homeAssistantOptions.Url : null;
     internal string ReceiveFolder => fileTransferOptions.TargetDirectory;
     internal string StatusText => statusItem.Text ?? string.Empty;
     internal (string Text, bool Enabled) UpdateState => (updateItem.Text ?? string.Empty, updateItem.Enabled);
@@ -98,6 +101,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         shutdownTimer = app.Services.GetRequiredService<ShutdownTimer>();
         Automations = app.Services.GetRequiredService<AutomationService>();
         httpsOptions = app.Services.GetRequiredService<HttpsOptions>();
+        homeAssistantOptions = app.Services.GetRequiredService<HomeAssistantOptions>();
+        homeAssistantService = app.Services.GetRequiredService<HomeAssistantService>();
         var scheme = httpsOptions.Enabled ? "https" : "http";
         var port = httpsOptions.Enabled ? httpsOptions.Port : serverOptions.Port;
         addressScheme = scheme;
@@ -635,6 +640,30 @@ internal sealed class TrayApplicationContext : ApplicationContext
             logger.LogWarning(exception, "Failed to change the receive folder.");
             MessageDialog.Show(
                 $"Der Ordner konnte nicht übernommen werden.\n\n{exception.Message}",
+                "YFRemote",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    internal void ConfigureHomeAssistant()
+    {
+        using var dialog = new HomeAssistantDialog(homeAssistantService, homeAssistantOptions);
+        dialog.ShowDialog(mainWindow);
+    }
+
+    internal void RemoveHomeAssistant()
+    {
+        try
+        {
+            UserSettingsStore.SetHomeAssistant(null, null);
+            homeAssistantOptions.Url = homeAssistantOptions.Token = homeAssistantOptions.ProtectedToken = null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Failed to remove the Home Assistant access.");
+            MessageDialog.Show(
+                $"Die Verbindung konnte nicht entfernt werden.\n\n{exception.Message}",
                 "YFRemote",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);

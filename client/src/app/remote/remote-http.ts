@@ -2,6 +2,7 @@ import { Automation, AutomationList, parseAutomationList } from './automations';
 import { RemotePreferences } from './remote-preferences';
 import { inject, signal } from '@angular/core';
 import {
+  HomeAssistantEntity,
   MonitorBrightness,
   OpenWindow,
   FolderFile,
@@ -46,6 +47,17 @@ export abstract class RemoteHttp extends RemotePreferences {
     return Array.isArray(apps)
       ? apps.filter((name): name is string => typeof name === 'string')
       : [];
+  }
+
+  /** Schaltbares in Home Assistant; `null`, wenn es nicht antwortet. */
+  async readHomeAssistantEntities(): Promise<readonly HomeAssistantEntity[] | null> {
+    const entities = (await this.readJson('/homeassistant/entities'))?.['entities'];
+    return Array.isArray(entities)
+      ? entities.filter(
+          (entity): entity is HomeAssistantEntity =>
+            typeof entity?.id === 'string' && typeof entity.name === 'string',
+        )
+      : null;
   }
 
   /** Die offenen Fenster am PC (nur Windows); null, wenn der PC nicht antwortet. */

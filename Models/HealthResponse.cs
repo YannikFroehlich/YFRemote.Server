@@ -14,6 +14,7 @@ namespace YFRemote.Server.Models;
 // iPhone ueber HTTP damit zur Zertifikatsinstallation und zur https-Adresse; null bei nur HTTP.
 // Camera: /camera/ws gibt es, der Tab "PC" bietet "Handy als Webcam" an.
 // Obs: OBS Studio ist eingerichtet (Konfigurationsordner gefunden), der Client zeigt den Tab "OBS".
+// HomeAssistant: am PC eingerichtet, der Button-Editor zeigt den Schritt "Home".
 public sealed record HealthResponse(
     string Status,
     string Service,
@@ -32,4 +33,5 @@ public sealed record HealthResponse(
     bool VirtualDisplayDriverInstalled = false,
     string[]? LanAddresses = null,
     bool Microphone = false,
-    bool Camera = false);
+    bool Camera = false,
+    bool HomeAssistant = false);

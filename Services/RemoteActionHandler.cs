@@ -34,7 +34,8 @@ public sealed partial class RemoteActionHandler(
     WebSocketConnectionRegistry? connectionRegistry = null,
     PhoneReplies? phoneReplies = null,
     IClipboardService? clipboard = null,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    HomeAssistantService? homeAssistant = null)
 {
     private readonly HeldKeys heldKeys = new(inputService, timeProvider ?? TimeProvider.System, logger);
 
@@ -142,6 +143,7 @@ public sealed partial class RemoteActionHandler(
                 "obsvolume" => HandleObsVolume(request),
                 "obssource" => HandleObsSource(request),
                 "obsmute" => HandleObsMute(request),
+                "homeassistant" => HandleHomeAssistant(request),
                 null or "" => Fail("Missing action type."),
                 _ => Fail($"Unsupported action type: {request.Type}")
             };
@@ -211,7 +213,7 @@ public sealed partial class RemoteActionHandler(
             "shutdown" or "restart" or "sleep" or "lock" or "displayoff" or "shutdowntimer" or "launch" or "focuswindow"
                 or "minimizewindow" or "closewindow" or "killwindow" or "killprocess" or "micmute" or "displaymode"
                 or "powermode" or "brightness" or "obs" or "obsscene" or "obsstream" or "obsrecord" or "obsreplay"
-                or "obsvirtualcam" or "obsvolume" or "obssource" or "obsmute"
+                or "obsvirtualcam" or "obsvolume" or "obssource" or "obsmute" or "homeassistant"
                 => DevicePermissions.System,
             _ => DevicePermissions.All
         };

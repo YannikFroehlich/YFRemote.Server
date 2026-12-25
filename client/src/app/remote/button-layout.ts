@@ -57,6 +57,9 @@ export const MAX_APP_NAME_LENGTH = 100;
 export const MAX_AUDIO_OUTPUT_NAME_LENGTH = 256;
 /** Laenge von Szenen- und Quellennamen in OBS, wie die Pruefung im Server. */
 export const MAX_OBS_NAME_LENGTH = 256;
+/** Was der Server in Home Assistant schaltet (HomeAssistantService.Domains). */
+export const HOME_ASSISTANT_ENTITY_PATTERN =
+  /^(light|switch|scene|script|input_boolean|fan|media_player|group)\.[a-z0-9_]{1,200}$/;
 const OBS_OUTPUT_MODES: ReadonlySet<unknown> = new Set(['start', 'stop', 'toggle']);
 export const MAX_LAUNCH_URL_LENGTH = 2000;
 
@@ -464,6 +467,38 @@ function normalizeRemoteAction(candidate: unknown): RemoteAction | null {
         return { type: 'obsMute', name };
       }
       return typeof muted === 'boolean' ? { type: 'obsMute', name, muted } : null;
+    }
+
+    case 'homeAssistant': {
+      const { id, name, mode, value } = candidate as {
+        readonly id?: unknown;
+        readonly name?: unknown;
+        readonly mode?: unknown;
+        readonly value?: unknown;
+      };
+      if (typeof id !== 'string' || !HOME_ASSISTANT_ENTITY_PATTERN.test(id)) {
+        return null;
+      }
+      const target = {
+        type: 'homeAssistant' as const,
+        id,
+        ...(typeof name === 'string' && name.trim() !== ''
+          ? { name: name.slice(0, MAX_APP_NAME_LENGTH) }
+          : {}),
+      };
+      if (value !== undefined) {
+        return id.startsWith('light.') &&
+          typeof value === 'number' &&
+          Number.isInteger(value) &&
+          value >= 1 &&
+          value <= 100
+          ? { ...target, value }
+          : null;
+      }
+      if (mode === undefined) {
+        return target;
+      }
+      return mode === 'on' || mode === 'off' ? { ...target, mode } : null;
     }
 
     // PC-Schritte wie im Tab "PC". Ausgabegeraete per Name wie Apps, Helligkeit fuer alle Bildschirme.

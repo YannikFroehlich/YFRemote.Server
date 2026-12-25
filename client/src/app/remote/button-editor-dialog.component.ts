@@ -33,6 +33,7 @@ import { REMOTE_ICON_PATHS, REMOTE_ICONS } from './remote-icons';
 import {
   DISPLAY_MODES,
   DisplayMode,
+  HomeAssistantEntity,
   MacroStep,
   POWER_MODES,
   PowerMode,
@@ -45,7 +46,8 @@ import { TranslationService } from './translation.service';
 const MAX_TEXT_STEP_PREVIEW_LENGTH = 24;
 const DEFAULT_CUSTOM_COLOR = '#38bdf8';
 
-type StepType = 'keys' | 'text' | 'mouseClick' | 'voicemeeter' | 'app' | 'launch' | 'obs' | 'pc';
+type StepType =
+  'keys' | 'text' | 'mouseClick' | 'voicemeeter' | 'app' | 'launch' | 'obs' | 'pc' | 'home';
 type SwitchMode = 'toggle' | 'on' | 'off';
 type PcCommand =
   | 'audioOutput'
@@ -160,6 +162,21 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       : (this.remote.obs()?.inputs ?? []).map((input) => input.name),
   );
   private watchingObs = false;
+
+  // Home-Assistant-Schritte gibt es nur, wo der PC damit verbunden ist. null: antwortet nicht.
+  protected readonly homeAvailable = this.remote.homeAssistantAvailable;
+  protected readonly homeEntities = signal<readonly HomeAssistantEntity[] | null | undefined>(
+    undefined,
+  );
+  protected readonly pendingHomeId = signal('');
+  protected readonly homeModes = computed<readonly (SwitchMode | 'brightness')[]>(() =>
+    this.pendingHomeId().startsWith('light.')
+      ? [...this.switchModes, 'brightness']
+      : this.switchModes,
+  );
+  protected readonly pendingHomeMode = signal<SwitchMode | 'brightness'>('toggle');
+  /** Szenen und Skripte werden nur gestartet. */
+  protected readonly homeStartsOnly = computed(() => startsOnly(this.pendingHomeId()));
 
   // PC-Schritte wie im Tab "PC"; der Linux-Server kann davon nur das Ausgabegeraet, Sperren und die
   // Meldung ans Handy.
@@ -278,6 +295,12 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
   protected setStepType(type: StepType): void {
     this.stepType.set(type);
+    if (type === 'home' && !this.homeEntities()) {
+      this.homeEntities.set(undefined);
+      void this.remote
+        .readHomeAssistantEntities()
+        .then((entities) => this.homeEntities.set(entities));
+    }
   }
 
   protected onVoicemeeterChannelChange(event: Event): void {
@@ -305,6 +328,17 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
   protected onObsNameInput(event: Event): void {
     this.pendingObsName.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onHomeEntityChange(event: Event): void {
+    this.pendingHomeId.set((event.target as HTMLSelectElement).value);
+    this.pendingHomeMode.set('toggle');
+  }
+
+  protected homeModeLabel(mode: SwitchMode | 'brightness'): string {
+    return this.i18n.t(
+      mode === 'brightness' ? 'buttonEditor.home.brightness' : `buttonEditor.voicemeeter.${mode}`,
+    );
   }
 
   protected onOutputNameInput(event: Event): void {
@@ -429,7 +463,27 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
 
       case 'pc':
         return this.pendingPcAction();
+
+      case 'home':
+        return this.pendingHomeAction();
     }
+  }
+
+  private pendingHomeAction(): RemoteAction | null {
+    const entity = this.homeEntities()?.find((known) => known.id === this.pendingHomeId());
+    if (entity === undefined) {
+      return null;
+    }
+    const target = {
+      type: 'homeAssistant' as const,
+      id: entity.id,
+      name: entity.name.slice(0, MAX_APP_NAME_LENGTH),
+    };
+    const mode = this.pendingHomeMode();
+    if (mode === 'brightness') {
+      return { ...target, value: Math.max(1, this.pendingBrightness()) };
+    }
+    return mode === 'toggle' || startsOnly(entity.id) ? target : { ...target, mode };
   }
 
   private pendingPcAction(): RemoteAction | null {
@@ -571,6 +625,19 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       case 'launch':
         return this.i18n.t('buttonEditor.describeStep.launch', {
           target: action.name ?? action.url ?? '',
+        });
+
+      case 'homeAssistant':
+        return this.i18n.t('buttonEditor.describeStep.home', {
+          name: action.name ?? action.id,
+          change:
+            action.value !== undefined
+              ? `${action.value} %`
+              : startsOnly(action.id)
+                ? this.i18n.t('buttonEditor.home.start')
+                : this.switchModeLabel(
+                    action.mode === undefined ? undefined : action.mode === 'on',
+                  ),
         });
 
       case 'obsScene':
@@ -722,4 +789,8 @@ function clamp(value: number, min: number, max: number): number {
 
 function truncate(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+}
+
+function startsOnly(entityId: string): boolean {
+  return entityId.startsWith('scene.') || entityId.startsWith('script.');
 }

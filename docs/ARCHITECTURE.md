@@ -141,6 +141,9 @@ feature.
   with the next one. Both cap it at 2 MB. Linux is only covered by tests on local files.
 - `GET /launch/apps` (`LaunchEndpoints`) → `{ apps: [name] }`, the apps a `launch` action may
   start (`IAppLauncher.ListApps`), for the button editor's suggestions; same gate and `no-store`.
+- `GET /homeassistant/entities` (`HomeAssistantEndpoints`) → `{ entities: [{id,name}] }`, what a
+  `homeAssistant` action may switch, for the button editor; same gate and `no-store`, `502` with
+  `{ error }` when Home Assistant does not answer or is not set up.
 - `GET /windows` (`WindowEndpoints`) → `{ windows: [{id,title,app}] }` for the "PC" tab's window
   switcher, same gate and `no-store`; `501` without an `IWindowService` (Linux). `focusWindow`
   (`id`, digits only, must be in the current list) brings one to the front, `minimizeWindow` and
@@ -677,6 +680,16 @@ success and does nothing while the recording quality is "Same as stream" (the de
 mode), so the tab keeps showing the recording as running; and while OBS's first-start wizard is
 open, `StartRecord` also succeeds without recording. OBS listens on `::`, which accepts the
 `127.0.0.1` connection.
+
+**Home Assistant.** `HomeAssistantService` calls its REST API with the address and long-lived token from
+`HomeAssistantOptions` (`HomeAssistant` in `settings.json`, set in the YFRemote window after a check against
+`GET /api/`; the token is stored as `ProtectedToken` with DPAPI, on Linux as plain `Token`). The token never
+reaches a device: `/health` only says `homeAssistant: true`. `homeAssistant` (`id`, `mode` `on`/`off` or
+toggle, `value` = brightness 1-100 % for lights) is limited to the domains in `HomeAssistantService.Domains`,
+never a free service call: locks, alarm panels and `homeassistant.stop` stay out of reach. Scenes and scripts
+are always started. Not allowed for "Nur Medien". `HOME_ASSISTANT_ENTITY_PATTERN` in `button-layout.ts`
+mirrors the domains. Covered against a fake HTTP server
+in `HomeAssistantServiceTests`; unverified against a real Home Assistant.
 
 **Controller mode.** A `gamepad` action carries the full controller state
 (`GamepadState`: XInput button bitmask, stick axes, triggers) instead of single button events, so a

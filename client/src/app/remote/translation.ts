@@ -1502,6 +1502,7 @@ export const TRANSLATIONS = {
   'buttonEditor.tab.keys': { de: 'Tasten', en: 'Keys' },
   'buttonEditor.tab.click': { de: 'Klick', en: 'Click' },
   'buttonEditor.tab.launch': { de: 'Öffnen', en: 'Open' },
+  'buttonEditor.tab.home': { de: 'Home', en: 'Home' },
   'buttonEditor.stepTypeAriaLabel': { de: 'Schritttyp', en: 'Step type' },
   'buttonEditor.mouseLeft': { de: 'Links', en: 'Left' },
   'buttonEditor.mouseRight': { de: 'Rechts', en: 'Right' },
@@ -1545,6 +1546,26 @@ export const TRANSLATIONS = {
   'buttonEditor.describeStep.obsMute': {
     de: 'OBS: {{name}} · Stumm {{mode}}',
     en: 'OBS: {{name}} · mute {{mode}}',
+  },
+  'buttonEditor.home.entity': {
+    de: 'Gerät oder Szene in Home Assistant',
+    en: 'Device or scene in Home Assistant',
+  },
+  'buttonEditor.home.brightness': { de: 'Helligkeit', en: 'Brightness' },
+  'buttonEditor.home.brightnessField': { de: 'Helligkeit (%)', en: 'Brightness (%)' },
+  'buttonEditor.home.loading': { de: 'Geräte werden geladen …', en: 'Loading devices …' },
+  'buttonEditor.home.unreachable': {
+    de: 'Home Assistant antwortet nicht. Prüfe die Verbindung im YFRemote-Fenster am PC.',
+    en: 'Home Assistant does not answer. Check the connection in the YFRemote window on the PC.',
+  },
+  'buttonEditor.home.empty': {
+    de: 'Home Assistant hat keine Lichter, Schalter oder Szenen.',
+    en: 'Home Assistant has no lights, switches or scenes.',
+  },
+  'buttonEditor.home.start': { de: 'starten', en: 'start' },
+  'buttonEditor.describeStep.home': {
+    de: 'Home: {{name}} · {{change}}',
+    en: 'Home: {{name}} · {{change}}',
   },
   'buttonEditor.obs.scene': { de: 'Szene', en: 'Scene' },
   'buttonEditor.obs.stream': { de: 'Stream', en: 'Stream' },

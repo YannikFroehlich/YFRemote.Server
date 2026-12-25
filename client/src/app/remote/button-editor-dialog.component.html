@@ -250,6 +250,18 @@
                     OBS
                   </button>
                 }
+                @if (homeAvailable()) {
+                  <button
+                    type="button"
+                    class="view-tab"
+                    role="tab"
+                    [class.view-tab--active]="stepType() === 'home'"
+                    [attr.aria-selected]="stepType() === 'home'"
+                    (click)="setStepType('home')"
+                  >
+                    {{ i18n.t('buttonEditor.tab.home') }}
+                  </button>
+                }
                 @if (pcStepsSupported()) {
                   <button
                     type="button"
@@ -486,6 +498,62 @@
                 }
                 @if (pendingObsCommand() !== 'scene' && pendingObsCommand() !== 'replay') {
                   <ng-container *ngTemplateOutlet="switchModePicker" />
+                }
+              } @else if (stepType() === 'home') {
+                @if (homeEntities(); as entities) {
+                  @if (entities.length > 0) {
+                    <label class="field">
+                      <span>{{ i18n.t('buttonEditor.home.entity') }}</span>
+                      <select (change)="onHomeEntityChange($event)">
+                        <option value="" [selected]="pendingHomeId() === ''">–</option>
+                        @for (entity of entities; track entity.id) {
+                          <option [value]="entity.id" [selected]="entity.id === pendingHomeId()">
+                            {{ entity.name }} ({{ entity.id }})
+                          </option>
+                        }
+                      </select>
+                    </label>
+                    @if (pendingHomeId() !== '' && !homeStartsOnly()) {
+                      <div class="key-group__keys">
+                        @for (mode of homeModes(); track mode) {
+                          <button
+                            class="key-chip"
+                            type="button"
+                            [class.key-chip--active]="pendingHomeMode() === mode"
+                            [attr.aria-pressed]="pendingHomeMode() === mode"
+                            (click)="pendingHomeMode.set(mode)"
+                          >
+                            {{ homeModeLabel(mode) }}
+                          </button>
+                        }
+                      </div>
+                      @if (pendingHomeMode() === 'brightness') {
+                        <label class="field">
+                          <span>{{ i18n.t('buttonEditor.home.brightnessField') }}</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="100"
+                            step="1"
+                            [value]="pendingBrightness()"
+                            (input)="onBrightnessInput($event)"
+                          />
+                        </label>
+                      }
+                    }
+                  } @else {
+                    <p class="macro-steps__empty">{{ i18n.t('buttonEditor.home.empty') }}</p>
+                  }
+                } @else {
+                  <p class="macro-steps__empty">
+                    {{
+                      i18n.t(
+                        homeEntities() === null
+                          ? 'buttonEditor.home.unreachable'
+                          : 'buttonEditor.home.loading'
+                      )
+                    }}
+                  </p>
                 }
               } @else if (stepType() === 'pc') {
                 <div class="key-group__keys">

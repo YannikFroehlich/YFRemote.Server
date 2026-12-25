@@ -63,6 +63,26 @@ public sealed class UserSettingsStoreTests
     }
 
     [TestMethod]
+    public void SetHomeAssistant_WritesAndRemovesOnlyItsOwnSection()
+    {
+        UserSettingsStore.SetHttpsEnabled(filePath, enabled: true);
+        UserSettingsStore.SetHomeAssistant(filePath, "http://ha.test:8123", "verschluesselt");
+
+        var options = new ConfigurationBuilder()
+            .AddJsonFile(filePath)
+            .Build()
+            .GetSection(HomeAssistantOptions.SectionName)
+            .Get<HomeAssistantOptions>();
+        Assert.AreEqual("http://ha.test:8123", options?.Url);
+        Assert.AreEqual("verschluesselt", options?.ProtectedToken);
+
+        UserSettingsStore.SetHomeAssistant(filePath, null, null);
+
+        Assert.DoesNotContain(HomeAssistantOptions.SectionName, File.ReadAllText(filePath));
+        Assert.IsTrue(ReadHttpsEnabled());
+    }
+
+    [TestMethod]
     public void SetDeviceFullscreen_WhileTheFileIsLocked_KeepsTheOtherEntries()
     {
         UserSettingsStore.SetHttpsEnabled(filePath, enabled: true);

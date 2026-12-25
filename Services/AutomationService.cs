@@ -45,6 +45,7 @@ public sealed class AutomationService(
         "key", "hotkey", "text", "mouseClick", "voicemeeterParameter", "appVolume", "launch", "obsScene",
         "obsStream", "obsVirtualCam", "obsRecord", "obsReplay", "obsMute", "lock", "displayOff",
         "audioOutput", "displayMode", "powerMode", "brightness", "micMute", "notifyDevices",
+        "homeAssistant",
     };
 
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

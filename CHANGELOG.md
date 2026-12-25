@@ -21,6 +21,12 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Home Assistant in custom buttons, macros and automations: switch lights, sockets, scenes and scripts,
+  or set a light's brightness. Connect it once in the YFRemote window under "Einstellungen" with the
+  address and a long-lived access token; the token stays encrypted on the PC.
+
 ### Changed
 
 - Updated libraries, nothing looks or works differently: `Vortice` 3.9.0 (screen video), `QRCoder` 1.10.0,

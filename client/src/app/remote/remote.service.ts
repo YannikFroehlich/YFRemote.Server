@@ -134,7 +134,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   private readonly gamepadAvailableSignal = signal(false);
   private readonly permissionsSignal = signal<readonly string[]>(DEVICE_PERMISSIONS);
   private readonly gamepadRumbleSignal = signal(0);
-  private readonly fileOfferSignal = signal<FileOfferMessage | null>(null);
+  private readonly fileOffersSignal = signal<readonly FileOfferMessage[]>([]);
   private readonly ringingSignal = signal(false);
   private readonly layoutsChangedSignal = signal(0);
   private readonly mediaStatusSignal = signal<MediaStatusMessage | null>(null);
@@ -175,10 +175,11 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   private obsWatched = false;
   private readonly screenCursorSignal = signal<string | null>(null);
   private screenCursorWatched = false;
-  // Der Server schickt das Angebot bei jedem Verbinden erneut - ein angenommenes oder verworfenes
+  // Der Server schickt die Angebote bei jedem Verbinden erneut - ein angenommenes oder verworfenes
   // soll dann nicht wieder auftauchen, auch nicht nach einem Neuladen der Seite (die Android-App
   // baut sie bei jedem Oeffnen neu auf), solange es noch gilt.
-  private dismissedFileOfferId: string | null = this.readStorage(DISMISSED_FILE_OFFER_STORAGE_KEY);
+  private dismissedFileOfferIds: readonly string[] =
+    this.readStorage(DISMISSED_FILE_OFFER_STORAGE_KEY)?.split(',') ?? [];
   private socket: RemoteSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private errorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -231,7 +232,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   /** Staerkerer der beiden Vibrationsmotoren (0-255), wie ihn das Spiel zuletzt gesetzt hat. */
   readonly gamepadRumble = this.gamepadRumbleSignal.asReadonly();
   /** Datei, die der PC gerade anbietet; `null`, solange keine angeboten ist. */
-  readonly fileOffer = this.fileOfferSignal.asReadonly();
+  readonly fileOffers = this.fileOffersSignal.asReadonly();
   /** "Gerät klingeln lassen" im Tray des PCs. Bleibt auch bei einem Verbindungsabbruch an - wer
    *  das Handy sucht, soll es weiter hoeren -, bis `stopRinging` es ausschaltet. */
   readonly ringing = this.ringingSignal.asReadonly();
@@ -634,13 +635,17 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
     });
   }
 
-  dismissFileOffer(): void {
-    const id = this.fileOfferSignal()?.id;
-    if (id !== undefined) {
-      this.dismissedFileOfferId = id;
-      this.storage?.setItem(DISMISSED_FILE_OFFER_STORAGE_KEY, id);
-    }
-    this.fileOfferSignal.set(null);
+  /** Blendet ein angenommenes oder abgelehntes Angebot aus, ohne `id` alle. */
+  dismissFileOffer(id?: string): void {
+    const offers = this.fileOffersSignal();
+    const done = offers.filter((offer) => id === undefined || offer.id === id);
+    // Der PC haelt hoechstens 50 bereit; aeltere Kennungen kommen nicht mehr wieder.
+    this.dismissedFileOfferIds = [
+      ...this.dismissedFileOfferIds,
+      ...done.map((offer) => offer.id),
+    ].slice(-100);
+    this.storage?.setItem(DISMISSED_FILE_OFFER_STORAGE_KEY, this.dismissedFileOfferIds.join(','));
+    this.fileOffersSignal.set(offers.filter((offer) => !done.includes(offer)));
   }
 
   stopRinging(): void {
@@ -916,7 +921,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
       this.connectTimeouts = 0;
       this.connectionStuckSignal.set(false);
       this.gamepadRumbleSignal.set(0);
-      this.fileOfferSignal.set(null);
+      this.fileOffersSignal.set([]);
       this.mediaStatusSignal.set(null);
       this.clearMediaCover();
       this.shutdownDeadlineSignal.set(null);
@@ -1064,8 +1069,18 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
     }
 
     if (isFileOfferMessage(message)) {
-      if (message.id !== this.dismissedFileOfferId) {
-        this.fileOfferSignal.set(message);
+      if (!this.dismissedFileOfferIds.includes(message.id)) {
+        // Ein Android-Geraet haelt nur die letzte Datei bereit. Am PC ersetzt dieselbe, noch einmal
+        // geschickte Datei ihr altes Angebot.
+        const others = this.serverPlatformSignal() === 'android' ? [] : this.fileOffersSignal();
+        this.fileOffersSignal.set([
+          ...others.filter(
+            (offer) =>
+              offer.id !== message.id &&
+              (offer.name !== message.name || offer.size !== message.size),
+          ),
+          message,
+        ]);
       }
       return;
     }
@@ -1321,7 +1336,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
     this.failPendingActions();
     this.gamepadRumbleSignal.set(0);
     // Ein noch gueltiges Angebot kommt beim naechsten Verbinden wieder, ein abgelaufenes nicht.
-    this.fileOfferSignal.set(null);
+    this.fileOffersSignal.set([]);
     this.mediaStatusSignal.set(null);
     this.clearMediaCover();
     // Ein noch geplanter Termin kommt beim naechsten Verbinden wieder.

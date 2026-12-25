@@ -21,6 +21,14 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Several files at once from the PC to the devices: "Dateien an Geräte senden..." takes more than one file,
+  files can be dragged into the YFRemote window, and several files selected in the Explorer all arrive (only
+  the last one did before). The device lists them and loads one or all.
+- The folder for received files can be changed in the YFRemote window under "Dateien" and opened from there.
+  Until now that needed an entry in the configuration.
+
 ### Changed
 
 - Windows: long texts from the phone (50 characters and more) arrive in about half a second instead of

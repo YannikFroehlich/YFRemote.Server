@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using YFRemote.Server.Configuration;
 
 namespace YFRemote.Server.Tests.Configuration;
@@ -44,6 +45,21 @@ public sealed class UserSettingsStoreTests
 
         Assert.IsFalse(UserSettingsStore.GetDeviceFullscreen(filePath));
         Assert.IsTrue(ReadHttpsEnabled());
+    }
+
+    [TestMethod]
+    public void SetReceiveFolder_IsReadWithTheConfigurationOfTheNextStart()
+    {
+        var folder = Path.Combine(directoryPath, "Empfang");
+        UserSettingsStore.SetReceiveFolder(filePath, folder);
+
+        var options = new ConfigurationBuilder()
+            .AddJsonFile(filePath)
+            .Build()
+            .GetSection(FileTransferOptions.SectionName)
+            .Get<FileTransferOptions>();
+
+        Assert.AreEqual(folder, options?.TargetDirectory);
     }
 
     [TestMethod]

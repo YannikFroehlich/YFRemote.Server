@@ -169,10 +169,10 @@ public sealed class YFRemoteWebSocketHandler(
         {
             await SendJsonAsync(socket, sendLock, new AccessMessage(permissions), cancellationToken);
 
-            // Ein Geraet, das sich erst nach der Freigabe verbindet, soll die Datei trotzdem sehen.
-            if (offers && fileOfferService.Current is { } currentOffer)
+            // Ein Geraet, das sich erst nach der Freigabe verbindet, soll die Dateien trotzdem sehen.
+            foreach (var offer in offers ? fileOfferService.Current : [])
             {
-                await SendJsonAsync(socket, sendLock, currentOffer, cancellationToken);
+                await SendJsonAsync(socket, sendLock, offer, cancellationToken);
             }
 
             if (timerVisible && shutdownTimer?.Status is { RemainingSeconds: not null } timerStatus)

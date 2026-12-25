@@ -46,23 +46,28 @@ feature.
   (`PairingService.RemoveDeviceByToken`) and force-closes any open `/ws` connection and
   `/screen/video`, `/screen/video/raw` or `/screen/audio` stream for that device via `WebSocketConnectionRegistry.CloseConnections`.
 - `POST /files` → multipart upload from the device, saved by `FileTransferService` to
-  `FileTransfer:TargetDirectory` (default `Documents\YFRemote`, 2 GB cap via `FileTransfer:MaxFileSizeBytes`,
+  `FileTransfer:TargetDirectory` (default `Documents\YFRemote`; "Ordner ändern..." in the PC window writes it
+  to `settings.json` and changes `FileTransferOptions` at once, after checking that the folder is writable;
+  2 GB cap via `FileTransfer:MaxFileSizeBytes`,
   also passed to `FormOptions.MultipartBodyLengthLimit` (own default 128 MB), counted on the actual
   bytes read, not `Content-Length`) under a sanitized, collision-free name; the tray shows a
   "Datei empfangen" balloon via its `FileReceived` event, and a click on it opens the folder in
   Explorer with the file selected.
-- `GET /files/{id}` → downloads the file the tray currently offers ("Datei an Geräte senden...",
-  `FileOfferService`: one offer at a time, 10-minute lifetime). The offer itself reaches devices as
-  an unsolicited `{"type":"fileOffer","id","name","size"}` WebSocket message, pushed on offer and
-  again on every connect. `Origin` optional like `GET /clipboard/text`; every download raises a
-  "Datei gesendet" balloon. The Explorer's context menu offers the same ("An YFRemote-Geräte
+- `GET /files/{id}` → downloads a file the tray currently offers ("Dateien an Geräte senden...", or
+  files dragged into the PC window; `FileOfferService`: up to 50 offers, 10 minutes each). Every offer
+  reaches devices as its own unsolicited `{"type":"fileOffer","id","name","size"}` WebSocket message,
+  pushed on offer and again on every connect; the Client collects them in one banner. An Android device as
+  server still holds one offer at a time, there a new one replaces the old. `Origin` optional like
+  `GET /clipboard/text`; every download is reported in a "Datei gesendet" balloon, several within a second
+  in one (`TrayApplicationContext.NotifyFiles`). The Explorer's context menu offers the same ("An YFRemote-Geräte
   senden", `WindowsExplorerSendMenu`): an installed build writes
   `HKCU\Software\Classes\*\shell\YFRemote.SendToDevices` on every start (removed by the uninstall
   hook), whose command starts the launcher with `--offer-file "%1"`. A second instance hands the path
   to the running one over a per-session named pipe (`PipeOptions.CurrentUserOnly`) instead of the
   "läuft bereits" box; without a running one it starts normally and offers the file. Windows 11
   shows the entry only under "Weitere Optionen anzeigen", because the new menu needs package
-  identity. With several files selected, the last one wins (one offer at a time).
+  identity. With several files selected (Windows hides the entry above 15), the Explorer starts one process
+  per file, and each hands over its own.
 - `GET /processes` (`WindowEndpoints`) → `{ processes: [{id,name,cpu,memoryMb}] }`, the 15
   processes with the highest CPU load (ties by memory), for the "PC" tab; same gate as
   `GET /windows`. `ProcessService` (BCL only, Windows and Linux) samples `TotalProcessorTime`

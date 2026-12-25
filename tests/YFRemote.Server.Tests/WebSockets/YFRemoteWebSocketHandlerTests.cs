@@ -85,6 +85,7 @@ public sealed class YFRemoteWebSocketHandlerTests
     public async Task HandleAsync_FileOffer_IsPushedOnConnectAndWhenOffered()
     {
         var offeredFile = Path.GetTempFileName();
+        var secondFile = Path.GetTempFileName();
         try
         {
             var fileOfferService = new FileOfferService(TimeProvider.System);
@@ -98,17 +99,27 @@ public sealed class YFRemoteWebSocketHandlerTests
             Assert.AreEqual("fileOffer", onConnect.GetProperty("type").GetString());
             Assert.AreEqual(earlierOffer.Id, onConnect.GetProperty("id").GetGuid());
 
-            var laterOffer = fileOfferService.Offer(offeredFile);
+            var laterOffer = fileOfferService.Offer(secondFile);
             var pushed = await ReceiveJsonAsync(pair.Client);
             Assert.AreEqual(laterOffer.Id, pushed.GetProperty("id").GetGuid());
-            Assert.AreEqual(Path.GetFileName(offeredFile), pushed.GetProperty("name").GetString());
+            Assert.AreEqual(Path.GetFileName(secondFile), pushed.GetProperty("name").GetString());
 
             await CloseClientAsync(pair.Client);
             await AwaitHandlerAsync(handleTask);
+
+            // Wer erst jetzt kommt, sieht beide.
+            await using var latePair = await WebSocketPair.CreateAsync();
+            var lateTask = CreateHandler(fileOfferService: fileOfferService)
+                .HandleAsync(latePair.Server, "test-client", CancellationToken.None);
+            Assert.AreEqual(earlierOffer.Id, (await ReceiveJsonAsync(latePair.Client)).GetProperty("id").GetGuid());
+            Assert.AreEqual(laterOffer.Id, (await ReceiveJsonAsync(latePair.Client)).GetProperty("id").GetGuid());
+            await CloseClientAsync(latePair.Client);
+            await AwaitHandlerAsync(lateTask);
         }
         finally
         {
             File.Delete(offeredFile);
+            File.Delete(secondFile);
         }
     }
 

@@ -70,6 +70,12 @@ internal static class UserSettingsStore
     internal static void SetDeviceFullscreen(string filePath, bool enabled) =>
         SetValue(filePath, WindowSectionName, DeviceFullscreenPropertyName, enabled);
 
+    // Empfangsordner; gelesen wird er mit der uebrigen Konfiguration als FileTransferOptions.
+    public static void SetReceiveFolder(string path) => SetReceiveFolder(FilePath, path);
+
+    internal static void SetReceiveFolder(string filePath, string path) =>
+        SetValue(filePath, FileTransferOptions.SectionName, nameof(FileTransferOptions.TargetDirectory), path);
+
     // Updates von selbst installieren; fehlt der Eintrag, gilt ja.
     public static bool GetAutomaticUpdates() => GetAutomaticUpdates(FilePath);
 

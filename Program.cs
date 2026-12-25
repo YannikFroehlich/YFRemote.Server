@@ -176,7 +176,7 @@ internal static class Program
             var trayContext = new TrayApplicationContext(app, afterUpdate);
             if (offerPath is not null)
             {
-                trayContext.OfferPath(offerPath);
+                trayContext.OfferPaths([offerPath]);
             }
             else if (!autostart)
             {

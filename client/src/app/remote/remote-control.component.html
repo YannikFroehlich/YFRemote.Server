@@ -165,23 +165,44 @@
     }
 
     <!-- Im Controller-Modus laege der Hinweis ueber den Tasten. -->
-    @if (fileOffer(); as offer) {
-      @if (activeView() !== 'gamepad') {
+    @if (fileOffers(); as offers) {
+      @if (offers.length > 0 && activeView() !== 'gamepad') {
         <div class="update-banner file-offer" role="status">
-          <span class="file-offer__title">
-            {{ fileOfferError() ? i18n.t('fileOffer.error') : i18n.t(fileOfferTitleKey()) }}
-          </span>
-          <span class="file-offer__file">{{ offer.name }} · {{ formatFileSize(offer.size) }}</span>
+          <span class="file-offer__title">{{ fileOfferTitle() }}</span>
+          @if (offers.length === 1) {
+            <span class="file-offer__file"
+              >{{ offers[0].name }} · {{ formatFileSize(offers[0].size) }}</span
+            >
+          } @else {
+            <div class="file-offer__list">
+              @for (offer of offers; track offer.id) {
+                <button
+                  type="button"
+                  class="window-list__item"
+                  [disabled]="fileDownloading()"
+                  [attr.aria-label]="i18n.t('stats.folder.download', { name: offer.name })"
+                  (click)="downloadFileOffers([offer])"
+                >
+                  <span class="window-list__title">{{ offer.name }}</span>
+                  <span class="window-list__app">{{
+                    failedFileOffers().includes(offer.id)
+                      ? i18n.t('fileOffer.error')
+                      : formatFileSize(offer.size)
+                  }}</span>
+                </button>
+              }
+            </div>
+          }
           <div class="file-offer__actions">
             <button
               class="primary-button"
               type="button"
               [disabled]="fileDownloading() || fileOfferError()"
-              (click)="downloadFileOffer(offer)"
+              (click)="downloadFileOffers(offers)"
             >
-              {{ i18n.t('fileOffer.download') }}
+              {{ i18n.t(offers.length > 1 ? 'fileOffer.downloadAll' : 'fileOffer.download') }}
             </button>
-            <button class="secondary-button" type="button" (click)="dismissFileOffer()">
+            <button class="secondary-button" type="button" (click)="dismissFileOffers()">
               {{ i18n.t(fileOfferError() ? 'fileOffer.close' : 'fileOffer.dismiss') }}
             </button>
           </div>
@@ -204,7 +225,7 @@
           </button>
         </div>
       </div>
-    } @else if (layoutSync.conflict() && activeView() !== 'gamepad' && !fileOffer()) {
+    } @else if (layoutSync.conflict() && activeView() !== 'gamepad' && fileOffers().length === 0) {
       <div class="update-banner file-offer" role="alert">
         <span class="file-offer__title">{{ i18n.t('layoutSync.conflict.title') }}</span>
         <span class="pc-notification__text">{{ i18n.t('layoutSync.conflict.text') }}</span>
@@ -218,7 +239,10 @@
         </div>
       </div>
     } @else if (
-      homeScreenHint() && activeView() !== 'gamepad' && !fileOffer() && !pcNotification()
+      homeScreenHint() &&
+      activeView() !== 'gamepad' &&
+      fileOffers().length === 0 &&
+      !pcNotification()
     ) {
       <div class="update-banner file-offer" role="status">
         <span class="file-offer__title">{{ i18n.t('homeScreen.title') }}</span>
@@ -232,7 +256,7 @@
     }
 
     @if (pcNotification(); as notification) {
-      @if (activeView() !== 'gamepad' && !fileOffer()) {
+      @if (activeView() !== 'gamepad' && fileOffers().length === 0) {
         <div class="update-banner file-offer" role="status">
           <span class="file-offer__title">{{ notification.title || notification.app }}</span>
           @if (notification.text) {

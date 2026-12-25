@@ -360,7 +360,12 @@ export const TRANSLATIONS = {
     de: 'Das Gerät möchte dir eine Datei senden',
     en: 'The device wants to send you a file',
   },
+  'fileOffer.titles': {
+    de: 'Der PC möchte dir {{count}} Dateien senden',
+    en: 'The PC wants to send you {{count}} files',
+  },
   'fileOffer.download': { de: 'Annehmen', en: 'Accept' },
+  'fileOffer.downloadAll': { de: 'Alle annehmen', en: 'Accept all' },
   'fileOffer.dismiss': { de: 'Ablehnen', en: 'Decline' },
   'fileOffer.close': { de: 'Schließen', en: 'Close' },
   'ring.title': { de: 'Der PC sucht dieses Gerät', en: 'The PC is looking for this device' },
@@ -369,6 +374,10 @@ export const TRANSLATIONS = {
   'fileOffer.error': {
     de: 'Die Datei ist nicht mehr verfügbar.',
     en: 'The file is no longer available.',
+  },
+  'fileOffer.errors': {
+    de: 'Diese Dateien sind nicht mehr verfügbar.',
+    en: 'These files are no longer available.',
   },
   'touchpad.file.title': { de: 'Datei senden', en: 'Send file' },
   'touchpad.file.ariaLabel': { de: 'Datei senden', en: 'Send file' },

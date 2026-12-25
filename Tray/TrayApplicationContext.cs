@@ -24,6 +24,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly WebSocketConnectionRegistry connectionRegistry;
     private readonly FileTransferService fileTransferService;
     private readonly FileOfferService fileOfferService;
+    private readonly FileTransferOptions fileTransferOptions;
+    private readonly System.Windows.Forms.Timer fileNotificationTimer = new() { Interval = 1000 };
+    private readonly List<string> offeredFiles = [];
+    private readonly List<(string Name, string Device)> downloadedFiles = [];
     private readonly ClipboardReadNotifier clipboardReadNotifier;
     private readonly PhoneReplies phoneReplies;
     private readonly PhoneToasts phoneToasts;
@@ -71,6 +75,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal bool CertificateAvailable => httpsOptions.Enabled;
     internal bool GamepadDriverMissing => !gamepadService.IsAvailable;
     internal bool DisplayDriverMissing => virtualDisplayService is not null && !virtualDisplayService.IsDriverInstalled;
+    internal string ReceiveFolder => fileTransferOptions.TargetDirectory;
     internal string StatusText => statusItem.Text ?? string.Empty;
     internal (string Text, bool Enabled) UpdateState => (updateItem.Text ?? string.Empty, updateItem.Enabled);
     internal bool CanUpdateAutomatically => updateService.CanUpdate && !UpdateService.NeedsConfirmation;
@@ -84,6 +89,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         connectionRegistry = app.Services.GetRequiredService<WebSocketConnectionRegistry>();
         fileTransferService = app.Services.GetRequiredService<FileTransferService>();
         fileOfferService = app.Services.GetRequiredService<FileOfferService>();
+        fileTransferOptions = app.Services.GetRequiredService<FileTransferOptions>();
         clipboardReadNotifier = app.Services.GetRequiredService<ClipboardReadNotifier>();
         phoneReplies = app.Services.GetRequiredService<PhoneReplies>();
         screenViewNotifier = app.Services.GetRequiredService<ScreenViewNotifier>();
@@ -149,8 +155,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var qrCodeItem = new ToolStripMenuItem("QR-Code zum Verbinden...");
         qrCodeItem.Click += (_, _) => ShowPairingQrCode();
 
-        var sendFileItem = new ToolStripMenuItem("Datei an Geräte senden...");
-        sendFileItem.Click += (_, _) => OfferFile();
+        var sendFileItem = new ToolStripMenuItem("Dateien an Geräte senden...");
+        sendFileItem.Click += (_, _) => OfferFiles();
+        fileNotificationTimer.Tick += (_, _) => NotifyFiles();
 
         httpsItem = new ToolStripMenuItem("HTTPS verwenden")
         {
@@ -322,7 +329,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 }
                 else
                 {
-                    OfferPath(path);
+                    OfferPaths([path]);
                 }
             }),
             offerPipeStop.Token);
@@ -353,6 +360,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             initialUpdateTimer.Dispose();
             periodicUpdateTimer.Dispose();
             automaticUpdateTimer.Dispose();
+            fileNotificationTimer.Dispose();
             notifyIcon.Visible = false;
             notifyIcon.ContextMenuStrip?.Dispose();
             notifyIcon.Dispose();
@@ -435,7 +443,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             && !connectionRegistry.InUse
             && !Automations.IsRunning
             && shutdownTimer.DueAt is null
-            && fileOfferService.Current is null
+            && fileOfferService.Current.Count == 0
             && !Application.OpenForms.Cast<Form>().Any(form => form.Visible))
         {
             await updateService.InstallAsync(atPc: false);
@@ -515,33 +523,136 @@ internal sealed class TrayApplicationContext : ApplicationContext
     // Wie OnFileReceived vom HTTP-Request-Thread aufgerufen, daher ueber den uiDispatcher.
     private void OnOfferedFileDownloaded(string fileName, string deviceName) =>
         uiDispatcher.BeginInvoke(() =>
-            Notify(TrayNotification.FileSent, "Datei gesendet", $"\"{fileName}\" wurde an \"{deviceName}\" gesendet."));
+        {
+            downloadedFiles.Add((fileName, deviceName));
+            RestartFileNotificationTimer();
+        });
 
-    internal void OfferFile()
+    internal void OfferFiles()
     {
-        using var dialog = new OpenFileDialog { Title = "Datei an Geräte senden" };
+        using var dialog = new OpenFileDialog { Title = "Dateien an Geräte senden", Multiselect = true };
         if (dialog.ShowDialog() == DialogResult.OK)
         {
-            OfferPath(dialog.FileName);
+            OfferPaths(dialog.FileNames);
         }
     }
 
-    // Auch fuer "An YFRemote-Geräte senden" im Explorer, siehe WindowsExplorerSendMenu.
-    public void OfferPath(string path)
+    // Auch fuer Drag & Drop ins Fenster und "An YFRemote-Geräte senden" im Explorer, siehe
+    // WindowsExplorerSendMenu.
+    public void OfferPaths(IReadOnlyList<string> paths)
     {
-        try
+        var problems = new List<string>();
+        if (paths.Count > FileOfferService.MaxOffers)
         {
-            var offer = fileOfferService.Offer(path);
+            problems.Add($"Höchstens {FileOfferService.MaxOffers} Dateien auf einmal. Mehr gehen als ZIP-Datei.");
+            paths = [];
+        }
+
+        foreach (var path in paths)
+        {
+            if (Directory.Exists(path))
+            {
+                problems.Add($"\"{Path.GetFileName(path)}\" ist ein Ordner. Als ZIP-Datei lässt er sich senden.");
+                continue;
+            }
+
+            try
+            {
+                offeredFiles.Add(fileOfferService.Offer(path).Name);
+                RestartFileNotificationTimer();
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Failed to offer a file.");
+                problems.Add(exception.Message);
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            MessageDialog.Show(
+                $"Nicht alles konnte bereitgestellt werden.\n\n{string.Join('\n', problems)}",
+                "YFRemote",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+    }
+
+    // Mehrere Dateien kommen kurz nacheinander (der Explorer startet fuer jede einen Prozess, das Handy laedt
+    // sie der Reihe nach): eine Meldung fuer alle, sobald eine Sekunde lang keine mehr dazukommt.
+    private void RestartFileNotificationTimer()
+    {
+        fileNotificationTimer.Stop();
+        fileNotificationTimer.Start();
+    }
+
+    private void NotifyFiles()
+    {
+        fileNotificationTimer.Stop();
+        if (offeredFiles is [var offered, .. var others])
+        {
             Notify(
                 TrayNotification.Confirmations,
-                "Datei bereitgestellt",
-                $"\"{offer.Name}\" kann jetzt 10 Minuten lang auf den gekoppelten Geräten geladen werden.");
+                others.Count == 0 ? "Datei bereitgestellt" : "Dateien bereitgestellt",
+                $"{(others.Count == 0 ? $"\"{offered}\" kann" : $"{offeredFiles.Count} Dateien können")} jetzt 10 Minuten lang auf den gekoppelten Geräten geladen werden.");
+            offeredFiles.Clear();
+        }
+
+        foreach (var device in downloadedFiles.GroupBy(file => file.Device, file => file.Name))
+        {
+            var names = device.ToList();
+            Notify(
+                TrayNotification.FileSent,
+                names.Count == 1 ? "Datei gesendet" : "Dateien gesendet",
+                $"{(names.Count == 1 ? $"\"{names[0]}\" wurde" : $"{names.Count} Dateien wurden")} an \"{device.Key}\" gesendet.");
+        }
+
+        downloadedFiles.Clear();
+    }
+
+    internal void ChangeReceiveFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Ordner für empfangene Dateien wählen",
+            UseDescriptionForTitle = true,
+            SelectedPath = ReceiveFolder
+        };
+        if (dialog.ShowDialog() != DialogResult.OK || dialog.SelectedPath == ReceiveFolder)
+        {
+            return;
+        }
+
+        try
+        {
+            // Lieber jetzt merken als erst, wenn das Handy eine Datei schickt.
+            File.Create(Path.Combine(dialog.SelectedPath, $"{Guid.NewGuid():N}.tmp"), 1, FileOptions.DeleteOnClose).Dispose();
+            UserSettingsStore.SetReceiveFolder(dialog.SelectedPath);
+            fileTransferOptions.TargetDirectory = dialog.SelectedPath;
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Failed to offer a file.");
+            logger.LogWarning(exception, "Failed to change the receive folder.");
             MessageDialog.Show(
-                $"Die Datei konnte nicht bereitgestellt werden.\n\n{exception.Message}",
+                $"Der Ordner konnte nicht übernommen werden.\n\n{exception.Message}",
+                "YFRemote",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    internal void OpenReceiveFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(ReceiveFolder);
+            using var process = Process.Start(new ProcessStartInfo(ReceiveFolder) { UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Failed to open the receive folder.");
+            MessageDialog.Show(
+                $"Der Ordner konnte nicht geöffnet werden.\n\n{exception.Message}",
                 "YFRemote",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);

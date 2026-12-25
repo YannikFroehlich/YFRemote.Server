@@ -78,8 +78,14 @@ export class MediaBridgeService {
     if (detail?.type === 'key' && MEDIA_KEYS.has(detail.key)) {
       this.remote.sendAction({ type: 'key', keys: [detail.key] });
     } else if (detail?.type === 'seek' && Number.isFinite(detail.position)) {
-      this.remote.sendAction({ type: 'mediaSeek', position: Math.max(0, Math.round(detail.position)) });
-    } else if (detail?.type === 'volume' && (detail.direction === 'up' || detail.direction === 'down')) {
+      this.remote.sendAction({
+        type: 'mediaSeek',
+        position: Math.max(0, Math.round(detail.position)),
+      });
+    } else if (
+      detail?.type === 'volume' &&
+      (detail.direction === 'up' || detail.direction === 'down')
+    ) {
       if (this.volumeKeyHandler !== null) {
         this.volumeKeyHandler(detail.direction);
       } else {

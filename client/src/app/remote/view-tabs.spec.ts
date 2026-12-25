@@ -39,15 +39,20 @@ describe('view tab settings', () => {
   });
 
   it('filters out PC-only views on Android and uses the Android device label for system', () => {
-    expect(
-      PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, 'android')),
-    ).toEqual(['remote', 'touchpad', 'screen', 'keyboard', 'presentation', 'system']);
-    expect(
-      PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, 'windows')),
-    ).toEqual([...PROFILE_VIEWS]);
-    expect(
-      PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, null)),
-    ).toEqual([...PROFILE_VIEWS]);
+    expect(PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, 'android'))).toEqual([
+      'remote',
+      'touchpad',
+      'screen',
+      'keyboard',
+      'presentation',
+      'system',
+    ]);
+    expect(PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, 'windows'))).toEqual([
+      ...PROFILE_VIEWS,
+    ]);
+    expect(PROFILE_VIEWS.filter((view) => isViewSupportedOnPlatform(view, null))).toEqual([
+      ...PROFILE_VIEWS,
+    ]);
 
     expect(viewTabLabelKey('system', 'android')).toBe('shell.tabSystem.android');
     expect(viewTabLabelKey('system', 'windows')).toBe('shell.tabSystem');

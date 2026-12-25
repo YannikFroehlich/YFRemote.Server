@@ -156,7 +156,8 @@ public sealed class WindowsClipboardServiceTests
             {
                 failure = ExceptionDispatchInfo.Capture(ex);
             }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();

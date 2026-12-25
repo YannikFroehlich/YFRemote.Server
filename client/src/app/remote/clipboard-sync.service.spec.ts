@@ -16,7 +16,9 @@ class FakeDocument {
   focused = true;
   visibilityState: DocumentVisibilityState = 'visible';
   private readonly listeners: (() => void)[] = [];
-  readonly defaultView = { addEventListener: (_: string, listener: () => void) => this.listeners.push(listener) };
+  readonly defaultView = {
+    addEventListener: (_: string, listener: () => void) => this.listeners.push(listener),
+  };
 
   hasFocus(): boolean {
     return this.focused;

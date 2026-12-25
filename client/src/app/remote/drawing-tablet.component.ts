@@ -151,7 +151,9 @@ export class DrawingTabletComponent implements OnDestroy {
     }
 
     const selected = this.remote.screenMonitor();
-    return list.find((candidate) => candidate.id === selected) ?? list.find((m) => m.primary) ?? list[0];
+    return (
+      list.find((candidate) => candidate.id === selected) ?? list.find((m) => m.primary) ?? list[0]
+    );
   });
 
   protected readonly monitorAspectRatio = computed(() => {
@@ -521,8 +523,7 @@ export class DrawingTabletComponent implements OnDestroy {
     try {
       await this.view().nativeElement.requestFullscreen();
       const orientation = this.document.defaultView?.screen.orientation as
-        | { lock?: (orientation: string) => Promise<void> }
-        | undefined;
+        { lock?: (orientation: string) => Promise<void> } | undefined;
       await orientation?.lock?.('landscape');
     } catch {
       // Kein Vollbild oder keine Ausrichtungssperre moeglich.
@@ -843,7 +844,11 @@ export class DrawingTabletComponent implements OnDestroy {
     }
 
     this.gesturePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (this.gesturePointers.size !== 2 || this.pinchStart === null || this.lastPinchCenter === null) {
+    if (
+      this.gesturePointers.size !== 2 ||
+      this.pinchStart === null ||
+      this.lastPinchCenter === null
+    ) {
       return;
     }
 
@@ -981,7 +986,10 @@ export class DrawingTabletComponent implements OnDestroy {
   }
 
   private async runStream(generation: number): Promise<void> {
-    if ((this.canvasPlayer !== null || this.videoPlayer !== null) && (await this.runVideo(generation))) {
+    if (
+      (this.canvasPlayer !== null || this.videoPlayer !== null) &&
+      (await this.runVideo(generation))
+    ) {
       return;
     }
 

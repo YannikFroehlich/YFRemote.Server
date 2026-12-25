@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.92.0] - 2026-12-25
+
 ### Added
 
 - Home Assistant in custom buttons, macros and automations: switch lights, sockets, scenes and scripts,

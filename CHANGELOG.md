@@ -30,6 +30,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 - Own buttons: two quick taps on a macro ran it twice at the same time, which could mix up its keys.
   A second macro now waits until the running one has finished. This also applies to voice commands,
   home screen widgets and quick settings tiles.
+- Android: the app's internal version number has room for 999 minor versions. Before, 2.100.0 and
+  3.0.0 would have had the same number, and after 2.101.0 Android would have refused 3.0.0 as an
+  older version.
 
 ## [2.90.0] - 2026-12-24
 

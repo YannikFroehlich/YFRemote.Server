@@ -67,7 +67,7 @@ android {
 }
 
 dependencies {
-    val ktorVersion = "2.3.12"
+    val ktorVersion = "2.3.13"
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
     implementation("io.ktor:ktor-server-websockets:$ktorVersion")
@@ -83,7 +83,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // Teilen an einen PC und das Medien-Widget sprechen ohne WebView mit ihm (POST /files, /ws) -
     // dafuer ein HTTP- und WebSocket-Client, der die gepinnte CA eines HTTPS-PCs annimmt.
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.1")
 
     // PairingRepository braucht nur org.json + java.time/java.util - laeuft daher als reiner
     // JVM-Unit-Test ohne Instrumentierung/Emulator; org.json ist auf dem echten Geraet Teil des

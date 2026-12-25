@@ -15,6 +15,9 @@ public sealed class WindowsClipboardService : IClipboardService, IDisposable
 {
     private readonly BlockingCollection<Action> workItems = [];
     private readonly Thread staThread;
+    // Aenderungen durch eigenes Einfuegen: danach liegt der alte Inhalt wieder da, der Abgleich soll nichts
+    // davon merken.
+    private uint pasteChanges;
 
     public WindowsClipboardService()
     {
@@ -48,11 +51,29 @@ public sealed class WindowsClipboardService : IClipboardService, IDisposable
         return (byte[]?)stream.ToArray();
     });
 
-    public long? ChangeCount => GetClipboardSequenceNumber();
+    public long? ChangeCount => GetClipboardSequenceNumber() - Volatile.Read(ref pasteChanges);
 
     public Task<string?> GetImageIdAsync() => RunOnStaThread(() => Clipboard.ContainsImage()
-        ? GetClipboardSequenceNumber().ToString(CultureInfo.InvariantCulture)
+        ? ChangeCount?.ToString(CultureInfo.InvariantCulture)
         : null);
+
+    public Task<bool> TryPasteAsync(string text, Action pressPaste) => RunOnStaThread(() =>
+    {
+        // Was ein Passwortmanager kopiert hat, loescht er meist selbst wieder; dabei nicht dazwischengehen.
+        if (Clipboard.GetDataObject() is { } data && IsSensitive(data))
+        {
+            return false;
+        }
+
+        var before = GetClipboardSequenceNumber();
+        var (pasted, restored) = WindowsClipboardPaste.Run(text, pressPaste);
+        if (restored)
+        {
+            Volatile.Write(ref pasteChanges, pasteChanges + GetClipboardSequenceNumber() - before);
+        }
+
+        return pasted;
+    });
 
     public Task<bool> IsSensitiveAsync() =>
         RunOnStaThread(() => Clipboard.GetDataObject() is { } data && IsSensitive(data));

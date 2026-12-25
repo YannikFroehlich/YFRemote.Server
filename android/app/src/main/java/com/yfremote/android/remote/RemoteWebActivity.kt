@@ -767,10 +767,12 @@ class RemoteWebActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        visibleOrigin = remoteOrigin
         updateOrientationSensor(resumed = true)
     }
 
     override fun onPause() {
+        visibleOrigin = null
         updateOrientationSensor(resumed = false)
         // Koppeln und Entkoppeln passieren ohne Seitenwechsel - beim Verlassen ist der Stand aktuell.
         copyToken()
@@ -890,6 +892,12 @@ class RemoteWebActivity : Activity() {
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
         const val EXTRA_CA = "ca"
+
+        /** Geraet, dessen Oberflaeche gerade zu sehen ist; dort zeigt die Seite Meldungen selbst an. */
+        @Volatile
+        var visibleOrigin: String? = null
+            private set
+
         // client/src/app/remote/pairing.ts, PAIRING_TOKEN_STORAGE_KEY
         private const val PAIRING_TOKEN_KEY = "yfremote.pairingToken"
         // client/src/app/remote/button-layout.ts, BUTTON_LAYOUT_STORAGE_KEY

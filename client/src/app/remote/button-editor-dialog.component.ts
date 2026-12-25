@@ -19,6 +19,7 @@ import {
   MAX_LABEL_LENGTH,
   MAX_MACRO_DELAY_MS,
   MAX_MACRO_STEPS,
+  MAX_MACRO_TEXT_LENGTH,
   MAX_OBS_NAME_LENGTH,
   normalizeLaunchUrl,
   resolveButtonSteps,
@@ -47,7 +48,14 @@ const DEFAULT_CUSTOM_COLOR = '#38bdf8';
 type StepType = 'keys' | 'text' | 'mouseClick' | 'voicemeeter' | 'app' | 'launch' | 'obs' | 'pc';
 type SwitchMode = 'toggle' | 'on' | 'off';
 type PcCommand =
-  'audioOutput' | 'displayMode' | 'brightness' | 'powerMode' | 'micMute' | 'lock' | 'displayOff';
+  | 'audioOutput'
+  | 'displayMode'
+  | 'brightness'
+  | 'powerMode'
+  | 'micMute'
+  | 'lock'
+  | 'displayOff'
+  | 'notifyDevices';
 type ObsCommand = 'scene' | 'stream' | 'record' | 'replay' | 'mute';
 
 @Component({
@@ -153,12 +161,22 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
   );
   private watchingObs = false;
 
-  // PC-Schritte wie im Tab "PC"; der Linux-Server kann davon nur das Ausgabegeraet und Sperren.
+  // PC-Schritte wie im Tab "PC"; der Linux-Server kann davon nur das Ausgabegeraet, Sperren und die
+  // Meldung ans Handy.
   protected readonly pcStepsSupported = this.remote.mixerSupported;
   protected readonly pcCommands = computed<readonly PcCommand[]>(() =>
     this.remote.serverPlatform() === 'windows'
-      ? ['audioOutput', 'displayMode', 'brightness', 'powerMode', 'micMute', 'lock', 'displayOff']
-      : ['audioOutput', 'lock'],
+      ? [
+          'audioOutput',
+          'displayMode',
+          'brightness',
+          'powerMode',
+          'micMute',
+          'lock',
+          'displayOff',
+          'notifyDevices',
+        ]
+      : ['audioOutput', 'lock', 'notifyDevices'],
   );
   protected readonly pendingPcCommand = signal<PcCommand>('audioOutput');
   protected readonly outputNames = computed(() => [
@@ -166,6 +184,7 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
   ]);
   protected readonly pendingOutputName = signal('');
   protected readonly maxOutputNameLength = MAX_AUDIO_OUTPUT_NAME_LENGTH;
+  protected readonly maxTextLength = MAX_MACRO_TEXT_LENGTH;
   protected readonly displayModes = DISPLAY_MODES;
   protected readonly pendingDisplayMode = signal<DisplayMode>('extend');
   protected readonly powerModes = POWER_MODES;
@@ -436,6 +455,10 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       case 'lock':
       case 'displayOff':
         return { type: command };
+      case 'notifyDevices': {
+        const text = this.pendingText().trim();
+        return text === '' ? null : { type: command, text };
+      }
     }
   }
 
@@ -585,6 +608,12 @@ export class ButtonEditorDialogComponent implements OnInit, OnDestroy {
       case 'lock':
       case 'displayOff':
         return this.i18n.t(`buttonEditor.pc.${action.type}`);
+
+      case 'notifyDevices':
+        return this.describePcStep(
+          action.type,
+          `"${truncate(action.text, MAX_TEXT_STEP_PREVIEW_LENGTH)}"`,
+        );
 
       case 'audioOutput':
         return this.describePcStep(action.type, action.name ?? action.id ?? '');

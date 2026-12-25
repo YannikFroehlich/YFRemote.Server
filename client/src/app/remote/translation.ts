@@ -360,7 +360,12 @@ export const TRANSLATIONS = {
     de: 'Das Gerät möchte dir eine Datei senden',
     en: 'The device wants to send you a file',
   },
+  'fileOffer.titles': {
+    de: 'Der PC möchte dir {{count}} Dateien senden',
+    en: 'The PC wants to send you {{count}} files',
+  },
   'fileOffer.download': { de: 'Annehmen', en: 'Accept' },
+  'fileOffer.downloadAll': { de: 'Alle annehmen', en: 'Accept all' },
   'fileOffer.dismiss': { de: 'Ablehnen', en: 'Decline' },
   'fileOffer.close': { de: 'Schließen', en: 'Close' },
   'ring.title': { de: 'Der PC sucht dieses Gerät', en: 'The PC is looking for this device' },
@@ -369,6 +374,10 @@ export const TRANSLATIONS = {
   'fileOffer.error': {
     de: 'Die Datei ist nicht mehr verfügbar.',
     en: 'The file is no longer available.',
+  },
+  'fileOffer.errors': {
+    de: 'Diese Dateien sind nicht mehr verfügbar.',
+    en: 'These files are no longer available.',
   },
   'touchpad.file.title': { de: 'Datei senden', en: 'Send file' },
   'touchpad.file.ariaLabel': { de: 'Datei senden', en: 'Send file' },
@@ -680,6 +689,14 @@ export const TRANSLATIONS = {
     de: 'Gerät verbindet sich',
     en: 'Device connects',
   },
+  'automations.trigger.deviceDisconnected': {
+    de: 'Gerät trennt sich',
+    en: 'Device disconnects',
+  },
+  'automations.trigger.locked': {
+    de: 'PC wird gesperrt',
+    en: 'PC is locked',
+  },
   'automations.trigger.unlocked': {
     de: 'PC wird entsperrt',
     en: 'PC is unlocked',
@@ -707,6 +724,14 @@ export const TRANSLATIONS = {
   'automations.anyDevice': {
     de: 'Jedes Gerät',
     en: 'Any device',
+  },
+  'automations.deviceDisconnected.hint': {
+    de: 'Zählt, wenn das Gerät zwei Minuten lang wegbleibt. Im Browser reicht dafür schon ein ausgeschaltetes Display. Die Android-App bleibt mit ihrem „Synchronisierten PC“ verbunden.',
+    en: 'Counts once the device has been gone for two minutes. In a browser, turning the screen off can be enough. The Android app stays connected to its “Synchronisierter PC”.',
+  },
+  'automations.aDevice': {
+    de: 'ein Gerät',
+    en: 'a device',
   },
   'automations.unknownDevice': {
     de: 'entkoppeltes Gerät',
@@ -736,14 +761,41 @@ export const TRANSLATIONS = {
     de: 'Wenn {{app}} endet',
     en: 'When {{app}} ends',
   },
-  'automations.describe.device': {
+  'automations.describe.deviceConnected': {
     de: 'Wenn sich {{device}} verbindet',
     en: 'When {{device}} connects',
   },
-  'automations.describe.anyDevice': {
-    de: 'Wenn sich ein Gerät verbindet',
-    en: 'When a device connects',
+  'automations.describe.deviceDisconnected': {
+    de: 'Wenn sich {{device}} trennt',
+    en: 'When {{device}} disconnects',
   },
+  'pcUpdate.title': { de: 'Updates am PC', en: 'PC updates' },
+  'pcUpdate.checking': { de: 'Suche nach Updates …', en: 'Checking for updates …' },
+  'pcUpdate.current': {
+    de: 'YFRemote {{version}} ist aktuell.',
+    en: 'YFRemote {{version}} is up to date.',
+  },
+  'pcUpdate.checkFailed': {
+    de: 'Installiert ist YFRemote {{version}}. Die Suche nach Updates ist fehlgeschlagen.',
+    en: 'YFRemote {{version}} is installed. Checking for updates failed.',
+  },
+  'pcUpdate.available': {
+    de: 'YFRemote {{available}} ist da, installiert ist {{version}}. Der PC installiert es und startet YFRemote neu.',
+    en: 'YFRemote {{available}} is available, {{version}} is installed. The PC installs it and restarts YFRemote.',
+  },
+  'pcUpdate.needsPc': {
+    de: 'YFRemote {{available}} ist da. Von hier geht es nur mit dem Windows-Dienst: am PC im YFRemote-Fenster unter Einstellungen einschalten.',
+    en: 'YFRemote {{available}} is available. Installing it from here needs the Windows service: turn it on at the PC in the YFRemote window under Settings.',
+  },
+  'pcUpdate.installing': {
+    de: 'Update wird installiert. YFRemote startet gleich neu und verbindet sich wieder.',
+    en: 'Installing the update. YFRemote restarts in a moment and reconnects.',
+  },
+  'pcUpdate.failed': {
+    de: 'Das Update ließ sich nicht installieren.',
+    en: 'The update could not be installed.',
+  },
+  'pcUpdate.install': { de: 'Jetzt installieren', en: 'Install now' },
   'settings.category.connection': { de: 'Verbindung', en: 'Connection' },
   'settings.category.controls': { de: 'Bedienung', en: 'Controls' },
   'settings.category.tabs': { de: 'Tabs', en: 'Tabs' },
@@ -1508,6 +1560,12 @@ export const TRANSLATIONS = {
   'buttonEditor.pc.micMute': { de: 'Mikrofon stumm', en: 'Mute microphone' },
   'buttonEditor.pc.lock': { de: 'PC sperren', en: 'Lock PC' },
   'buttonEditor.pc.displayOff': { de: 'Bildschirm aus', en: 'Display off' },
+  'buttonEditor.pc.notifyDevices': { de: 'Handy benachrichtigen', en: 'Notify phone' },
+  'buttonEditor.pc.notifyField': { de: 'Text der Nachricht', en: 'Message text' },
+  'buttonEditor.pc.notifyHint': {
+    de: 'Geht an alle verbundenen Geräte mit dem Recht „Benachrichtigungen“. Bei geschlossener App kommt sie nur in der Android-App an, wenn dieser PC dort der „Synchronisierte PC“ ist.',
+    en: 'Goes to every connected device with the “Notifications” permission. With the app closed, only the Android app receives it, and only if this PC is its “Synchronisierter PC”.',
+  },
   'buttonEditor.pc.outputField': { de: 'Gerät wie im Mixer', en: 'Device as in the mixer' },
   'buttonEditor.pc.brightnessField': {
     de: 'Helligkeit aller Bildschirme (%)',

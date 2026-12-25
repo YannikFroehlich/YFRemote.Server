@@ -81,6 +81,10 @@ export class AutomationsComponent {
     return this.triggerType() === 'appStarted' || this.triggerType() === 'appEnded';
   }
 
+  protected needsDevice(): boolean {
+    return this.triggerType() === 'deviceConnected' || this.triggerType() === 'deviceDisconnected';
+  }
+
   protected value(event: Event): string {
     return (event.target as HTMLInputElement | HTMLSelectElement).value;
   }
@@ -132,15 +136,17 @@ export class AutomationsComponent {
       case 'appEnded':
         return this.i18n.t(`automations.describe.${trigger.type}`, { app: trigger.app ?? '' });
       case 'deviceConnected':
-        return trigger.deviceId === undefined
-          ? this.i18n.t('automations.describe.anyDevice')
-          : this.i18n.t('automations.describe.device', {
-              device:
-                this.devices().find((device) => device.id === trigger.deviceId)?.name ??
-                this.i18n.t('automations.unknownDevice'),
-            });
+      case 'deviceDisconnected':
+        return this.i18n.t(`automations.describe.${trigger.type}`, {
+          device:
+            trigger.deviceId === undefined
+              ? this.i18n.t('automations.aDevice')
+              : (this.devices().find((device) => device.id === trigger.deviceId)?.name ??
+                this.i18n.t('automations.unknownDevice')),
+        });
+      case 'locked':
       case 'unlocked':
-        return this.i18n.t('automations.trigger.unlocked');
+        return this.i18n.t(`automations.trigger.${trigger.type}`);
     }
   }
 
@@ -167,9 +173,7 @@ export class AutomationsComponent {
       type,
       ...(type === 'time' ? { time: this.time(), days: this.days() } : {}),
       ...(this.needsApp() ? { app: this.app().trim() } : {}),
-      ...(type === 'deviceConnected' && this.deviceId() !== ''
-        ? { deviceId: this.deviceId() }
-        : {}),
+      ...(this.needsDevice() && this.deviceId() !== '' ? { deviceId: this.deviceId() } : {}),
     };
     const editing = this.editing();
     const saved = await this.store({

@@ -129,6 +129,7 @@ public sealed partial class RemoteActionHandler(
                 "micmute" => HandleMicMute(request),
                 "displaymode" => HandleDisplayMode(request),
                 "dismissnotification" => HandleDismissNotification(request),
+                "notifydevices" => HandleNotifyDevices(request),
                 "powermode" => HandlePowerMode(request),
                 "brightness" => HandleBrightness(request),
                 "obs" => HandleObsWatch(request, session),
@@ -204,8 +205,8 @@ public sealed partial class RemoteActionHandler(
                 => DevicePermissions.Input,
             "screencursor" => DevicePermissions.Screen,
             "clipboardsync" => DevicePermissions.Clipboard,
-            "notifications" or "dismissnotification" or "phonenotification" or "phonenotificationremoved"
-                or "phonereplyresult"
+            "notifications" or "dismissnotification" or "notifydevices" or "phonenotification"
+                or "phonenotificationremoved" or "phonereplyresult"
                 => DevicePermissions.Notifications,
             "shutdown" or "restart" or "sleep" or "lock" or "displayoff" or "shutdowntimer" or "launch" or "focuswindow"
                 or "minimizewindow" or "closewindow" or "killwindow" or "killprocess" or "micmute" or "displaymode"

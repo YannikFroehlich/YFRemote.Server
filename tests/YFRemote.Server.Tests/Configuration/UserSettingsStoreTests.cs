@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using YFRemote.Server.Configuration;
 
 namespace YFRemote.Server.Tests.Configuration;
@@ -44,6 +45,21 @@ public sealed class UserSettingsStoreTests
 
         Assert.IsFalse(UserSettingsStore.GetDeviceFullscreen(filePath));
         Assert.IsTrue(ReadHttpsEnabled());
+    }
+
+    [TestMethod]
+    public void SetReceiveFolder_IsReadWithTheConfigurationOfTheNextStart()
+    {
+        var folder = Path.Combine(directoryPath, "Empfang");
+        UserSettingsStore.SetReceiveFolder(filePath, folder);
+
+        var options = new ConfigurationBuilder()
+            .AddJsonFile(filePath)
+            .Build()
+            .GetSection(FileTransferOptions.SectionName)
+            .Get<FileTransferOptions>();
+
+        Assert.AreEqual(folder, options?.TargetDirectory);
     }
 
     [TestMethod]
@@ -135,6 +151,19 @@ public sealed class UserSettingsStoreTests
         File.WriteAllText(filePath, """{"Notifications":{"FileReceived":"off","Started":false}}""");
 
         CollectionAssert.AreEquivalent(new[] { "Started" }, UserSettingsStore.GetDisabledNotifications(filePath).ToArray());
+    }
+
+    [TestMethod]
+    public void Updates_AreAutomaticByDefaultAndRememberTheAttemptedVersion()
+    {
+        Assert.IsTrue(UserSettingsStore.GetAutomaticUpdates(filePath));
+        Assert.IsNull(UserSettingsStore.GetAttemptedUpdate(filePath));
+
+        UserSettingsStore.SetAutomaticUpdates(filePath, enabled: false);
+        UserSettingsStore.SetAttemptedUpdate(filePath, "2.92.0");
+
+        Assert.IsFalse(UserSettingsStore.GetAutomaticUpdates(filePath));
+        Assert.AreEqual("2.92.0", UserSettingsStore.GetAttemptedUpdate(filePath));
     }
 
     private bool ReadHttpsEnabled()

@@ -5,6 +5,7 @@ import {
   MonitorBrightness,
   OpenWindow,
   FolderFile,
+  PcUpdate,
   ProcessInfo,
   ScreenMonitor,
   StartVirtualDisplayOptions,
@@ -15,6 +16,20 @@ import { getServerHttpBaseUrl, SERVER_LOCATION } from './server-config';
 
 function monitorQuery(monitor: string | null): string {
   return monitor === null ? '' : `&monitor=${encodeURIComponent(monitor)}`;
+}
+
+function parsePcUpdate(value: Record<string, unknown> | null): PcUpdate | null {
+  if (typeof value?.['version'] !== 'string') {
+    return null;
+  }
+
+  return {
+    version: value['version'],
+    available: typeof value['available'] === 'string' ? value['available'] : null,
+    installing: value['installing'] === true,
+    needsPc: value['needsPc'] === true,
+    failed: value['failed'] === true,
+  };
 }
 
 // HTTP-Abfragen des RemoteService neben dem WebSocket.
@@ -394,6 +409,17 @@ export abstract class RemoteHttp extends RemotePreferences {
     return this.sendJson('DELETE', `/automations/${id}`);
   }
 
+  /** Stand der Updates am PC; `null` ohne Vollzugriff oder bei einem Server, der sich nicht selbst
+   *  aktualisiert (Linux, Android-App, Entwicklungsversion). */
+  async readUpdate(): Promise<PcUpdate | null> {
+    return parsePcUpdate(await this.readJson('/update'));
+  }
+
+  /** Installiert das Update. Die Antwort kommt, sobald der PC es geladen hat; danach startet er neu. */
+  async installUpdate(): Promise<PcUpdate | null> {
+    return parsePcUpdate(await this.readJson('/update', 'POST'));
+  }
+
   private async sendJson(method: string, path: string, body?: unknown): Promise<boolean> {
     const token = this.pairing.token();
     if (token === null) {
@@ -412,7 +438,7 @@ export abstract class RemoteHttp extends RemotePreferences {
     }
   }
 
-  protected async readJson(path: string): Promise<Record<string, unknown> | null> {
+  protected async readJson(path: string, method = 'GET'): Promise<Record<string, unknown> | null> {
     const token = this.pairing.token();
     if (token === null) {
       return null;
@@ -420,6 +446,7 @@ export abstract class RemoteHttp extends RemotePreferences {
 
     try {
       const response = await this.fetchFn(`${getServerHttpBaseUrl(this.serverLocation)}${path}`, {
+        method,
         cache: 'no-store',
         headers: { Authorization: `Bearer ${token}` },
       });

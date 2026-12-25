@@ -151,7 +151,9 @@ export class ClipboardService {
     formData.append('file', image, image instanceof File ? image.name : 'clipboard.png');
 
     const body = await this.request('/clipboard/image', { method: 'POST', body: formData });
-    return body.success && body.imageId ? { success: true, imageId: body.imageId } : toSendResult(body);
+    return body.success && body.imageId
+      ? { success: true, imageId: body.imageId }
+      : toSendResult(body);
   }
 
   /** Legt schon gesendete Dateien (Namen aus `POST /files`) in die PC-Zwischenablage. */
@@ -231,9 +233,7 @@ export class ClipboardService {
 async function readBody(response: Response): Promise<ClipboardResponseBody> {
   try {
     const body = (await response.json()) as ClipboardResponseBody | null;
-    return body?.success
-      ? body
-      : { success: false, error: body?.error?.trim() || undefined };
+    return body?.success ? body : { success: false, error: body?.error?.trim() || undefined };
   } catch {
     // Fehlerantworten ohne JSON (z. B. 401) verwenden den generischen Fallback.
     return { success: false };

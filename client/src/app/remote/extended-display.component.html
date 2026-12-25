@@ -31,7 +31,11 @@
           }
         </select>
         @if (usbMode) {
-          <div class="extended-display__hz-toggle" role="group" [attr.aria-label]="i18n.t('display.refreshRate')">
+          <div
+            class="extended-display__hz-toggle"
+            role="group"
+            [attr.aria-label]="i18n.t('display.refreshRate')"
+          >
             <button
               type="button"
               class="snap-switch"
@@ -74,11 +78,7 @@
           [disabled]="configuring120Hz()"
           (click)="configureHighRefresh()"
         >
-          {{
-            i18n.t(
-              configuring120Hz() ? 'display.enabling120Hz' : 'display.enable120HzAction'
-            )
-          }}
+          {{ i18n.t(configuring120Hz() ? 'display.enabling120Hz' : 'display.enable120HzAction') }}
         </button>
       </div>
     }
@@ -116,7 +116,11 @@
         <div class="extended-display__options">
           <div class="extended-display__field">
             <span class="extended-display__label">{{ i18n.t('display.position') }}</span>
-            <div class="extended-display__positions" role="radiogroup" [attr.aria-label]="i18n.t('display.position')">
+            <div
+              class="extended-display__positions"
+              role="radiogroup"
+              [attr.aria-label]="i18n.t('display.position')"
+            >
               @for (pos of positions; track pos) {
                 <button
                   type="button"
@@ -142,7 +146,9 @@
               >
                 @for (res of resolutions; track res) {
                   <option [value]="res" [selected]="res === resolution()">
-                    {{ res === 'auto' ? i18n.t('display.resolution.auto') : res.replace('x', ' × ') }}
+                    {{
+                      res === 'auto' ? i18n.t('display.resolution.auto') : res.replace('x', ' × ')
+                    }}
                   </option>
                 }
               </select>
@@ -151,7 +157,11 @@
             @if (usbMode) {
               <div class="extended-display__field">
                 <span class="extended-display__label">{{ i18n.t('display.refreshRate') }}</span>
-                <div class="extended-display__positions" role="radiogroup" [attr.aria-label]="i18n.t('display.refreshRate')">
+                <div
+                  class="extended-display__positions"
+                  role="radiogroup"
+                  [attr.aria-label]="i18n.t('display.refreshRate')"
+                >
                   <button
                     type="button"
                     class="extended-display__pos-btn"

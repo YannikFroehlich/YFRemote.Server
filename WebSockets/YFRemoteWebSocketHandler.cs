@@ -105,9 +105,15 @@ public sealed class YFRemoteWebSocketHandler(
                 _ = SendPushAsync(socket, sendLock, message, client, cancellationToken);
             }
         }
+        void OnNotifyRequested(PcNotificationMessage message) =>
+            _ = SendPushAsync(socket, sendLock, message, client, cancellationToken);
         if (connectionRegistry is not null)
         {
             connectionRegistry.PushRequested += OnPushRequested;
+            if (permissions.HasFlag(DevicePermissions.Notifications))
+            {
+                connectionRegistry.NotifyRequested += OnNotifyRequested;
+            }
         }
 
         // Tippen dauert am PC 30 ms je Zeichen, bis zu 15 s je Text. Liefe es hier in der Schleife,
@@ -169,10 +175,10 @@ public sealed class YFRemoteWebSocketHandler(
         {
             await SendJsonAsync(socket, sendLock, new AccessMessage(permissions), cancellationToken);
 
-            // Ein Geraet, das sich erst nach der Freigabe verbindet, soll die Datei trotzdem sehen.
-            if (offers && fileOfferService.Current is { } currentOffer)
+            // Ein Geraet, das sich erst nach der Freigabe verbindet, soll die Dateien trotzdem sehen.
+            foreach (var offer in offers ? fileOfferService.Current : [])
             {
-                await SendJsonAsync(socket, sendLock, currentOffer, cancellationToken);
+                await SendJsonAsync(socket, sendLock, offer, cancellationToken);
             }
 
             if (timerVisible && shutdownTimer?.Status is { RemainingSeconds: not null } timerStatus)
@@ -243,6 +249,7 @@ public sealed class YFRemoteWebSocketHandler(
             if (connectionRegistry is not null)
             {
                 connectionRegistry.PushRequested -= OnPushRequested;
+                connectionRegistry.NotifyRequested -= OnNotifyRequested;
             }
             if (shutdownTimer is not null)
             {

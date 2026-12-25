@@ -745,6 +745,32 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    public void Handle_NotifyDevices_PassesTheTextOnAndNeedsNoReceiver()
+    {
+        var registry = new WebSocketConnectionRegistry();
+        var handler = new RemoteActionHandler(
+            new RecordingInputService(),
+            new RecordingMouseService(),
+            new RecordingPowerService(),
+            NullLogger<RemoteActionHandler>.Instance,
+            connectionRegistry: registry);
+        var action = new RemoteActionRequest { Type = "notifyDevices", Text = " Fertig " };
+        Assert.IsTrue(handler.Handle(action).Success);
+
+        PcNotificationMessage? received = null;
+        registry.NotifyRequested += message => received = message;
+        Assert.IsTrue(handler.Handle(action).Success);
+        Assert.AreEqual(new PcNotificationMessage(0, "YFRemote", "", "Fertig"), received);
+
+        received = null;
+        Assert.IsFalse(handler.Handle(action with { Text = " " }).Success);
+        Assert.IsFalse(handler.Handle(action with { Text = new string('x', 501) }).Success);
+        using var mediaOnly = new RemoteActionSession { DeviceName = "Handy", Permissions = DevicePermissions.Media };
+        Assert.IsFalse(handler.Handle(action, mediaOnly).Success);
+        Assert.IsNull(received);
+    }
+
+    [TestMethod]
     public void Handle_PhoneStatusAndRemoval_ReachRegistryAndTray()
     {
         var notifier = new ClipboardReadNotifier();

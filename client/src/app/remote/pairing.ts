@@ -33,7 +33,9 @@ export function getPairingPinFromHash(hash: string): string {
 
 export function normalizeDeviceName(name: string): string {
   const trimmed = name.trim();
-  return trimmed.length > DEVICE_NAME_MAX_LENGTH ? trimmed.slice(0, DEVICE_NAME_MAX_LENGTH) : trimmed;
+  return trimmed.length > DEVICE_NAME_MAX_LENGTH
+    ? trimmed.slice(0, DEVICE_NAME_MAX_LENGTH)
+    : trimmed;
 }
 
 /** Grobe Geräte-Vorbelegung aus dem User-Agent; nur ein Startwert, den der Nutzer im

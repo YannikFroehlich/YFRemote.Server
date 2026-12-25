@@ -59,7 +59,9 @@ internal static class WindowsExplorerSendMenu
         try
         {
             using var client = new NamedPipeClientStream(".", pipeName ?? DefaultPipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            client.Connect(TimeSpan.FromSeconds(3));
+            // Der Explorer startet je markierter Datei einen Prozess: lief YFRemote noch nicht, startet
+            // der erste es gerade, und die anderen warten hier darauf.
+            client.Connect(TimeSpan.FromSeconds(10));
             using var writer = new StreamWriter(client);
             writer.Write(path);
             return true;

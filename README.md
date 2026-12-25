@@ -36,7 +36,8 @@ flowchart LR
 - **Phone as webcam** — use the phone's camera in Teams, Discord, and other apps on a Windows
   PC. Needs OBS Studio installed there for its virtual camera.
 - **Automation** — the PC runs your macros by itself: at a set time, when an app starts
-  or ends, when a device connects, or when the PC is unlocked.
+  or ends, when a device connects or disconnects, or when the PC is locked or unlocked. A
+  step can also send a message to your phone.
 - **Layout profiles** — create and switch between multiple named button layouts
   right on the first page, for example one per game,
   share them between devices through the PC, or export/import them as JSON.
@@ -61,8 +62,9 @@ flowchart LR
 - **Tray integration** — device address, PIN, paired devices, and updates from the
   notification area; double-clicking the tray icon opens a YFRemote window that shows
   and changes all of it in one place.
-- **Automatic updates** — background update checks and one-click installation via
-  Velopack, sourced from this repository's public GitHub Releases.
+- **Automatic updates** — new versions from this repository's public GitHub Releases install
+  by themselves while nobody uses YFRemote, or with one click on the PC or the phone. The
+  optional YFRemote service does it without a Windows prompt.
 - **Traceable diagnostics** — rotating log files that never contain PINs, tokens,
   or typed text, reachable from the "Einstellungen" page of the YFRemote window.
 - **Controller mode** — turns the phone into a virtual Xbox 360

@@ -154,7 +154,7 @@
         </label>
       }
 
-      @if (triggerType() === 'deviceConnected') {
+      @if (needsDevice()) {
         <label class="field" for="automation-device">
           <span>{{ i18n.t('automations.device') }}</span>
           <select id="automation-device" (change)="deviceId.set(value($event))">
@@ -168,6 +168,10 @@
             }
           </select>
         </label>
+      }
+
+      @if (triggerType() === 'deviceDisconnected') {
+        <p class="settings-hint">{{ i18n.t('automations.deviceDisconnected.hint') }}</p>
       }
 
       @if (locksOnUnlock()) {

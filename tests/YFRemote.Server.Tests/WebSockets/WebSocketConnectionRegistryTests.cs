@@ -23,6 +23,24 @@ public sealed class WebSocketConnectionRegistryTests
     }
 
     [TestMethod]
+    public void InUse_IgnoresBackgroundConnections()
+    {
+        var registry = new WebSocketConnectionRegistry();
+        var deviceId = Guid.NewGuid();
+        using var connection = new CancellationTokenSource();
+        using var background = registry.Register(deviceId, connection, background: true);
+        Assert.IsFalse(registry.InUse);
+
+        using (registry.Register(deviceId, connection))
+        {
+            Assert.IsTrue(registry.InUse);
+        }
+
+        Assert.IsFalse(registry.InUse);
+        Assert.IsTrue(registry.IsConnected(deviceId));
+    }
+
+    [TestMethod]
     public void CloseConnections_DoesNotAffectOtherDevices()
     {
         var registry = new WebSocketConnectionRegistry();

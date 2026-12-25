@@ -86,7 +86,9 @@ describe('DrawingTabletComponent', () => {
     const tabletFingerTouch = signal(false);
     const screenAvailable = signal(options?.screenAvailable ?? true);
     const sendAction = vi.fn();
-    const readScreen = vi.fn(async () => options?.frame ?? new Blob(['jpeg'], { type: 'image/jpeg' }));
+    const readScreen = vi.fn(
+      async () => options?.frame ?? new Blob(['jpeg'], { type: 'image/jpeg' }),
+    );
     const openScreenVideo = vi.fn(async () => 'unsupported' as const);
 
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:tablet-frame');
@@ -116,7 +118,9 @@ describe('DrawingTabletComponent', () => {
             invertScroll: signal(false),
             readScreen,
             readScreenMonitors: async () =>
-              options?.monitors ?? [{ id: '\\\\.\\DISPLAY1', width: 1920, height: 1080, primary: true }],
+              options?.monitors ?? [
+                { id: '\\\\.\\DISPLAY1', width: 1920, height: 1080, primary: true },
+              ],
             openScreenVideo,
             sendAction,
           },
@@ -244,8 +248,26 @@ describe('DrawingTabletComponent', () => {
     expect(sendAction).toHaveBeenCalledWith({
       type: 'pen',
       penPoints: [
-        { x: 0.2, y: 0.2, pressure: 0.6, tiltX: -10, tiltY: 18, contact: true, barrel: false, eraser: false },
-        { x: 0.3, y: 0.3, pressure: 0.8, tiltX: -8, tiltY: 16, contact: true, barrel: false, eraser: false },
+        {
+          x: 0.2,
+          y: 0.2,
+          pressure: 0.6,
+          tiltX: -10,
+          tiltY: 18,
+          contact: true,
+          barrel: false,
+          eraser: false,
+        },
+        {
+          x: 0.3,
+          y: 0.3,
+          pressure: 0.8,
+          tiltX: -8,
+          tiltY: 16,
+          contact: true,
+          barrel: false,
+          eraser: false,
+        },
       ],
     });
     sendAction.mockClear();
@@ -287,7 +309,16 @@ describe('DrawingTabletComponent', () => {
     );
     expect(sendAction).toHaveBeenCalledWith({
       type: 'pen',
-      pen: { x: 0.3, y: 0.3, pressure: 0, tiltX: 0, tiltY: 0, contact: false, barrel: false, eraser: false },
+      pen: {
+        x: 0.3,
+        y: 0.3,
+        pressure: 0,
+        tiltX: 0,
+        tiltY: 0,
+        contact: false,
+        barrel: false,
+        eraser: false,
+      },
     });
     sendAction.mockClear();
 
@@ -303,7 +334,9 @@ describe('DrawingTabletComponent', () => {
   });
 
   it('supports barrel-as-eraser, eraser toggle, pressure curve, and screen toggle', async () => {
-    const { fixture, element, stage, sendAction, tabletShowScreen } = await setup({ showScreen: true });
+    const { fixture, element, stage, sendAction, tabletShowScreen } = await setup({
+      showScreen: true,
+    });
     expect(tabletShowScreen()).toBe(true);
 
     const screenSwitch = element.querySelector('[aria-label="Bildschirm"]') as HTMLButtonElement;
@@ -312,7 +345,9 @@ describe('DrawingTabletComponent', () => {
     expect(tabletShowScreen()).toBe(false);
     expect(element.querySelector('.drawing-tablet__pad')).not.toBeNull();
 
-    const barrelSwitch = element.querySelector('[aria-label="Taste = Radierer"]') as HTMLButtonElement;
+    const barrelSwitch = element.querySelector(
+      '[aria-label="Taste = Radierer"]',
+    ) as HTMLButtonElement;
     barrelSwitch.click();
     fixture.detectChanges();
 
@@ -342,13 +377,31 @@ describe('DrawingTabletComponent', () => {
     const { element, stage, sendAction } = await setup({ showScreen: false });
 
     stage.dispatchEvent(
-      pointerEvent('pointerdown', { pointerType: 'touch', pointerId: 10, clientX: 80, clientY: 80, buttons: 1 }),
+      pointerEvent('pointerdown', {
+        pointerType: 'touch',
+        pointerId: 10,
+        clientX: 80,
+        clientY: 80,
+        buttons: 1,
+      }),
     );
     stage.dispatchEvent(
-      pointerEvent('pointermove', { pointerType: 'touch', pointerId: 10, clientX: 120, clientY: 90, buttons: 1 }),
+      pointerEvent('pointermove', {
+        pointerType: 'touch',
+        pointerId: 10,
+        clientX: 120,
+        clientY: 90,
+        buttons: 1,
+      }),
     );
     stage.dispatchEvent(
-      pointerEvent('pointerup', { pointerType: 'touch', pointerId: 10, clientX: 120, clientY: 90, buttons: 0 }),
+      pointerEvent('pointerup', {
+        pointerType: 'touch',
+        pointerId: 10,
+        clientX: 120,
+        clientY: 90,
+        buttons: 0,
+      }),
     );
     expect(sendAction).not.toHaveBeenCalled();
 

@@ -4,7 +4,8 @@ public sealed class FileTransferOptions
 {
     public const string SectionName = "FileTransfer";
 
-    public string TargetDirectory { get; init; } = Path.Combine(
+    // Aenderbar im Fenster am PC, gilt ab der naechsten Datei.
+    public string TargetDirectory { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         "YFRemote");
 

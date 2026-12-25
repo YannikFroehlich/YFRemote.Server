@@ -321,6 +321,24 @@ export interface DismissNotificationAction {
   readonly id: string;
 }
 
+/** Zeigt den Text auf jedem verbundenen Geraet, das Benachrichtigungen vom PC zeigen darf. */
+export interface NotifyDevicesAction {
+  readonly type: 'notifyDevices';
+  readonly text: string;
+}
+
+/** Antwort auf `/update`: YFRemote am PC aktualisieren. */
+export interface PcUpdate {
+  readonly version: string;
+  /** Neuere Version; `null`, wenn die installierte aktuell ist. */
+  readonly available: string | null;
+  readonly installing: boolean;
+  /** Windows fragt am PC nach Adminrechten: von hier aus geht es nicht. */
+  readonly needsPc: boolean;
+  /** Letzte Suche oder Installation gescheitert. */
+  readonly failed: boolean;
+}
+
 /** Ein Bildschirm aus `GET /brightness`; `id` ist `internal` fuer das eingebaute Display. */
 export interface MonitorBrightness {
   readonly id: string;
@@ -584,7 +602,8 @@ export interface ClipboardPushMessage {
   readonly imageId?: string;
 }
 
-/** Eine neue Windows-Benachrichtigung; `title` ist ihre erste Zeile, `text` der Rest. */
+/** Eine neue Windows-Benachrichtigung; `title` ist ihre erste Zeile, `text` der Rest. `id` 0: Text
+ *  aus einem Makro (`notifyDevices`), den es am PC nicht zu entfernen gibt. */
 export interface PcNotificationMessage {
   readonly type: 'notification';
   readonly id: number;
@@ -629,6 +648,7 @@ export type RemoteAction =
   | KillProcessAction
   | MicMuteAction
   | DismissNotificationAction
+  | NotifyDevicesAction
   | BrightnessAction
   | ObsWatchAction
   | ScreenCursorAction

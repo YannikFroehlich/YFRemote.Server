@@ -383,7 +383,7 @@ describe('ButtonEditorDialogComponent', () => {
     ]);
   });
 
-  it('adds PC steps: audio output, display mode, microphone and lock', async () => {
+  it('adds PC steps: audio output, display mode, microphone, lock and a message', async () => {
     const { root, fixture } = await setupDialog(null, {
       ...pcWithAudio(),
       apps: signal({ type: 'apps', apps: [], outputs: [{ id: '1', name: 'TV', default: false }] }),
@@ -413,12 +413,18 @@ describe('ButtonEditorDialogComponent', () => {
     add();
     choose('PC sperren');
     add();
+    choose('Handy benachrichtigen');
+    expect(queryButtonByText(root, 'Schritt hinzufügen').disabled).toBe(true);
+    setField(root, 'Text der Nachricht', 'Render fertig');
+    fixture.detectChanges();
+    add();
 
     expect(stepSummaries(root)).toEqual([
       'Tonausgabe: TV',
       'Anzeigemodus: Nur zweiter Bildschirm',
       'Mikrofon stumm: umschalten',
       'PC sperren',
+      'Handy benachrichtigen: "Render fertig"',
     ]);
   });
 

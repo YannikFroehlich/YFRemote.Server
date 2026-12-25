@@ -25,7 +25,9 @@ describe('keepScreenAwake', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
     release = vi.fn<() => Promise<void>>(() => Promise.resolve());
     request = vi.fn<() => Promise<ScreenWakeLock>>(() => Promise.resolve({ release }));
-    TestBed.configureTestingModule({ providers: [{ provide: SCREEN_WAKE_LOCK, useValue: request }] });
+    TestBed.configureTestingModule({
+      providers: [{ provide: SCREEN_WAKE_LOCK, useValue: request }],
+    });
   });
 
   afterEach(() => vi.restoreAllMocks());

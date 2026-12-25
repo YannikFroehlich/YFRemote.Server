@@ -54,7 +54,9 @@ export class BrowserRingPlayer implements RingPlayer {
       return;
     }
 
-    void this.createContext()?.resume().catch(() => undefined);
+    void this.createContext()
+      ?.resume()
+      .catch(() => undefined);
     this.beep();
     this.timer = setInterval(() => this.beep(), BEEP_INTERVAL_MS);
   }

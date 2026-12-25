@@ -85,7 +85,7 @@ export class RemoteControlComponent implements OnDestroy {
   protected readonly status = this.remote.status;
   protected readonly lastError = this.remote.lastError;
   private readonly fileTransfer = inject(FileTransferService);
-  protected readonly fileOffer = this.remote.fileOffer;
+  protected readonly fileOffers = this.remote.fileOffers;
   protected readonly ringing = this.remote.ringing;
   private readonly ringPlayer = inject(RING_PLAYER);
   private readonly ringStopped = this.ringPlayer.onStopped(() => this.remote.stopRinging());
@@ -146,14 +146,28 @@ export class RemoteControlComponent implements OnDestroy {
     this.storage?.setItem(HOME_SCREEN_HINT_STORAGE_KEY, 'dismissed');
   }
 
-  protected readonly fileOfferTitleKey = computed(() =>
-    this.remote.serverPlatform() === 'android' ? 'fileOffer.title.android' : 'fileOffer.title',
-  );
+  protected readonly fileOfferTitle = computed(() => {
+    const count = this.fileOffers().length;
+    if (this.fileOfferError()) {
+      return this.i18n.t(count > 1 ? 'fileOffer.errors' : 'fileOffer.error');
+    }
+    if (count > 1) {
+      return this.i18n.t('fileOffer.titles', { count });
+    }
+    return this.i18n.t(
+      this.remote.serverPlatform() === 'android' ? 'fileOffer.title.android' : 'fileOffer.title',
+    );
+  });
   protected readonly mediaKeySuffix = computed(() =>
     this.remote.serverPlatform() === 'android' ? '.android' : '',
   );
   protected readonly fileDownloading = this.fileTransfer.downloading;
-  protected readonly fileOfferError = signal(false);
+  protected readonly failedFileOffers = signal<readonly string[]>([]);
+  /** Von allem, was noch angeboten wird, liess sich nichts laden. */
+  protected readonly fileOfferError = computed(() => {
+    const offers = this.fileOffers();
+    return offers.length > 0 && offers.every(({ id }) => this.failedFileOffers().includes(id));
+  });
   protected readonly systemStatsSupported = this.remote.systemStatsSupported;
   protected readonly mixerSupported = this.remote.mixerSupported;
   protected readonly obsAvailable = this.remote.obsAvailable;
@@ -238,11 +252,13 @@ export class RemoteControlComponent implements OnDestroy {
   protected readonly maxMacroSteps = MAX_MACRO_STEPS;
   protected readonly resetPending = signal(false);
 
-  protected async downloadFileOffer(offer: FileOfferMessage): Promise<void> {
-    const downloaded = await this.fileTransfer.downloadFile(offer);
-    this.fileOfferError.set(!downloaded);
-    if (downloaded) {
-      this.remote.dismissFileOffer();
+  protected async downloadFileOffers(offers: readonly FileOfferMessage[]): Promise<void> {
+    for (const offer of offers) {
+      if (await this.fileTransfer.downloadFile(offer)) {
+        this.remote.dismissFileOffer(offer.id);
+      } else {
+        this.failedFileOffers.update((failed) => [...failed, offer.id]);
+      }
     }
   }
 
@@ -258,8 +274,7 @@ export class RemoteControlComponent implements OnDestroy {
     this.remote.stopRinging();
   }
 
-  protected dismissFileOffer(): void {
-    this.fileOfferError.set(false);
+  protected dismissFileOffers(): void {
     this.remote.dismissFileOffer();
   }
 

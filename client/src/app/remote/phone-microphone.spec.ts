@@ -119,7 +119,8 @@ describe('phone-microphone helpers', () => {
     const levels: number[] = [];
     const closes: (string | undefined)[] = [];
     const session = await startPhoneMicrophone(
-      () => 'wss://192.168.178.50:5443/microphone/ws?token=secret-token&sampleRate=48000&channels=1',
+      () =>
+        'wss://192.168.178.50:5443/microphone/ws?token=secret-token&sampleRate=48000&channels=1',
       {
         onLevel: (level) => levels.push(level),
         onClose: (reason) => closes.push(reason),

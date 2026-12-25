@@ -892,6 +892,14 @@ h2 {
   white-space: nowrap;
 }
 
+.file-offer__list {
+  display: grid;
+  max-height: 40vh;
+  gap: 6px;
+  margin-top: 4px;
+  overflow-y: auto;
+}
+
 .file-offer__actions {
   display: grid;
   grid-template-columns: 1fr 1fr;

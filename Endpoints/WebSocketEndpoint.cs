@@ -45,7 +45,9 @@ internal static class WebSocketEndpoint
             // Entkoppeln des Geräts (Tray oder DELETE /pair) diese Verbindung gezielt beenden kann,
             // ohne auf ein Schließen durch den Client warten zu müssen.
             using var connectionCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-            using var registration = connectionRegistry.Register(deviceId, connectionCts);
+            // background=1: Hintergrundverbindung der Android-App, die nur aufs Klingeln wartet.
+            var background = context.Request.Query["background"] == "1";
+            using var registration = connectionRegistry.Register(deviceId, connectionCts, background);
 
             // Erneut prüfen: wurde das Gerät zwischen TryValidateToken und Register entkoppelt oder
             // eingeschränkt, hat CloseConnections diese Verbindung noch nicht gesehen.
@@ -61,8 +63,6 @@ internal static class WebSocketEndpoint
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
             var client = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var deviceName = pairingService.GetPairedDevices().FirstOrDefault(device => device.Id == deviceId)?.Name;
-            // background=1: Hintergrundverbindung der Android-App, die nur aufs Klingeln wartet.
-            var background = context.Request.Query["background"] == "1";
             try
             {
                 await handler.HandleAsync(socket, client, connectionCts.Token, deviceName, permissions, deviceId, background);

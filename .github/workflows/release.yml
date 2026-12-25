@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 
@@ -311,7 +311,7 @@ jobs:
 
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 
@@ -415,7 +415,7 @@ jobs:
 
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 
@@ -508,7 +508,7 @@ jobs:
       # "Approve workflows to run" - ohne den Klick fehlt der Pflicht-Check build-and-test und der
       # PR bleibt blockiert. Mit CHANGELOG_PR_TOKEN (fine-grained PAT des Owners) laeuft CI sofort.
       - name: develop auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: develop
           fetch-depth: 0

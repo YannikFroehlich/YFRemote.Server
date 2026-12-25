@@ -62,6 +62,12 @@ function pcWithAudio(): object {
       inputs: [{ name: 'Mic/Aux', muted: false, volume: 0 }],
     }),
     watchObs: () => undefined,
+    homeAssistantAvailable: signal(true),
+    readHomeAssistantEntities: () =>
+      Promise.resolve([
+        { id: 'scene.film', name: 'Filmabend' },
+        { id: 'light.sofa', name: 'Sofa' },
+      ]),
   };
 }
 
@@ -346,6 +352,36 @@ describe('ButtonEditorDialogComponent', () => {
     fixture.detectChanges();
 
     expect(stepSummaries(root)).toEqual(['Öffnen: Steam', 'Öffnen: https://www.youtube.com']);
+  });
+
+  it('adds Home Assistant steps: light brightness and scene', async () => {
+    const { fixture, root } = await setupDialog(null, pcWithAudio());
+    const pick = (id: string): void => {
+      const select = root.querySelector<HTMLSelectElement>('.macro-step-builder select')!;
+      select.value = id;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    queryButtonByText(root, 'Home').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    pick('light.sofa');
+    keyChip(root, 'Helligkeit').click();
+    fixture.detectChanges();
+    setField(root, 'Helligkeit (%)', '30');
+    fixture.detectChanges();
+    queryButtonByText(root, 'Schritt hinzufügen').click();
+    pick('scene.film');
+    expect(root.textContent).not.toContain('umschalten');
+    queryButtonByText(root, 'Schritt hinzufügen').click();
+    fixture.detectChanges();
+
+    expect(
+      Array.from(root.querySelectorAll('.macro-step__summary')).map((step) =>
+        step.textContent?.trim(),
+      ),
+    ).toEqual(['Home: Sofa · 30 %', 'Home: Filmabend · starten']);
   });
 
   it('adds OBS steps: scene by name, recording start and replay', async () => {

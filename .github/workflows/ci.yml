@@ -25,10 +25,10 @@ jobs:
 
     steps:
       - name: Auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: .NET einrichten
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
 
@@ -62,7 +62,7 @@ jobs:
 
     steps:
       - name: Auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Node.js einrichten
         uses: actions/setup-node@v7
@@ -96,10 +96,10 @@ jobs:
 
     steps:
       - name: Auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: .NET einrichten
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
 
@@ -127,7 +127,7 @@ jobs:
 
     steps:
       - name: Auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: JDK einrichten
         uses: actions/setup-java@v6

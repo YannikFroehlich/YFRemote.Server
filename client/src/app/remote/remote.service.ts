@@ -171,6 +171,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   private readonly appsSignal = signal<AppVolumesMessage | null>(null);
   private appsWatched = false;
   private readonly obsAvailableSignal = signal(false);
+  private readonly homeAssistantAvailableSignal = signal(false);
   private readonly obsSignal = signal<ObsMessage | null>(null);
   private obsWatched = false;
   private readonly screenCursorSignal = signal<string | null>(null);
@@ -298,6 +299,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
   readonly apps = this.appsSignal.asReadonly();
   /** Ob am PC OBS Studio eingerichtet ist (`GET /health`); dann gibt es den Tab "OBS". */
   readonly obsAvailable = this.obsAvailableSignal.asReadonly();
+  readonly homeAssistantAvailable = this.homeAssistantAvailableSignal.asReadonly();
   /** Zuletzt gemeldeter Zustand von OBS; `null`, solange niemand zusieht oder nichts kam. */
   readonly obs = this.obsSignal.asReadonly();
   /** CSS-Form des PC-Zeigers, solange `watchScreenCursor(true)` gilt; sonst `null`. */
@@ -1155,6 +1157,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
         readonly name?: unknown;
         readonly httpsPort?: unknown;
         readonly obs?: unknown;
+        readonly homeAssistant?: unknown;
         readonly virtualDisplay?: unknown;
         readonly virtualDisplayDriverInstalled?: unknown;
         readonly microphone?: unknown;
@@ -1185,6 +1188,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
       this.cameraAvailableSignal.set(body.camera === true);
       this.touchAvailableSignal.set(body.touch === true);
       this.obsAvailableSignal.set(body.obs === true);
+      this.homeAssistantAvailableSignal.set(body.homeAssistant === true);
     } catch {
       this.serverPlatformSignal.set(null);
       this.httpsPortSignal.set(null);
@@ -1198,6 +1202,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
       this.cameraAvailableSignal.set(false);
       this.touchAvailableSignal.set(false);
       this.obsAvailableSignal.set(false);
+      this.homeAssistantAvailableSignal.set(false);
     }
 
     // Der Server vergisst den Abgleich mit jeder Verbindung; er wird erst hier eingeschaltet,

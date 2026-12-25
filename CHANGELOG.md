@@ -23,6 +23,23 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Home Assistant in custom buttons, macros and automations: switch lights, sockets, scenes and scripts,
+  or set a light's brightness. Connect it once in the YFRemote window under "Einstellungen" with the
+  address and a long-lived access token; the token stays encrypted on the PC.
+- "Sag mir Bescheid" in the "PC" tab: one notification on the phone when a program on the PC ends, a download
+  is done, or CPU or GPU get too hot. The Android app shows it in the background too, if this PC is its
+  "Synchronisierter PC".
+
+### Changed
+
+- Updated libraries, nothing looks or works differently: `Vortice` 3.9.0 (screen video), `QRCoder` 1.10.0,
+  `WebView2` 1.0.4443.33 and `Serilog.Sinks.File` 8.0.0 on the PC, Ktor 2.3.13, OkHttp 4.12.1 and
+  Kotlin 1.9.25 in the Android app, plus newer test and build tools (`vitest` 5, `jsdom` 31).
+
+## [2.91.0] - 2026-12-25
+
+### Added
+
 - Updates without the Windows prompt: if YFRemote is installed for all users (`Program Files`) and the
   service "Sperrbildschirm und UAC vom Handy bedienen" is on, that service installs updates. One click on
   the update, then YFRemote restarts and is back, without any further question. The step to this version

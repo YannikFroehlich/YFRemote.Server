@@ -25,6 +25,7 @@ describe('SystemStatsComponent', () => {
   ) {
     const remote = {
       systemStats: signal(stats),
+      pcNotification: signal(null),
       serverPlatform: signal(platform),
       isAllowed: (permission: string) => !mediaOnly || permission === 'media',
       cameraAvailable: signal(false),
@@ -37,6 +38,7 @@ describe('SystemStatsComponent', () => {
       setMicMuted: vi.fn(),
       readFolder: vi.fn(() => Promise.resolve(folder)),
       readProcesses: vi.fn(() => Promise.resolve(processes)),
+      readWatches: vi.fn(() => Promise.resolve(null)),
     };
     const fileTransfer = { downloadFolderFile: vi.fn(() => Promise.resolve(true)) };
     TestBed.configureTestingModule({

@@ -141,6 +141,16 @@ feature.
   with the next one. Both cap it at 2 MB. Linux is only covered by tests on local files.
 - `GET /launch/apps` (`LaunchEndpoints`) → `{ apps: [name] }`, the apps a `launch` action may
   start (`IAppLauncher.ListApps`), for the button editor's suggestions; same gate and `no-store`.
+- `GET /homeassistant/entities` (`HomeAssistantEndpoints`) → `{ entities: [{id,name}] }`, what a
+  `homeAssistant` action may switch, for the button editor; same gate and `no-store`, `502` with
+  `{ error }` when Home Assistant does not answer or is not set up.
+- `GET /watches`, `PUT /watches/{id}`, `DELETE /watches/{id}` (`WatchEndpoints`, `System` and `Notifications`)
+  → the calling device's own "Sag mir Bescheid, wenn ...": `{type,processId,name,limit,text}` with `type`
+  `process` (PID and name from `GET /processes`), `download` (`limit` in kbit/s: the rate must reach it once,
+  then stay below for 20 s) or `cpuTemperature`/`gpuTemperature` (`limit` in °C for 6 s). `WatchService` checks
+  every 2 s, in memory only, at most 10 per device, and fires once: it pushes the client's finished `text` as
+  the same `notification` message `notifyDevices` uses, waiting while the device is offline. It subscribes to
+  the system stats only while a watch needs them, and an automatic update waits for open watches.
 - `GET /windows` (`WindowEndpoints`) → `{ windows: [{id,title,app}] }` for the "PC" tab's window
   switcher, same gate and `no-store`; `501` without an `IWindowService` (Linux). `focusWindow`
   (`id`, digits only, must be in the current list) brings one to the front, `minimizeWindow` and
@@ -677,6 +687,16 @@ success and does nothing while the recording quality is "Same as stream" (the de
 mode), so the tab keeps showing the recording as running; and while OBS's first-start wizard is
 open, `StartRecord` also succeeds without recording. OBS listens on `::`, which accepts the
 `127.0.0.1` connection.
+
+**Home Assistant.** `HomeAssistantService` calls its REST API with the address and long-lived token from
+`HomeAssistantOptions` (`HomeAssistant` in `settings.json`, set in the YFRemote window after a check against
+`GET /api/`; the token is stored as `ProtectedToken` with DPAPI, on Linux as plain `Token`). The token never
+reaches a device: `/health` only says `homeAssistant: true`. `homeAssistant` (`id`, `mode` `on`/`off` or
+toggle, `value` = brightness 1-100 % for lights) is limited to the domains in `HomeAssistantService.Domains`,
+never a free service call: locks, alarm panels and `homeassistant.stop` stay out of reach. Scenes and scripts
+are always started. Not allowed for "Nur Medien". `HOME_ASSISTANT_ENTITY_PATTERN` in `button-layout.ts`
+mirrors the domains. Covered against a fake HTTP server
+in `HomeAssistantServiceTests`; unverified against a real Home Assistant.
 
 **Controller mode.** A `gamepad` action carries the full controller state
 (`GamepadState`: XInput button bitmask, stick axes, triggers) instead of single button events, so a

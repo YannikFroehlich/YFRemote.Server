@@ -139,6 +139,10 @@
   </section>
 }
 
+@if (watchesAllowed()) {
+  <app-pc-watches />
+}
+
 @if (folderSupported() && processes(); as list) {
   <section class="window-list pc-section" [attr.aria-label]="i18n.t('stats.processes')">
     <details class="setting-details">

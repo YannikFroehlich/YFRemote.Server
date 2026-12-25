@@ -436,6 +436,10 @@ internal static class Program
             .Get<ObsOptions>() ?? new ObsOptions();
         obsOptions.Validate();
 
+        var homeAssistantOptions = builder.Configuration
+            .GetSection(HomeAssistantOptions.SectionName)
+            .Get<HomeAssistantOptions>() ?? new HomeAssistantOptions();
+
         if (httpsOptions.Enabled)
         {
             if (!IPAddress.TryParse(serverOptions.Host, out var bindAddress))
@@ -596,6 +600,8 @@ internal static class Program
             BroadcastPollInterval,
             announceCurrent: true,
             services.GetRequiredService<ILogger<PollingBroadcaster<ObsMessage>>>()));
+        builder.Services.AddSingleton(homeAssistantOptions);
+        builder.Services.AddSingleton(new HomeAssistantService(homeAssistantOptions));
         builder.Services.AddSingleton<ShutdownTimer>();
         builder.Services.AddSingleton<RemoteActionHandler>();
         builder.Services.AddSingleton<YFRemoteWebSocketHandler>();
@@ -613,6 +619,8 @@ internal static class Program
         builder.Services.AddHostedService<NetworkDiscoveryResponder>();
         builder.Services.AddSingleton<AutomationService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AutomationService>());
+        builder.Services.AddSingleton<WatchService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<WatchService>());
 
         configureServices?.Invoke(builder.Services);
 
@@ -661,7 +669,8 @@ internal static class Program
                 virtualDisplayService?.IsDriverInstalled ?? false,
                 lanAddresses.Length > 0 ? lanAddresses : null,
                 microphoneSupported,
-                cameraSupported);
+                cameraSupported,
+                homeAssistantOptions.IsConfigured);
         });
 
         if (httpsOptions.Enabled)
@@ -685,8 +694,10 @@ internal static class Program
         app.MapClipboardEndpoints();
         app.MapLayoutEndpoints();
         app.MapAutomationEndpoints();
+        app.MapWatchEndpoints();
         app.MapMediaEndpoints();
         app.MapLaunchEndpoints();
+        app.MapHomeAssistantEndpoints();
         app.MapWindowEndpoints();
         app.MapScreenEndpoints();
         app.MapMicrophoneEndpoints();

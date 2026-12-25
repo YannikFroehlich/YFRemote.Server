@@ -640,5 +640,10 @@ function pointer(
     clientX: { value: clientX },
     clientY: { value: clientY },
   });
+  // jsdom has no active pointer for a made-up event, so its own capture would throw.
+  Object.defineProperty(target, 'setPointerCapture', {
+    configurable: true,
+    value: () => undefined,
+  });
   target.dispatchEvent(event);
 }

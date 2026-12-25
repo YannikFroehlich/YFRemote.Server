@@ -76,6 +76,26 @@ internal static class UserSettingsStore
     internal static void SetReceiveFolder(string filePath, string path) =>
         SetValue(filePath, FileTransferOptions.SectionName, nameof(FileTransferOptions.TargetDirectory), path);
 
+    // Gelesen mit der uebrigen Konfiguration als HomeAssistantOptions; null entfernt den Zugang.
+    public static void SetHomeAssistant(string? url, string? protectedToken) =>
+        SetHomeAssistant(FilePath, url, protectedToken);
+
+    internal static void SetHomeAssistant(string filePath, string? url, string? protectedToken)
+    {
+        var root = ReadForUpdate(filePath);
+        root.Remove(HomeAssistantOptions.SectionName);
+        if (url is not null && protectedToken is not null)
+        {
+            root[HomeAssistantOptions.SectionName] = new JsonObject
+            {
+                [nameof(HomeAssistantOptions.Url)] = url,
+                [nameof(HomeAssistantOptions.ProtectedToken)] = protectedToken
+            };
+        }
+
+        Write(filePath, root);
+    }
+
     // Updates von selbst installieren; fehlt der Eintrag, gilt ja.
     public static bool GetAutomaticUpdates() => GetAutomaticUpdates(FilePath);
 

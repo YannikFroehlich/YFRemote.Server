@@ -1,0 +1,68 @@
+@if (watches(); as list) {
+  <section class="window-list pc-section" [attr.aria-label]="i18n.t('stats.watch')">
+    <details class="setting-details">
+      <summary class="window-list__head" (click)="refresh()">{{ i18n.t('stats.watch') }}</summary>
+      @for (watch of list; track watch.id) {
+        <div class="window-list__row">
+          <div class="window-list__item process-row">
+            <span class="window-list__title">{{ describe(watch) }}</span>
+          </div>
+          <button
+            type="button"
+            class="window-list__item window-list__action"
+            [attr.aria-label]="i18n.t('stats.watch.remove', { name: describe(watch) })"
+            (click)="remove(watch)"
+          >
+            ×
+          </button>
+        </div>
+      }
+      <div class="setting-group__card">
+        <label class="setting-row power-mode">
+          <span>{{ i18n.t('stats.watch.when') }}</span>
+          <select (change)="selectType($event)">
+            @for (option of types(); track option) {
+              <option [value]="option" [selected]="option === type()">
+                {{ i18n.t('stats.watch.type.' + option) }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (type() === 'process') {
+          <label class="setting-row power-mode">
+            <span>{{ i18n.t('stats.watch.process') }}</span>
+            <select (change)="selectProcess($event)">
+              <option value="" [selected]="processId() === null">–</option>
+              @for (process of processes(); track process.id) {
+                <option [value]="process.id" [selected]="process.id === processId()">
+                  {{ process.name }} ({{ i18n.number(process.cpu, 1) }} %)
+                </option>
+              }
+            </select>
+          </label>
+        } @else {
+          <label class="setting-row power-mode">
+            <span>{{
+              i18n.t(type() === 'download' ? 'stats.watch.limit.rate' : 'stats.watch.limit.celsius')
+            }}</span>
+            <input
+              type="number"
+              step="1"
+              [attr.min]="limitRange().min"
+              [attr.max]="limitRange().max"
+              [value]="limit()"
+              (input)="onLimitInput($event)"
+            />
+          </label>
+        }
+      </div>
+      <button type="button" class="secondary-button" [disabled]="!canAdd()" (click)="add()">
+        {{ i18n.t('stats.watch.add') }}
+      </button>
+      @if (failed()) {
+        <p class="stats-waiting" role="alert">{{ i18n.t('stats.watch.failed') }}</p>
+      }
+      <p class="settings-hint">{{ i18n.t('stats.watch.hint') }}</p>
+    </details>
+  </section>
+}

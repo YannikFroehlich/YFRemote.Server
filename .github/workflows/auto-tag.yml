@@ -45,7 +45,7 @@ jobs:
       version: ${{ steps.next.outputs.new_version }}
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

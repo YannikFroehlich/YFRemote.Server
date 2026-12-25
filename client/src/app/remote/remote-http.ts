@@ -2,10 +2,12 @@ import { Automation, AutomationList, parseAutomationList } from './automations';
 import { RemotePreferences } from './remote-preferences';
 import { inject, signal } from '@angular/core';
 import {
+  HomeAssistantEntity,
   MonitorBrightness,
   OpenWindow,
   FolderFile,
   PcUpdate,
+  PcWatch,
   ProcessInfo,
   ScreenMonitor,
   StartVirtualDisplayOptions,
@@ -46,6 +48,17 @@ export abstract class RemoteHttp extends RemotePreferences {
     return Array.isArray(apps)
       ? apps.filter((name): name is string => typeof name === 'string')
       : [];
+  }
+
+  /** Schaltbares in Home Assistant; `null`, wenn es nicht antwortet. */
+  async readHomeAssistantEntities(): Promise<readonly HomeAssistantEntity[] | null> {
+    const entities = (await this.readJson('/homeassistant/entities'))?.['entities'];
+    return Array.isArray(entities)
+      ? entities.filter(
+          (entity): entity is HomeAssistantEntity =>
+            typeof entity?.id === 'string' && typeof entity.name === 'string',
+        )
+      : null;
   }
 
   /** Die offenen Fenster am PC (nur Windows); null, wenn der PC nicht antwortet. */
@@ -397,6 +410,30 @@ export abstract class RemoteHttp extends RemotePreferences {
   }
 
   /** Die Makros, die der PC selbst startet; `null` bei einem Server ohne sie. */
+  /** Die eigenen "Sag mir Bescheid, wenn ..."; `null` bei einem Server ohne diese Funktion. */
+  async readWatches(): Promise<readonly PcWatch[] | null> {
+    const watches = (await this.readJson('/watches'))?.['watches'];
+    return Array.isArray(watches)
+      ? watches
+          .filter((watch) => typeof watch?.id === 'string' && typeof watch.type === 'string')
+          .map((watch) => ({
+            id: watch.id,
+            type: watch.type,
+            text: String(watch.text ?? ''),
+            ...(typeof watch.name === 'string' ? { name: watch.name } : {}),
+            ...(typeof watch.limit === 'number' ? { limit: watch.limit } : {}),
+          }))
+      : null;
+  }
+
+  saveWatch({ id, ...watch }: PcWatch): Promise<boolean> {
+    return this.sendJson('PUT', `/watches/${id}`, watch);
+  }
+
+  deleteWatch(id: string): Promise<boolean> {
+    return this.sendJson('DELETE', `/watches/${id}`);
+  }
+
   async readAutomations(): Promise<AutomationList | null> {
     return parseAutomationList(await this.readJson('/automations'));
   }

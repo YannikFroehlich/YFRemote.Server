@@ -31,6 +31,8 @@ internal sealed class MainWindow : Form
     private readonly TextBox addressTextBox;
     private readonly Label lanAddressLabel;
     private readonly Label receiveFolderLabel;
+    private readonly Label homeAssistantLabel;
+    private readonly PillButton homeAssistantRemoveButton;
     private readonly PillButton lanAddressButton;
     private readonly Label pinLabel;
     private readonly Label pinExpiryLabel;
@@ -293,6 +295,8 @@ internal sealed class MainWindow : Form
             new PillButton("Adresse kopieren", ButtonKind.Secondary, tray.CopyDeviceAddress),
             lanAddressButton));
         connectionControls.Add(shutdownTimerRow);
+        homeAssistantLabel = Theme.Hint(string.Empty, 640);
+        homeAssistantRemoveButton = new PillButton("Verbindung entfernen", ButtonKind.Secondary, () => { tray.RemoveHomeAssistant(); RefreshState(); });
         receiveFolderLabel = new Label
         {
             AutoSize = true,
@@ -337,6 +341,12 @@ internal sealed class MainWindow : Form
                     certificateButton,
                     new PillButton("Diagnoseordner öffnen", ButtonKind.Secondary, tray.OpenDiagnosticsFolder))),
             new Card("Fernzugriff", deviceFullscreenSwitch),
+            new Card("Home Assistant",
+                Theme.Hint("Eigene Buttons, Makros und Automationen können damit Licht, Steckdosen und Szenen schalten.", 640),
+                homeAssistantLabel,
+                Row(
+                    new PillButton("Verbinden...", ButtonKind.Secondary, () => { tray.ConfigureHomeAssistant(); RefreshState(); }),
+                    homeAssistantRemoveButton)),
             new Card("Updates",
                 Theme.Hint($"Installiert ist v{tray.Version}. YFRemote sucht alle 6 Stunden selbst nach Updates."),
                 automaticUpdatesSwitch,
@@ -611,6 +621,8 @@ internal sealed class MainWindow : Form
 
         addressTextBox.Text = tray.DeviceAddress;
         receiveFolderLabel.Text = tray.ReceiveFolder;
+        homeAssistantLabel.Text = tray.HomeAssistantUrl is { } homeAssistantUrl ? $"Verbunden mit {homeAssistantUrl}" : "Nicht verbunden";
+        homeAssistantRemoveButton.Visible = tray.HomeAssistantUrl is not null;
         sidebarAddressLabel.Text = tray.DeviceAddress.Replace("http://", string.Empty).Replace("https://", string.Empty);
         lanAddressLabel.Text = $"LAN-Kabel: {tray.LanAddress}";
         lanAddressLabel.Visible = lanAddressButton.Visible = tray.LanAddress is not null;

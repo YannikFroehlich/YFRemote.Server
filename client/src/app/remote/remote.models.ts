@@ -425,6 +425,35 @@ export interface ObsVolumeAction {
   readonly value: number;
 }
 
+/** Schaltet ein Geraet in Home Assistant: ohne `mode` umschalten, `value` ist die Helligkeit eines
+ *  Lichts in Prozent. `name` dient nur der Anzeige im Editor. */
+export interface HomeAssistantAction {
+  readonly type: 'homeAssistant';
+  readonly id: string;
+  readonly name?: string;
+  readonly mode?: 'on' | 'off';
+  readonly value?: number;
+}
+
+export type PcWatchType = 'process' | 'download' | 'cpuTemperature' | 'gpuTemperature';
+
+/** Ein "Sag mir Bescheid, wenn ..." dieses Geraets (`/watches`). `limit`: Kilobit pro Sekunde bzw.
+ *  Grad Celsius; `text` ist die fertige Benachrichtigung. */
+export interface PcWatch {
+  readonly id: string;
+  readonly type: PcWatchType;
+  readonly processId?: number;
+  readonly name?: string;
+  readonly limit?: number;
+  readonly text: string;
+}
+
+/** Was ein eigener Button in Home Assistant schalten darf (`GET /homeassistant/entities`). */
+export interface HomeAssistantEntity {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** Blendet eine Quelle der Szene `name` ein oder aus; `id` ist OBS' sceneItemId. */
 export interface ObsSourceAction {
   readonly type: 'obsSource';
@@ -653,6 +682,7 @@ export type RemoteAction =
   | ObsWatchAction
   | ScreenCursorAction
   | ObsSceneAction
+  | HomeAssistantAction
   | ObsStreamAction
   | ObsRecordAction
   | ObsReplayAction

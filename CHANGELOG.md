@@ -21,6 +21,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: after a short interruption of the screen capture (for example a UAC prompt or a new screen
+  resolution), the "Bildschirm" tab could stay on single images until it was opened again. Those need
+  more Wi-Fi and processor time than the video. The tab now returns to the video on its own. The same
+  goes for the second monitor and the drawing tablet.
+
 ## [2.90.0] - 2026-12-24
 
 ### Added

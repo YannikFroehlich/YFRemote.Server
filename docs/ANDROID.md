@@ -120,6 +120,10 @@ shows the live connection state ("YFRemote – Verbunden mit <PC>", "Verbinde mi
   not forwarded. "Apps auswählen" lists every app that has posted one since
   (`seenApps`) with a checkbox; unticked ones (`mutedApps`) are not sent, new apps are. The PC shows
   them as Windows notifications, see ARCHITECTURE.md.
+- A pushed `notification` (the text of a `notifyDevices` macro step, see ARCHITECTURE.md; Windows
+  notifications only go to an open page) becomes a system notification (channel `yfremote_message`, high
+  importance, id 7, tagged with its text, so different ones stand side by side). It stays away while
+  `RemoteWebActivity.visibleOrigin` is that PC: the page on screen shows the text itself.
 - The service also reports the battery (`ACTION_BATTERY_CHANGED`, only on a new level or charging
   state, and on every connect) as `{"type":"phoneStatus","batteryLevel","charging"}` to that single Sync PC.
 - "Zwischenablage abgleichen": the Sync PC socket sends `clipboardSync` with `catchUp: true` on open (see

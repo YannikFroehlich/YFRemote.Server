@@ -17,7 +17,7 @@ public sealed record Automation
 
 public sealed record AutomationTrigger
 {
-    // "time", "appStarted", "appEnded", "deviceConnected" oder "unlocked".
+    // "time", "appStarted", "appEnded", "deviceConnected", "deviceDisconnected", "locked" oder "unlocked".
     public string? Type { get; init; }
 
     // time: Ortszeit "HH:mm" und die Wochentage (0 = Sonntag wie DayOfWeek und Date.getDay()).
@@ -28,7 +28,7 @@ public sealed record AutomationTrigger
     // appStarted/appEnded: Prozessname oder der Name, den die Fensterliste zeigt.
     public string? App { get; init; }
 
-    // deviceConnected: null heisst jedes gekoppelte Geraet.
+    // deviceConnected/deviceDisconnected: null heisst jedes gekoppelte Geraet.
     public Guid? DeviceId { get; init; }
 }
 

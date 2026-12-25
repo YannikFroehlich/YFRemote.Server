@@ -459,6 +459,7 @@ describe('button-layout', () => {
         { type: 'micMute', muted: false },
         { type: 'lock' },
         { type: 'displayOff' },
+        { type: 'notifyDevices', text: 'Render fertig' },
       ]) {
         expect(normalizeMacroStep({ action, delayMs: 0 })).toEqual({ action, delayMs: 0 });
       }
@@ -473,6 +474,7 @@ describe('button-layout', () => {
         { type: 'brightness', value: 101 },
         { type: 'brightness', value: 12.5 },
         { type: 'micMute', muted: 'yes' },
+        { type: 'notifyDevices', text: '' },
         { type: 'shutdown' },
         { type: 'restart' },
         { type: 'sleep' },

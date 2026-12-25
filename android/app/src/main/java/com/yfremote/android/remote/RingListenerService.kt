@@ -197,6 +197,10 @@ class RingListenerService : Service() {
                                 imageId != null -> receiveClipboardImage(imageId, device, token, current)
                             }
                         }
+                        // Text aus einem Makro. Windows-Benachrichtigungen gehen nur an eine offene Oberflaeche.
+                        "notification" -> message.optString("text").ifEmpty { null }?.let { body ->
+                            main.post { showMessage(body, device) }
+                        }
                         "dismissPhoneNotification" -> message.optString("id").ifEmpty { null }?.let { id ->
                             main.post { MediaAccessListener.instance?.dismiss(id) }
                         }
@@ -266,6 +270,41 @@ class RingListenerService : Service() {
             )
         }
         return notifications
+    }
+
+    private fun showMessage(text: String, device: RemoteDevice) {
+        if (RemoteWebActivity.visibleOrigin == device.url) return
+        val notifications = getSystemService(NotificationManager::class.java)
+        if (notifications.getNotificationChannel(MESSAGE_CHANNEL_ID) == null) {
+            notifications.createNotificationChannel(
+                NotificationChannel(MESSAGE_CHANNEL_ID, getString(R.string.message_channel_name), NotificationManager.IMPORTANCE_HIGH),
+            )
+        }
+        val open = Intent(this, RemoteWebActivity::class.java)
+            .putExtra(RemoteWebActivity.EXTRA_URL, device.url)
+            .putExtra(RemoteWebActivity.EXTRA_NAME, device.name)
+            .putExtra(RemoteWebActivity.EXTRA_CA, device.ca)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Der Text als Kennung: verschiedene Meldungen stehen nebeneinander, dieselbe nur einmal.
+        notifications.notify(
+            text,
+            MESSAGE_NOTIFICATION_ID,
+            Notification.Builder(this, MESSAGE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(device.name)
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        this,
+                        MESSAGE_NOTIFICATION_ID,
+                        open,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     // Kommt der eigene, gerade gesendete Text vom PC zurueck, bleibt es still - "Am PC kopiert" nur fuer wirklich Neues.
@@ -407,6 +446,8 @@ class RingListenerService : Service() {
         private const val KEY_SEEN_APPS = "seenApps"
         private const val CLIPBOARD_NOTIFICATION_ID = 6
         private const val CLIPBOARD_CHANNEL_ID = "yfremote_clipboard"
+        private const val MESSAGE_NOTIFICATION_ID = 7
+        private const val MESSAGE_CHANNEL_ID = "yfremote_message"
         private const val PREVIEW_MAX_PX = 512
 
         // Ein gemeinsamer serieller Thread fuer Bild-Senden und -Empfangen: die imageId-Antwort von

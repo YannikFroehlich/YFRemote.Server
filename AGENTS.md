@@ -154,6 +154,11 @@ and re-run it instead of editing the images. The Android notification icon
 - Update functionality depends on `UpdateManager.IsInstalled`. A development build
   launched with `dotnet run` is not an installed Velopack app and must not be used
   to judge whether the updater works.
+- Installed under `Program Files`, the YFRemote service (switch "Sperrbildschirm und UAC vom Handy
+  bedienen") downloads and installs updates as SYSTEM, without a UAC prompt. It must never take a version,
+  address or file from the user's process. See "Updates (Windows)" in `docs/ARCHITECTURE.md`.
+- Updates install by themselves while nobody uses YFRemote, from the window or tray with one click, and
+  from a device with full access (`POST /update`).
 
 The one-click `.exe` installer is per-user and normally installs to:
 

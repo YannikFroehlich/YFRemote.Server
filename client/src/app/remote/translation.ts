@@ -689,6 +689,14 @@ export const TRANSLATIONS = {
     de: 'Gerät verbindet sich',
     en: 'Device connects',
   },
+  'automations.trigger.deviceDisconnected': {
+    de: 'Gerät trennt sich',
+    en: 'Device disconnects',
+  },
+  'automations.trigger.locked': {
+    de: 'PC wird gesperrt',
+    en: 'PC is locked',
+  },
   'automations.trigger.unlocked': {
     de: 'PC wird entsperrt',
     en: 'PC is unlocked',
@@ -716,6 +724,14 @@ export const TRANSLATIONS = {
   'automations.anyDevice': {
     de: 'Jedes Gerät',
     en: 'Any device',
+  },
+  'automations.deviceDisconnected.hint': {
+    de: 'Zählt, wenn das Gerät zwei Minuten lang wegbleibt. Im Browser reicht dafür schon ein ausgeschaltetes Display. Die Android-App bleibt mit ihrem „Synchronisierten PC“ verbunden.',
+    en: 'Counts once the device has been gone for two minutes. In a browser, turning the screen off can be enough. The Android app stays connected to its “Synchronisierter PC”.',
+  },
+  'automations.aDevice': {
+    de: 'ein Gerät',
+    en: 'a device',
   },
   'automations.unknownDevice': {
     de: 'entkoppeltes Gerät',
@@ -745,13 +761,13 @@ export const TRANSLATIONS = {
     de: 'Wenn {{app}} endet',
     en: 'When {{app}} ends',
   },
-  'automations.describe.device': {
+  'automations.describe.deviceConnected': {
     de: 'Wenn sich {{device}} verbindet',
     en: 'When {{device}} connects',
   },
-  'automations.describe.anyDevice': {
-    de: 'Wenn sich ein Gerät verbindet',
-    en: 'When a device connects',
+  'automations.describe.deviceDisconnected': {
+    de: 'Wenn sich {{device}} trennt',
+    en: 'When {{device}} disconnects',
   },
   'pcUpdate.title': { de: 'Updates am PC', en: 'PC updates' },
   'pcUpdate.checking': { de: 'Suche nach Updates …', en: 'Checking for updates …' },
@@ -1544,6 +1560,12 @@ export const TRANSLATIONS = {
   'buttonEditor.pc.micMute': { de: 'Mikrofon stumm', en: 'Mute microphone' },
   'buttonEditor.pc.lock': { de: 'PC sperren', en: 'Lock PC' },
   'buttonEditor.pc.displayOff': { de: 'Bildschirm aus', en: 'Display off' },
+  'buttonEditor.pc.notifyDevices': { de: 'Handy benachrichtigen', en: 'Notify phone' },
+  'buttonEditor.pc.notifyField': { de: 'Text der Nachricht', en: 'Message text' },
+  'buttonEditor.pc.notifyHint': {
+    de: 'Geht an alle verbundenen Geräte mit dem Recht „Benachrichtigungen“. Bei geschlossener App kommt sie nur in der Android-App an, wenn dieser PC dort der „Synchronisierte PC“ ist.',
+    en: 'Goes to every connected device with the “Notifications” permission. With the app closed, only the Android app receives it, and only if this PC is its “Synchronisierter PC”.',
+  },
   'buttonEditor.pc.outputField': { de: 'Gerät wie im Mixer', en: 'Device as in the mixer' },
   'buttonEditor.pc.brightnessField': {
     de: 'Helligkeit aller Bildschirme (%)',

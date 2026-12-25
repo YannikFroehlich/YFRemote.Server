@@ -23,11 +23,25 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Updates without the Windows prompt: if YFRemote is installed for all users (`Program Files`) and the
+  service "Sperrbildschirm und UAC vom Handy bedienen" is on, that service installs updates. One click on
+  the update, then YFRemote restarts and is back, without any further question. The step to this version
+  still asks once, because the old version installs it.
+- Updates install by themselves as soon as nobody uses YFRemote: no device connected, no YFRemote window
+  open, no automation running, no shutdown timer and no file waiting for a device. The switch "Updates
+  automatisch installieren" in the YFRemote window turns this off.
+- Updates from the phone: "Einstellungen" > "Verbindung" shows the version on the PC and installs a newer
+  one. Only for devices with full access.
 - Several files at once from the PC to the devices: "Dateien an Geräte senden..." takes more than one file,
   files can be dragged into the YFRemote window, and several files selected in the Explorer all arrive (only
   the last one did before). The device lists them and loads one or all.
 - The folder for received files can be changed in the YFRemote window under "Dateien" and opened from there.
   Until now that needed an entry in the configuration.
+- Automation: two new triggers, "Gerät trennt sich" (once the device has been gone for two minutes) and
+  "PC wird gesperrt" (Windows).
+- Own buttons and automations: the new step "Handy benachrichtigen" sends a message, for example "Render
+  fertig" when a program ends. It appears on every connected device that may show notifications. The
+  Android app shows it even while it is closed, if this PC is its "Synchronisierter PC".
 
 ### Changed
 

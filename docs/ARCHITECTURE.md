@@ -441,8 +441,9 @@ above the Remote buttons.
 name, a trigger and a copy of the macro's steps, stored in `automations.json` next to `devices.json`.
 Triggers: `time` (local `HH:mm` plus weekdays, 0 = Sunday), `appStarted`/`appEnded` (process name or
 file description, compared by `AppKey`), `deviceConnected` (one device or any; a reconnect within a
-minute does not count) and `unlocked` (Windows, `SystemEvents.SessionSwitch`). A loop checks clock and
-process list every two seconds; the process list is read only while an enabled automation needs it, and
+minute does not count), `deviceDisconnected` (gone for two minutes; that wait starts over after the PC
+slept, because the Android app then looks for it only every 60 seconds) and `locked`/`unlocked`
+(Windows, `SystemEvents.SessionSwitch`). A loop checks clock, devices and process list every two seconds; the process list is read only while an enabled automation needs it, and
 an app that runs for less than that can be missed. A time that passed more than 30 seconds ago (PC was
 asleep) is dropped, like the shutdown timer. Steps go through `RemoteActionHandler.Handle` one automation
 at a time and stop at the first failure or when the automation is switched off. `Validate` allows the
@@ -506,7 +507,12 @@ unpackaged app, but its `NotificationChanged` event needs package identity (`0x8
 the dev PC on 2026-11-10), hence the polling. The Client shows it for 8 s as a banner; its "Am PC
 entfernen" sends `dismissNotification` (`id`, digits only), which `IPcNotifications.Dismiss`
 (`UserNotificationListener.RemoveNotification`) turns into removing it from the PC's notification
-center too (not allowed for "Nur Medien"; unverified on a real toast). The opposite direction is the
+center too (not allowed for "Nur Medien"; unverified on a real toast). A macro step can send its own
+text the same way: `notifyDevices` (`text`, at most 500 characters; button editor "PC" > "Handy
+benachrichtigen") goes through `WebSocketConnectionRegistry.Notify` as a `notification` with `id` 0
+and `app` "YFRemote" to every connection with the "Benachrichtigungen" permission, whether or not the
+device shows Windows notifications, and also to the Android app's background socket. With no such device
+connected the text is lost and the macro goes on. The Client hides "Am PC entfernen" for `id` 0. The opposite direction is the
 `phoneNotification` action (`name` = app, `title`, `text`; at most 100/200/1000 characters, not for
 "Nur Medien"), which the Android app sends with "Benachrichtigungen senden" (docs/ANDROID.md):
 `ClipboardReadNotifier.NotifyPhoneNotification` raises `PhoneNotificationReceived`, and the tray shows
@@ -760,13 +766,48 @@ service's recovery actions (`sc failure`, restart after 5 s), and Windows brings
   `Program Files`: the UAC prompt showed on the phone and a tap on "Nein" closed it, and on the
   lock screen the picture came and a tap opened the sign-in field. Install through
   `--secure-desktop-install` worked, and `--secure-desktop-uninstall` removed the service and
-  ended the helper. Typing a password and the elevated Velopack hooks during a real update are
-  unverified. Found on the way: the helper must serve from
+  ended the helper. Typing a password is unverified. Found on the way: the helper must serve from
   its own MTA thread (the `[STAThread]` main thread's COM window makes `SetThreadDesktop` fail), and
   `GetUserObjectInformation` needs `CharSet.Unicode`, else the desktop name is never "Winlogon".
   Administrator windows, checked the same way with the Task Manager in front: without the service a
   click came back with `ElevatedWindowMessage` and the phone showed the hint while mouse moves still
   went through; with the service a right click opened its system menu and `ESC` closed it.
+
+**Updates (Windows).** One `UpdateService` finds updates through Velopack for the tray, the window and
+`/update`. Under `Program Files` only an administrator may replace the files, so Velopack's updater
+shows a UAC prompt on every update. The service above installs them instead, without a prompt:
+- `WindowsSecureDesktop.TryInstallUpdateAsync` sends the pipe request `RequestUpdate` with one byte
+  (reopen the window afterwards?) and repeats it every second while the answer is `StatusUpdateRunning`.
+  The SYSTEM helper checks GitHub and downloads the package itself (`UpdateService.InstallForAsync`), then
+  starts `Update.exe`, which waits until the user's YFRemote has ended. The helper takes no version,
+  address or file from that process: any program of the user could then have files installed as SYSTEM.
+- `Update.exe` swaps `current\` and starts the new exe as SYSTEM with `--start-app-in-session <session>`.
+  `WindowsSecureDesktopService.StartApp` starts YFRemote from there with the signed-in user's own token,
+  starts the service again (after a failed update nobody else would) and ends. The old version passes
+  this argument to the new one, so it must never change.
+- Without the service, a click at the PC still updates with Velopack's prompt. The phone (`needsPc`) and
+  automatic updates do not. A per-user installation needs neither service nor prompt.
+- `GET /update` → `{version, available, installing, needsPc, failed}`, checking GitHub at most every ten
+  minutes; `POST /update` installs and answers once the update is ready or has failed. Both need full
+  access, because the restart disconnects every device, and answer `404` where YFRemote cannot update
+  itself (not installed, "YFRemote Dev"). The Client's `PcUpdateComponent` (settings category
+  "Verbindung") uses them.
+- Automatic updates (`Updates:Automatic` in `settings.json`, on by default, switch "Updates automatisch
+  installieren"): every five minutes `TrayApplicationContext.InstallUpdateAutomaticallyAsync` installs a
+  found update if nobody would notice the restart: no device in use
+  (`WebSocketConnectionRegistry.InUse`, the Android app's background socket does not count), no YFRemote
+  window open, no automation running, no shutdown timer, no file on offer. Each version is tried once
+  (`Updates:Attempted`): after a failed attempt the old version starts again, and it would otherwise
+  restart every five minutes. `VelopackApp` runs with `SetAutoApplyOnStartup(false)` for the same reason.
+- `--after-update` tells the restarted YFRemote to report the result ("YFRemote aktualisiert" or "Update
+  fehlgeschlagen") and `AutomationService` that returning devices are no new connections.
+- Accepted risk: the packages are not signed. Whoever can publish a release in this repository can run code
+  on every PC that installs updates, as SYSTEM where the service does it.
+- Checked on 2026-12-25 on a GitHub Windows runner with an MSI installation under `Program Files`, a folder
+  as update source and YFRemote running without administrator rights at first: an update through `/update`,
+  an automatic one, one with a locked file (the old version came back and did not try again) and another
+  through `/update`. YFRemote was back 3 to 4 seconds after the answer, each time as the signed-in user, the
+  service ran, and `consent.exe` never appeared.
 
 **Network discovery.** Every server answers a UDP search on the fixed port 45050
 (`NetworkDiscovery.Port`, independent of `Server:Port`, since the searcher does not know that port

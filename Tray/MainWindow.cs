@@ -886,14 +886,17 @@ internal sealed class MainWindow : Form
     private string DescribeAutomation(Automation automation)
     {
         var trigger = automation.Trigger!;
+        var device = trigger.DeviceId is { } id
+            ? pairingService.GetPairedDevices().FirstOrDefault(device => device.Id == id)?.Name ?? "ein entkoppeltes Gerät"
+            : "ein Gerät";
         var text = trigger.Type switch
         {
             "time" => $"{DescribeDays(trigger.Days!)} um {trigger.Time} Uhr",
             "appStarted" => $"Wenn {trigger.App} startet",
             "appEnded" => $"Wenn {trigger.App} endet",
-            "deviceConnected" when trigger.DeviceId is { } id =>
-                $"Wenn sich {pairingService.GetPairedDevices().FirstOrDefault(device => device.Id == id)?.Name ?? "ein entkoppeltes Gerät"} verbindet",
-            "deviceConnected" => "Wenn sich ein Gerät verbindet",
+            "deviceConnected" => $"Wenn sich {device} verbindet",
+            "deviceDisconnected" => $"Wenn sich {device} trennt",
+            "locked" => "Wenn der PC gesperrt wird",
             _ => "Wenn der PC entsperrt wird"
         };
         return tray.Automations.LastRun(automation.Id) is { } run

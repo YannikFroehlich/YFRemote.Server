@@ -1,3 +1,4 @@
+using YFRemote.Server.Configuration;
 using YFRemote.Server.Endpoints;
 using YFRemote.Server.Models;
 
@@ -49,7 +50,11 @@ internal static class UpdateEndpoints
                 available = updates.AvailableVersion,
                 installing = updates.IsInstalling,
                 needsPc = UpdateService.NeedsConfirmation,
-                failed = updates.Error is not null,
+                // Liess sich ein Update nicht einspielen, laeuft wieder die alte Version, neu gestartet und ohne Error.
+                failed = updates.Error is not null
+                    || (!updates.IsInstalling
+                        && updates.AvailableVersion is { } version
+                        && version == UserSettingsStore.GetAttemptedUpdate()),
             },
             context.RequestAborted);
     }

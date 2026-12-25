@@ -17,6 +17,7 @@
     <string name="listener_title_auth_required">YFRemote – %1$s neu koppeln</string>
     <string name="listener_title_no_device">YFRemote – Kein PC gewählt</string>
     <string name="clipboard_channel_name">Zwischenablage vom PC</string>
+    <string name="message_channel_name">Meldungen vom PC</string>
     <string name="clipboard_copied_title">Am PC kopiert (%1$s)</string>
     <string name="clipboard_copied_image">Bild in der Zwischenablage</string>
     <string name="widget_description">Wiedergabe, Titel, Lautstärke und Verbindungsstatus</string>

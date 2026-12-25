@@ -146,6 +146,40 @@ public sealed class YFRemoteWebSocketHandlerTests
     }
 
     [TestMethod]
+    [DataRow(DevicePermissions.All, true)]
+    [DataRow(DevicePermissions.Media, false)]
+    public async Task HandleAsync_NotifyDevices_ReachesOnlyDevicesThatMayShowNotifications(
+        DevicePermissions permissions,
+        bool reached)
+    {
+        var registry = new WebSocketConnectionRegistry();
+        var deviceId = Guid.NewGuid();
+        await using var pair = await WebSocketPair.CreateAsync();
+        // Auch die Hintergrundverbindung der Android-App.
+        var handleTask = CreateHandler(connectionRegistry: registry)
+            .HandleAsync(pair.Server, "test-client", CancellationToken.None, deviceId: deviceId, permissions: permissions, background: true);
+        await ReceiveAnyJsonAsync(pair.Client);
+
+        Assert.AreEqual(reached, registry.Notify("Fertig"));
+        registry.Ring(deviceId);
+
+        var pushed = await ReceiveJsonAsync(pair.Client);
+        if (reached)
+        {
+            Assert.AreEqual("notification", pushed.GetProperty("type").GetString());
+            Assert.AreEqual(0, pushed.GetProperty("id").GetInt32());
+            Assert.AreEqual("Fertig", pushed.GetProperty("text").GetString());
+            pushed = await ReceiveJsonAsync(pair.Client);
+        }
+
+        Assert.AreEqual("ring", pushed.GetProperty("type").GetString());
+
+        await CloseClientAsync(pair.Client);
+        await AwaitHandlerAsync(handleTask);
+        Assert.IsFalse(registry.Notify("Fertig"));
+    }
+
+    [TestMethod]
     public async Task HandleAsync_Background_GetsTheRingButNoMediaOfferOrTimer()
     {
         var offeredFile = Path.GetTempFileName();

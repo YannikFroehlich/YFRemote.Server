@@ -30,6 +30,17 @@ public sealed class WebSocketConnectionRegistry(string? historyFilePath = null)
     // Jede offene Verbindung des Geraets schickt die Meldung ("ring", "dismissPhoneNotification").
     public event Action<Guid, object>? PushRequested;
 
+    // Eigener Text aus einem Makro: abonniert von jeder Verbindung, die Benachrichtigungen zeigen darf.
+    public event Action<PcNotificationMessage>? NotifyRequested;
+
+    // false: gerade ist kein solches Geraet verbunden.
+    public bool Notify(string text)
+    {
+        var receivers = NotifyRequested;
+        receivers?.Invoke(new PcNotificationMessage(0, "YFRemote", string.Empty, text));
+        return receivers is not null;
+    }
+
     // "Gerät suchen" im Tray.
     public void Ring(Guid deviceId) => Push(deviceId, new RingMessage());
 

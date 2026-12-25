@@ -22,6 +22,27 @@ public sealed partial class RemoteActionHandler
         return RemoteActionResponse.Ok();
     }
 
+    // Ohne verbundenes Geraet laeuft das Makro trotzdem weiter.
+    private RemoteActionResponse HandleNotifyDevices(RemoteActionRequest request)
+    {
+        if (connectionRegistry is null)
+        {
+            return Fail("Notifying devices is not supported.");
+        }
+
+        if (request.Text?.Trim() is not { Length: > 0 and <= MaxTextLength } text)
+        {
+            return Fail($"Action 'notifyDevices' requires text with 1-{MaxTextLength} characters.");
+        }
+
+        if (!connectionRegistry.Notify(text))
+        {
+            logger.LogInformation("No connected device may show notifications.");
+        }
+
+        return RemoteActionResponse.Ok();
+    }
+
     private RemoteActionResponse HandleClipboardSync(RemoteActionRequest request, RemoteActionSession? session)
     {
         if (clipboardSync is null || session is null)

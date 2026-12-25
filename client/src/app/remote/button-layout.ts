@@ -341,10 +341,11 @@ function normalizeRemoteAction(candidate: unknown): RemoteAction | null {
       return keysToAction(keys);
     }
 
-    case 'text': {
+    case 'text':
+    case 'notifyDevices': {
       const text = (candidate as { readonly text?: unknown }).text;
       return typeof text === 'string' && text.length > 0 && text.length <= MAX_MACRO_TEXT_LENGTH
-        ? { type: 'text', text }
+        ? { type: value.type, text }
         : null;
     }
 

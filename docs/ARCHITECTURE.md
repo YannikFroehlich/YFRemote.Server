@@ -144,6 +144,13 @@ feature.
 - `GET /homeassistant/entities` (`HomeAssistantEndpoints`) → `{ entities: [{id,name}] }`, what a
   `homeAssistant` action may switch, for the button editor; same gate and `no-store`, `502` with
   `{ error }` when Home Assistant does not answer or is not set up.
+- `GET /watches`, `PUT /watches/{id}`, `DELETE /watches/{id}` (`WatchEndpoints`, `System` and `Notifications`)
+  → the calling device's own "Sag mir Bescheid, wenn ...": `{type,processId,name,limit,text}` with `type`
+  `process` (PID and name from `GET /processes`), `download` (`limit` in kbit/s: the rate must reach it once,
+  then stay below for 20 s) or `cpuTemperature`/`gpuTemperature` (`limit` in °C for 6 s). `WatchService` checks
+  every 2 s, in memory only, at most 10 per device, and fires once: it pushes the client's finished `text` as
+  the same `notification` message `notifyDevices` uses, waiting while the device is offline. It subscribes to
+  the system stats only while a watch needs them, and an automatic update waits for open watches.
 - `GET /windows` (`WindowEndpoints`) → `{ windows: [{id,title,app}] }` for the "PC" tab's window
   switcher, same gate and `no-store`; `501` without an `IWindowService` (Linux). `focusWindow`
   (`id`, digits only, must be in the current list) brings one to the front, `minimizeWindow` and

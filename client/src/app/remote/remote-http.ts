@@ -7,6 +7,7 @@ import {
   OpenWindow,
   FolderFile,
   PcUpdate,
+  PcWatch,
   ProcessInfo,
   ScreenMonitor,
   StartVirtualDisplayOptions,
@@ -409,6 +410,30 @@ export abstract class RemoteHttp extends RemotePreferences {
   }
 
   /** Die Makros, die der PC selbst startet; `null` bei einem Server ohne sie. */
+  /** Die eigenen "Sag mir Bescheid, wenn ..."; `null` bei einem Server ohne diese Funktion. */
+  async readWatches(): Promise<readonly PcWatch[] | null> {
+    const watches = (await this.readJson('/watches'))?.['watches'];
+    return Array.isArray(watches)
+      ? watches
+          .filter((watch) => typeof watch?.id === 'string' && typeof watch.type === 'string')
+          .map((watch) => ({
+            id: watch.id,
+            type: watch.type,
+            text: String(watch.text ?? ''),
+            ...(typeof watch.name === 'string' ? { name: watch.name } : {}),
+            ...(typeof watch.limit === 'number' ? { limit: watch.limit } : {}),
+          }))
+      : null;
+  }
+
+  saveWatch({ id, ...watch }: PcWatch): Promise<boolean> {
+    return this.sendJson('PUT', `/watches/${id}`, watch);
+  }
+
+  deleteWatch(id: string): Promise<boolean> {
+    return this.sendJson('DELETE', `/watches/${id}`);
+  }
+
   async readAutomations(): Promise<AutomationList | null> {
     return parseAutomationList(await this.readJson('/automations'));
   }

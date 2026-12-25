@@ -26,6 +26,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 - Home Assistant in custom buttons, macros and automations: switch lights, sockets, scenes and scripts,
   or set a light's brightness. Connect it once in the YFRemote window under "Einstellungen" with the
   address and a long-lived access token; the token stays encrypted on the PC.
+- "Sag mir Bescheid" in the "PC" tab: one notification on the phone when a program on the PC ends, a download
+  is done, or CPU or GPU get too hot. The Android app shows it in the background too, if this PC is its
+  "Synchronisierter PC".
 
 ### Changed
 

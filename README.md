@@ -85,6 +85,9 @@ flowchart LR
   sockets, scenes and scripts, or dim a light ("movie night": dim the lights,
   sound to the TV, start the player). Connect it once in the YFRemote window
   under "Einstellungen" with the address and a long-lived access token.
+- **Tell me when** — the "PC" tab sends one notification to the phone when a
+  program ends (render, build, installer), a download is done, or CPU or GPU
+  get too hot; with the Android app also while it is closed.
 - **Wake-on-LAN (Android app)** — the YFRemote Android app remembers each PC's
   network adapter and can wake it from sleep with "Aufwecken" while it is
   offline. The PC must allow it once: in Device Manager, on the network

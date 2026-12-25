@@ -96,3 +96,10 @@ function parseAutomation(value: unknown): Automation | null {
 export function locksOnUnlock(type: AutomationTriggerType, steps: readonly MacroStep[]): boolean {
   return type === 'unlocked' && steps.some((step) => step.action.type === 'lock');
 }
+
+/** `crypto.randomUUID` gibt es nur ueber HTTPS, `getRandomValues` immer. */
+export function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}

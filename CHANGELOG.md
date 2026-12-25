@@ -21,6 +21,13 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Changed
+
+- Windows: long texts from the phone (50 characters and more) arrive in about half a second instead of
+  letter by letter; 500 characters used to take about 15 seconds. YFRemote pastes them through the clipboard
+  and then puts back what was there before, including formatted text, images and files. Where pasting does
+  not work, it types the text as before.
+
 ### Fixed
 
 - Windows: after a short interruption of the screen capture (for example a UAC prompt or a new screen

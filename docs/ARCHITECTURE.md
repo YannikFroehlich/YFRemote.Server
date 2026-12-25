@@ -679,7 +679,15 @@ and pushed to the device as `{"type":"rumble","largeMotor","smallMotor"}` - like
 server message that is not a response. That is why `YFRemoteWebSocketHandler` serializes every send behind one
 `SemaphoreSlim`: a WebSocket allows only one `SendAsync` at a time. `text` actions run in a queue per
 connection next to the receive loop, because typing takes about 30 ms per character: pings and
-other actions are answered meanwhile, keys and clicks queue up behind the text to keep their order. `WindowsGamepadService`
+other actions are answered meanwhile, keys and clicks queue up behind the text to keep their order.
+On Windows, texts from 50 characters on are pasted instead (`WindowsClipboardPaste`, about half a second): it
+saves every clipboard format as raw memory, only announces the text (delayed rendering, so
+`WM_RENDERFORMAT` shows whether the target program fetches it), presses Shift+Insert, and puts the old
+content back. The text carries the marker that keeps it out of the clipboard history and of our own sync, and
+`WindowsClipboardService.ChangeCount` hides these changes from the sync. It types as before when nobody
+fetches the text within 2 s (some games, the lock screen), when the clipboard holds something marked as
+confidential, or when its content could not be restored (files that exist only inside the source program).
+`WindowsGamepadService`
 uses the ViGEmBus driver via `Nefarius.ViGEm.Client` and caps at 4 controllers (XInput slots). The
 driver needs admin rights and is not bundled with the per-user Velopack install: without it
 `/health` reports `gamepad: false`, the Client hides the tab, and the tray shows

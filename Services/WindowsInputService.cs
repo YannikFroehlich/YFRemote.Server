@@ -1,9 +1,19 @@
+using System.Runtime.InteropServices;
 using YFRemote.Server.Configuration;
 
 namespace YFRemote.Server.Services;
 
-public sealed class WindowsInputService(WindowsInputSender inputSender, InputOptions options) : IInputService
+public sealed class WindowsInputService(
+    WindowsInputSender inputSender,
+    InputOptions options,
+    IClipboardService? clipboard = null) : IInputService
 {
+    // Ab hier geht Einfuegen (rund eine halbe Sekunde) klar schneller als Tippen.
+    private const int MinPasteLength = 50;
+
+    // Umschalt+Einfg statt Strg+V: das kennen auch Terminals wie Git Bash und PuTTY.
+    private static readonly IReadOnlyList<ResolvedKey> PasteKeys = [new("SHIFT", 0x10), new("INSERT", 0x2D)];
+
     private readonly TimeSpan typeTextCharacterDelay = TimeSpan.FromMilliseconds(options.TypeTextCharacterDelayMs);
 
     private static readonly IReadOnlyDictionary<string, ushort> VirtualKeys =
@@ -98,9 +108,11 @@ public sealed class WindowsInputService(WindowsInputSender inputSender, InputOpt
         inputSender.ExecuteSynchronized(() => PressKeyCore(ResolveKey(key)));
     }
 
-    public void PressHotkey(IReadOnlyList<string> keys)
+    public void PressHotkey(IReadOnlyList<string> keys) =>
+        PressHotkey(keys.Select(key => new ResolvedKey(NormalizeKey(key), ResolveKey(key))).ToList());
+
+    private void PressHotkey(IReadOnlyList<ResolvedKey> resolvedKeys)
     {
-        var resolvedKeys = keys.Select(key => new ResolvedKey(NormalizeKey(key), ResolveKey(key))).ToList();
         var pressedModifiers = new List<ResolvedKey>();
         Exception? failure = null;
 
@@ -147,6 +159,11 @@ public sealed class WindowsInputService(WindowsInputSender inputSender, InputOpt
 
     public void TypeText(string text)
     {
+        if (text.Length >= MinPasteLength && TryPaste(text))
+        {
+            return;
+        }
+
         // Zeichen statt Tasten senden (KEYEVENTF_UNICODE): deckt Satzzeichen, Umlaute und
         // Groß-/Kleinschreibung ab, die die VirtualKeys-Allowlist oben nicht abbilden kann.
         // Die Pause pro Zeichen braucht der Windows-11-Editor: Er uebersetzt aufgestaute VK_PACKET-
@@ -163,6 +180,19 @@ public sealed class WindowsInputService(WindowsInputSender inputSender, InputOpt
                 inputSender.SendUnicodeInput(character, keyUp: true);
             });
             Thread.Sleep(typeTextCharacterDelay);
+        }
+    }
+
+    private bool TryPaste(string text)
+    {
+        try
+        {
+            return clipboard?.TryPasteAsync(text, () => PressHotkey(PasteKeys)).GetAwaiter().GetResult() ?? false;
+        }
+        catch (ExternalException)
+        {
+            // Ein anderes Programm haelt die Zwischenablage fest.
+            return false;
         }
     }
 

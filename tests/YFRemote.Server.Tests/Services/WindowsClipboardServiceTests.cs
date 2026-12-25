@@ -103,6 +103,92 @@ public sealed class WindowsClipboardServiceTests
     });
 
     [TestMethod]
+    public Task TryPasteAsync_HandsOverTheTextAndRestoresEveryFormat() => WithRealClipboardAsync(async () =>
+    {
+        using var service = new WindowsClipboardService();
+        using var image = new Bitmap(4, 4);
+        RunOnSta(() =>
+        {
+            var data = new DataObject();
+            data.SetText("vorher");
+            data.SetText("<b>vorher</b>", TextDataFormat.Html);
+            data.SetImage(image);
+            data.SetData("YFRemote-Test", autoConvert: false, new MemoryStream([1, 2, 3]));
+            Clipboard.SetDataObject(data, copy: true);
+            return true;
+        });
+        var changeCount = service.ChangeCount;
+        var imageId = await service.GetImageIdAsync();
+        Task<string>? target = null;
+
+        var pasted = await service.TryPasteAsync(
+            "erste Zeile\nzweite Zeile",
+            () => target = Task.Run(() => RunOnSta(Clipboard.GetText)));
+
+        Assert.IsTrue(pasted);
+        Assert.AreEqual("erste Zeile\r\nzweite Zeile", await target!);
+        var (text, html, width, custom) = RunOnSta(() => (
+            Clipboard.GetText(),
+            Clipboard.GetText(TextDataFormat.Html),
+            Clipboard.GetImage()?.Width,
+            ((MemoryStream?)Clipboard.GetDataObject()?.GetData("YFRemote-Test", autoConvert: false))?.ToArray()));
+        Assert.AreEqual("vorher", text);
+        Assert.AreEqual("<b>vorher</b>", html);
+        Assert.AreEqual(4, width);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, custom);
+        // Der Abgleich darf davon nichts merken, sonst schickt er dasselbe Bild noch einmal an die Geraete.
+        Assert.AreEqual(changeCount, service.ChangeCount);
+        Assert.AreEqual(imageId, await service.GetImageIdAsync());
+    });
+
+    [TestMethod]
+    public Task TryPasteAsync_WhenNobodyFetchesTheText_ReportsItAndRestores() => WithRealClipboardAsync(async () =>
+    {
+        using var service = new WindowsClipboardService();
+        await service.SetTextAsync("vorher");
+
+        Assert.IsFalse(await service.TryPasteAsync("langer Text", () => { }));
+
+        Assert.AreEqual("vorher", ReadClipboardTextUntil(read => read == "vorher"));
+    });
+
+    [TestMethod]
+    public Task TryPasteAsync_KeepsWhatWasCopiedMeanwhile() => WithRealClipboardAsync(async () =>
+    {
+        using var service = new WindowsClipboardService();
+        await service.SetTextAsync("vorher");
+        var changeCount = service.ChangeCount;
+
+        await service.TryPasteAsync("langer Text", () => Task.Run(() => RunOnSta(() =>
+        {
+            Clipboard.SetText("neu kopiert");
+            return true;
+        })));
+
+        Assert.AreEqual("neu kopiert", ReadClipboardTextUntil(read => read == "neu kopiert"));
+        Assert.AreNotEqual(changeCount, service.ChangeCount);
+    });
+
+    [TestMethod]
+    public Task TryPasteAsync_LeavesConfidentialContentAlone() => WithRealClipboardAsync(async () =>
+    {
+        using var service = new WindowsClipboardService();
+        RunOnSta(() =>
+        {
+            var data = new DataObject();
+            data.SetText("geheim");
+            data.SetData("CanIncludeInClipboardHistory", autoConvert: false, new MemoryStream(new byte[4]));
+            Clipboard.SetDataObject(data, copy: true);
+            return true;
+        });
+        var changeCount = service.ChangeCount;
+
+        Assert.IsFalse(await service.TryPasteAsync("langer Text", () => Assert.Fail("Es wurde eingefuegt.")));
+
+        Assert.AreEqual(changeCount, service.ChangeCount);
+    });
+
+    [TestMethod]
     public Task SetTextAsync_CalledConcurrently_CompletesAllWithoutThreadStateException() => WithRealClipboardAsync(async () =>
     {
         using var service = new WindowsClipboardService();

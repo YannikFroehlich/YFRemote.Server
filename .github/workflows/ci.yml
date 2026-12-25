@@ -36,6 +36,17 @@ jobs:
         shell: pwsh
         run: dotnet restore
 
+      # Nur Leerraum: Stil- und Analyseregeln sind im Repo nicht festgelegt.
+      - name: Format pruefen
+        shell: pwsh
+        run: |
+          foreach ($project in "YFRemote.Server.csproj", "tests/YFRemote.Server.Tests/YFRemote.Server.Tests.csproj") {
+            dotnet format whitespace $project --verify-no-changes --no-restore
+            if ($LASTEXITCODE -ne 0) {
+              throw "Nicht formatiert. Beheben mit: dotnet format whitespace $project"
+            }
+          }
+
       - name: Server bauen
         shell: pwsh
         run: dotnet build --configuration Release --no-restore
@@ -63,6 +74,11 @@ jobs:
       - name: Abhaengigkeiten installieren
         working-directory: client
         run: npm ci
+
+      # Beheben mit "npm run format".
+      - name: Format pruefen
+        working-directory: client
+        run: npm run format:check
 
       - name: Client testen
         working-directory: client

@@ -33,7 +33,8 @@ npm test               # ng test — runs the Vitest-based unit test suite once
   `test` target (`@angular/build:unit-test`) in [angular.json](angular.json).
 - There is no lint script configured and no e2e framework wired up.
 - Formatting: Prettier via `.prettierrc` (single quotes, printWidth 100, Angular parser for
-  `*.html`). No separate lint script is wired up — rely on `tsc`/`ng build` and editor formatting.
+  `*.html`). `npm run format` formats `src`, `npm run format:check` is part of the CI. No separate
+  lint script is wired up — rely on `tsc`/`ng build`.
 
 ## Architecture
 

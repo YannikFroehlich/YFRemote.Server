@@ -49,7 +49,7 @@ internal fun SetupActivity.settingsPage(): View = column().apply {
                 mutedText().apply {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                     text = "Hält eine dauerhafte Verbindung zu genau einem PC für Zwischenablage, " +
-                        "Handy-Benachrichtigungen, Akkustand und „Gerät klingeln lassen“. Eine dauerhafte " +
+                        "Handy-Benachrichtigungen, Meldungen vom PC, Akkustand und „Gerät klingeln lassen“. Eine dauerhafte " +
                         "Benachrichtigung zeigt jederzeit, welcher PC verbunden ist. Das Öffnen eines anderen " +
                         "PCs unter „Steuern“ ändert diese Auswahl nicht."
                     setPadding(0, 0, 0, dp(12))

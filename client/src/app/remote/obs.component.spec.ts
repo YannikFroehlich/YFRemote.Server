@@ -115,7 +115,9 @@ describe('ObsComponent', () => {
     fixture.detectChanges();
 
     buttonWithText('Pausieren').click();
-    element.querySelector<HTMLButtonElement>('button[aria-label="Mic/Aux stumm schalten"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>('button[aria-label="Mic/Aux stumm schalten"]')!
+      .click();
 
     expect(remote.sendAction).toHaveBeenCalledWith({ type: 'obsRecord', mode: 'pause' });
     expect(remote.toggleObsMute).toHaveBeenCalledWith('Mic/Aux');

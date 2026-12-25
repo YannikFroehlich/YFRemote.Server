@@ -567,6 +567,19 @@
                   @case ('micMute') {
                     <ng-container *ngTemplateOutlet="switchModePicker" />
                   }
+                  @case ('notifyDevices') {
+                    <label class="field">
+                      <span>{{ i18n.t('buttonEditor.pc.notifyField') }}</span>
+                      <input
+                        type="text"
+                        [attr.maxlength]="maxTextLength"
+                        [value]="pendingText()"
+                        (input)="onPendingTextInput($event)"
+                        autocomplete="off"
+                      />
+                    </label>
+                    <p class="settings-hint">{{ i18n.t('buttonEditor.pc.notifyHint') }}</p>
+                  }
                 }
               } @else {
                 <div class="mouse-click-picker">

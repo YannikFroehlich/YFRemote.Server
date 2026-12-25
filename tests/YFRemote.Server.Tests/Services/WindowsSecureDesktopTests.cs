@@ -23,10 +23,8 @@ public class WindowsSecureDesktopTests
     [TestMethod]
     public void Requests_FailFastWithoutHelper_AndReachTheHelperOverThePipe()
     {
-        if (Directory.GetFiles(@"\\.\pipe\").Any(pipe => pipe.EndsWith(WindowsSecureDesktop.PipeName, StringComparison.OrdinalIgnoreCase)))
-        {
-            Assert.Inconclusive("Auf diesem Rechner ist der Dienst eingerichtet; sein Helfer haelt die Pipe.");
-        }
+        // Ist auf diesem Rechner der Dienst eingerichtet, haelt sein Helfer den echten Namen.
+        WindowsSecureDesktop.PipeName = $"YFRemote.Tests.{Guid.NewGuid():N}";
 
         var stopwatch = Stopwatch.StartNew();
         Assert.IsFalse(WindowsSecureDesktop.TrySendInput(new byte[WindowsInputSender.InputSize]));
@@ -48,6 +46,16 @@ public class WindowsSecureDesktopTests
         Assert.IsNotNull(response);
         Assert.AreEqual(WindowsSecureDesktop.StatusNotSecureDesktop, response.Value.Status);
         Assert.IsEmpty(response.Value.Payload);
+
+        // Ein Update haengt nicht am Desktop. Der Testprozess ist keine Installation, daher scheitert es.
+        do
+        {
+            response = WindowsSecureDesktop.Request(WindowsSecureDesktop.RequestUpdate, [0]);
+            Thread.Sleep(50);
+        }
+        while (response is { Status: WindowsSecureDesktop.StatusUpdateRunning });
+
+        Assert.AreEqual(WindowsSecureDesktop.StatusUpdateFailed, response?.Status);
     }
 
     [TestMethod]

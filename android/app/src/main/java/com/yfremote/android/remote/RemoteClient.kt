@@ -5,9 +5,12 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -110,9 +113,17 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
 
     /**
      * Makro eines eigenen Buttons ueber eine Verbindung, wie runSteps im Web-Client: jeder Schritt
-     * erst nach der Bestaetigung des vorigen, Abbruch beim ersten abgelehnten.
+     * erst nach der Bestaetigung des vorigen, Abbruch beim ersten abgelehnten. Zwei Makros zugleich
+     * mischten ihre Tasten, daher wartet das zweite am selben Geraet; ein einzelner Schritt nicht.
      */
-    fun sendSteps(steps: List<RemoteButton.Step>): Result {
+    fun sendSteps(steps: List<RemoteButton.Step>): Result =
+        if (steps.size < 2) {
+            executeSteps(steps)
+        } else {
+            macroLocks.getOrPut(device.url) { ReentrantLock(true) }.withLock { executeSteps(steps) }
+        }
+
+    private fun executeSteps(steps: List<RemoteButton.Step>): Result {
         val opened = CountDownLatch(1)
         val answers = LinkedBlockingQueue<Pair<String?, Result>>()
         val wsUrl = device.url.replaceFirst("http", "ws") + "/ws?token=" + java.net.URLEncoder.encode(token, "UTF-8")
@@ -285,6 +296,7 @@ internal class RemoteClient(private val device: RemoteDevice, private val token:
 
     internal companion object {
         const val MAX_CLIPBOARD_IMAGE_BYTES = 20 * 1024 * 1024
+        private val macroLocks = ConcurrentHashMap<String, ReentrantLock>()
         private val JSON = "application/json".toMediaTypeOrNull()
 
         /** Liest hoechstens [maxBytes] aus [input]; bei mehr Bytes wird abgebrochen und null geliefert. */

@@ -1,0 +1,60 @@
+# Updates go to develop first, so they reach the "YFRemote Dev" build before a release.
+# Minor and patch updates share one pull request; major updates get their own.
+# GitHub only reads this file from the default branch.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - "/"
+      - "/tests/YFRemote.Server.Tests"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # The package has to match the vpk version in release.yml and develop-release.yml; bump all
+      # three by hand (AGENTS.md, "Updates and installation").
+      - dependency-name: Velopack
+    groups:
+      nuget:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: "/client"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # @angular/build pins TypeScript to one minor; bump it together with Angular.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      # One group: the Angular packages sit in both dependency types and must match.
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gradle
+    directory: "/android"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # Kotlin 1.9, Gradle 8.7 and compileSdk 34 hold the libraries at their current minor version;
+      # lift the toolchain by hand, then remove this rule.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      gradle:
+        update-types: [patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        update-types: [minor, patch]

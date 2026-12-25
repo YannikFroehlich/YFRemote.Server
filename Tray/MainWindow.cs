@@ -30,6 +30,7 @@ internal sealed class MainWindow : Form
     private readonly Label sidebarAddressLabel;
     private readonly TextBox addressTextBox;
     private readonly Label lanAddressLabel;
+    private readonly Label receiveFolderLabel;
     private readonly PillButton lanAddressButton;
     private readonly Label pinLabel;
     private readonly Label pinExpiryLabel;
@@ -44,6 +45,7 @@ internal sealed class MainWindow : Form
     private readonly ToggleSwitch httpsSwitch;
     private readonly ToggleSwitch startWithWindowsSwitch;
     private readonly ToggleSwitch secureDesktopSwitch;
+    private readonly ToggleSwitch automaticUpdatesSwitch;
     private readonly PillButton gamepadDriverButton;
     private readonly PillButton displayDriverButton;
     private readonly Label gamepadDriverStatus;
@@ -77,6 +79,25 @@ internal sealed class MainWindow : Form
         MinimumSize = new Size(760, 520);
         StartPosition = FormStartPosition.CenterScreen;
         Theme.Apply(this);
+        // Dateien aus dem Explorer, egal auf welcher Seite.
+        AllowDrop = true;
+        DragEnter += (_, e) =>
+        {
+            if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
+            {
+                e.Effect = DragDropEffects.Copy;
+                e.DropImageType = DropImageType.Copy;
+                e.Message = "An Geräte senden";
+            }
+        };
+        // Erst zurueckkehren, dann senden: eine Meldung hielte sonst den Explorer an.
+        DragDrop += (_, e) =>
+        {
+            if (e.Data?.GetData(DataFormats.FileDrop) is string[] paths)
+            {
+                BeginInvoke(() => tray.OfferPaths(paths));
+            }
+        };
 
         // Seitenleiste
         var logo = new PictureBox
@@ -216,7 +237,7 @@ internal sealed class MainWindow : Form
         secureDesktopSwitch = new ToggleSwitch(
             "Sperrbildschirm und UAC vom Handy bedienen",
             WindowsSecureDesktop.IsAvailable
-                ? "Ein Windows-Dienst zeigt und bedient beides, dazu Admin-Fenster wie den Task-Manager. Einrichten braucht einmal Adminrechte."
+                ? "Ein Windows-Dienst zeigt und bedient beides, dazu Admin-Fenster wie den Task-Manager. Er installiert auch YFRemote-Updates ohne Windows-Abfrage. Einrichten braucht einmal Adminrechte."
                 : "Nur bei Installation für alle Benutzer (MSI unter \"Program Files\") verfügbar.")
         {
             Enabled = WindowsSecureDesktop.IsAvailable
@@ -242,6 +263,11 @@ internal sealed class MainWindow : Form
             deviceFullscreenSwitch.Checked = tray.ChangeDeviceFullscreen(deviceFullscreenSwitch.Checked);
 
         updateButton = new PillButton(string.Empty, ButtonKind.Primary, () => _ = tray.HandleUpdateClickAsync());
+        automaticUpdatesSwitch = new ToggleSwitch(
+            "Updates automatisch installieren",
+            "Sobald kein Gerät verbunden und kein YFRemote-Fenster offen ist. Bei Installation für alle Benutzer nur mit dem Windows-Dienst oben, sonst fragt Windows jedes Mal nach Adminrechten.");
+        automaticUpdatesSwitch.Click += (_, _) =>
+            automaticUpdatesSwitch.Checked = tray.ChangeAutomaticUpdates(automaticUpdatesSwitch.Checked);
 
         var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
         AddPage(content, ControlPageId, "Fernzugriff", "", Page(
@@ -267,6 +293,13 @@ internal sealed class MainWindow : Form
             new PillButton("Adresse kopieren", ButtonKind.Secondary, tray.CopyDeviceAddress),
             lanAddressButton));
         connectionControls.Add(shutdownTimerRow);
+        receiveFolderLabel = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(640, 0),
+            Font = new Font("Consolas", 10F),
+            Margin = new Padding(0, 0, 0, 10)
+        };
 
         AddPage(content, PcPageId, "Dieser PC", "", Page(
             "Dieser PC",
@@ -284,8 +317,15 @@ internal sealed class MainWindow : Form
                 deviceList,
                 Row(permissionsButton, historyButton, ringButton, mediaOnlyButton, fullAccessButton, unpairButton)),
             new Card("Dateien",
-                Theme.Hint("Die Datei steht danach 10 Minuten lang auf den gekoppelten Geräten zum Laden bereit.", 640),
-                Row(new PillButton("Datei an Geräte senden...", ButtonKind.Secondary, tray.OfferFile)))));
+                Theme.Hint("Auswählen oder einfach in dieses Fenster ziehen. Die Dateien stehen danach 10 Minuten lang auf den "
+                    + "gekoppelten Geräten zum Laden bereit.", 640),
+                Row(new PillButton("Dateien an Geräte senden...", ButtonKind.Secondary, tray.OfferFiles)),
+                Theme.Hint("Was die Geräte schicken, landet hier. Geräte mit dem Recht \"Dateien\" sehen und laden auch, was sonst "
+                    + "direkt in diesem Ordner liegt.", 640),
+                receiveFolderLabel,
+                Row(
+                    new PillButton("Ordner öffnen", ButtonKind.Secondary, tray.OpenReceiveFolder),
+                    new PillButton("Ordner ändern...", ButtonKind.Secondary, () => { tray.ChangeReceiveFolder(); RefreshState(); })))));
         AddPage(content, SettingsPageId, "Einstellungen", "", Page(
             "Einstellungen",
             "Server, Start, Fernzugriff und Updates.",
@@ -299,6 +339,7 @@ internal sealed class MainWindow : Form
             new Card("Fernzugriff", deviceFullscreenSwitch),
             new Card("Updates",
                 Theme.Hint($"Installiert ist v{tray.Version}. YFRemote sucht alle 6 Stunden selbst nach Updates."),
+                automaticUpdatesSwitch,
                 Row(updateButton)),
             Row(
                 new PillButton("YFRemote beenden", ButtonKind.Danger, tray.ExitApplication),
@@ -569,6 +610,7 @@ internal sealed class MainWindow : Form
         pages.First(page => page.Id == PcPageId).Button.Badge = connected > 0 ? connected.ToString() : null;
 
         addressTextBox.Text = tray.DeviceAddress;
+        receiveFolderLabel.Text = tray.ReceiveFolder;
         sidebarAddressLabel.Text = tray.DeviceAddress.Replace("http://", string.Empty).Replace("https://", string.Empty);
         lanAddressLabel.Text = $"LAN-Kabel: {tray.LanAddress}";
         lanAddressLabel.Visible = lanAddressButton.Visible = tray.LanAddress is not null;
@@ -598,6 +640,8 @@ internal sealed class MainWindow : Form
         var (updateText, updateEnabled) = tray.UpdateState;
         updateButton.Text = updateText;
         updateButton.Enabled = updateEnabled;
+        automaticUpdatesSwitch.Enabled = tray.CanUpdateAutomatically;
+        automaticUpdatesSwitch.Checked = tray.CanUpdateAutomatically && UserSettingsStore.GetAutomaticUpdates();
 
         RefreshDevices();
         RefreshAutomations();
@@ -842,14 +886,17 @@ internal sealed class MainWindow : Form
     private string DescribeAutomation(Automation automation)
     {
         var trigger = automation.Trigger!;
+        var device = trigger.DeviceId is { } id
+            ? pairingService.GetPairedDevices().FirstOrDefault(device => device.Id == id)?.Name ?? "ein entkoppeltes Gerät"
+            : "ein Gerät";
         var text = trigger.Type switch
         {
             "time" => $"{DescribeDays(trigger.Days!)} um {trigger.Time} Uhr",
             "appStarted" => $"Wenn {trigger.App} startet",
             "appEnded" => $"Wenn {trigger.App} endet",
-            "deviceConnected" when trigger.DeviceId is { } id =>
-                $"Wenn sich {pairingService.GetPairedDevices().FirstOrDefault(device => device.Id == id)?.Name ?? "ein entkoppeltes Gerät"} verbindet",
-            "deviceConnected" => "Wenn sich ein Gerät verbindet",
+            "deviceConnected" => $"Wenn sich {device} verbindet",
+            "deviceDisconnected" => $"Wenn sich {device} trennt",
+            "locked" => "Wenn der PC gesperrt wird",
             _ => "Wenn der PC entsperrt wird"
         };
         return tray.Automations.LastRun(automation.Id) is { } run

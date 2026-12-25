@@ -17,9 +17,10 @@ const existing: Automation = {
 
 describe('AutomationsComponent', () => {
   async function setup(automations: readonly Automation[] | null) {
+    const devices = [{ id: 'd', name: 'Pixel' }];
     const remote = {
       readAutomations: vi.fn(() =>
-        Promise.resolve(automations === null ? null : { automations, devices: [] }),
+        Promise.resolve(automations === null ? null : { automations, devices }),
       ),
       readWindows: vi.fn(() => Promise.resolve(null)),
       saveAutomation: vi.fn(() => Promise.resolve(true)),
@@ -64,6 +65,32 @@ describe('AutomationsComponent', () => {
         trigger: { type: 'time', time: '08:00', days: [1, 2, 3, 4, 5] },
         steps,
       }),
+    );
+  });
+
+  it('runs a macro when a device disconnects', async () => {
+    const { remote, fixture, element, click } = await setup([
+      { ...existing, id: 'b', trigger: { type: 'deviceDisconnected', deviceId: 'd' } },
+      { ...existing, id: 'c', trigger: { type: 'locked' } },
+    ]);
+    expect(element.textContent).toContain('Wenn sich Pixel trennt');
+    expect(element.textContent).toContain('PC wird gesperrt');
+
+    await click('Neue Automatik');
+    const set = (selector: string, value: string, event: string) => {
+      const field = element.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event(event));
+      fixture.detectChanges();
+    };
+    set('#automation-name', 'Weg', 'input');
+    set('#automation-trigger', 'deviceDisconnected', 'change');
+    expect(element.textContent).toContain('zwei Minuten');
+    set('#automation-device', 'd', 'change');
+    await click('Speichern');
+
+    expect(remote.saveAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({ trigger: { type: 'deviceDisconnected', deviceId: 'd' } }),
     );
   });
 

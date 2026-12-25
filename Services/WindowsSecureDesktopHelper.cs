@@ -1,11 +1,14 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
+using YFRemote.Server.Updates;
 
 namespace YFRemote.Server.Services;
 
@@ -16,6 +19,7 @@ internal static class WindowsSecureDesktopHelper
 {
     private const int MaxInputsPerRequest = 64;
     private static IntPtr currentDesktop;
+    private static Task<int>? update;
 
     public static void Run(string allowedSid, int parentProcessId)
     {
@@ -94,7 +98,7 @@ internal static class WindowsSecureDesktopHelper
                     if (GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientProcessId)
                         && WindowsSecureDesktop.IsSameExecutable(clientProcessId))
                     {
-                        Serve(pipe);
+                        Serve(pipe, clientProcessId);
                     }
                     else
                     {
@@ -131,19 +135,58 @@ internal static class WindowsSecureDesktopHelper
         }
     }
 
-    private static void Serve(Stream pipe)
+    private static void Serve(Stream pipe, uint clientProcessId)
     {
         using var reader = new BinaryReader(pipe, Encoding.UTF8, leaveOpen: true);
         var kind = reader.ReadByte();
         var payload = WindowsSecureDesktop.ReadPayload(reader);
         var (status, response) = payload.Length > WindowsSecureDesktop.MaxPayloadBytes
             ? (ErrorInvalidParameter, [])
-            : Handle(kind, payload);
+            : kind == WindowsSecureDesktop.RequestUpdate
+                ? (ContinueUpdate(clientProcessId, openWindow: payload is [1]), [])
+                : Handle(kind, payload);
 
         using var writer = new BinaryWriter(pipe, Encoding.UTF8, leaveOpen: true);
         writer.Write(status);
         writer.Write(response.Length);
         writer.Write(response);
+    }
+
+    // Der Server fragt im Sekundentakt nach: ein Download in dieser Schleife hielte so lange Bild und
+    // Eingaben am Sperrbildschirm auf.
+    private static int ContinueUpdate(uint clientProcessId, bool openWindow)
+    {
+        update ??= Task.Run(() => InstallUpdateAsync((int)clientProcessId, openWindow));
+        if (!update.IsCompleted)
+        {
+            return WindowsSecureDesktop.StatusUpdateRunning;
+        }
+
+        var status = update.Result;
+        update = null;
+        return status;
+    }
+
+    private static async Task<int> InstallUpdateAsync(int clientProcessId, bool openWindow)
+    {
+        try
+        {
+            using var client = Process.GetProcessById(clientProcessId);
+            var started = await new UpdateService(NullLogger<UpdateService>.Instance).InstallForAsync(
+                client,
+                [
+                    WindowsSecureDesktop.StartAppArgument,
+                    client.SessionId.ToString(CultureInfo.InvariantCulture),
+                    .. UpdateService.RestartArguments(openWindow),
+                ]);
+            Log(started ? "Update is ready, waiting for YFRemote to exit." : "No update to install.");
+            return started ? WindowsSecureDesktop.StatusOk : WindowsSecureDesktop.StatusUpdateFailed;
+        }
+        catch (Exception exception)
+        {
+            Log($"Update failed: {exception.Message}");
+            return WindowsSecureDesktop.StatusUpdateFailed;
+        }
     }
 
     private static (int Status, byte[] Response) Handle(byte kind, byte[] payload)
@@ -379,24 +422,7 @@ internal sealed class WindowsSecureDesktopService : ServiceBase
                     throw new Win32Exception();
                 }
 
-                var executable = WindowsSecureDesktop.ExecutablePath;
-                var commandLine = new StringBuilder($"\"{executable}\" {WindowsSecureDesktop.HelperArgument} {allowedSid} {Environment.ProcessId}");
-                var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
-                if (!CreateProcessAsUser(token, null, commandLine, IntPtr.Zero, IntPtr.Zero, false, CreateNoWindow, IntPtr.Zero,
-                        Path.GetDirectoryName(executable), ref startup, out var info))
-                {
-                    throw new Win32Exception();
-                }
-
-                CloseHandle(info.Thread);
-                try
-                {
-                    return Process.GetProcessById(info.ProcessId);
-                }
-                finally
-                {
-                    CloseHandle(info.Process);
-                }
+                return StartProcess(token, IntPtr.Zero, $"{WindowsSecureDesktop.HelperArgument} {allowedSid} {Environment.ProcessId}");
             }
             finally
             {
@@ -409,12 +435,71 @@ internal sealed class WindowsSecureDesktopService : ServiceBase
         }
     }
 
+    // Nach einem Update (InstallUpdateAsync) startet der Updater die neue Version als SYSTEM. Sie startet
+    // hier das eigentliche YFRemote: unter dem angemeldeten Benutzer und ohne Adminrechte.
+    internal static int StartApp(uint session, IEnumerable<string> arguments)
+    {
+        var token = IntPtr.Zero;
+        var environment = IntPtr.Zero;
+        try
+        {
+            if (!WTSQueryUserToken(session, out token) || !CreateEnvironmentBlock(out environment, token, false))
+            {
+                throw new Win32Exception();
+            }
+
+            StartProcess(token, environment, string.Join(' ', arguments)).Dispose();
+            // Der Updater hat den Dienst angehalten; nach einem Fehlschlag startet ihn sonst niemand.
+            WindowsSecureDesktop.Start();
+            return 0;
+        }
+        catch (Win32Exception exception)
+        {
+            WindowsSecureDesktopHelper.Log($"Starting YFRemote in session {session} failed: {exception.NativeErrorCode}.");
+            return 1;
+        }
+        finally
+        {
+            if (environment != IntPtr.Zero)
+            {
+                DestroyEnvironmentBlock(environment);
+            }
+
+            if (token != IntPtr.Zero)
+            {
+                CloseHandle(token);
+            }
+        }
+    }
+
+    private static Process StartProcess(IntPtr token, IntPtr environment, string arguments)
+    {
+        var executable = WindowsSecureDesktop.ExecutablePath;
+        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
+        if (!CreateProcessAsUser(token, null, new StringBuilder($"\"{executable}\" {arguments}"), IntPtr.Zero, IntPtr.Zero, false,
+                CreateNoWindow | CreateUnicodeEnvironment, environment, Path.GetDirectoryName(executable), ref startup, out var info))
+        {
+            throw new Win32Exception();
+        }
+
+        CloseHandle(info.Thread);
+        try
+        {
+            return Process.GetProcessById(info.ProcessId);
+        }
+        finally
+        {
+            CloseHandle(info.Process);
+        }
+    }
+
     private const uint NoSession = 0xFFFFFFFF;
     private const uint TokenAllAccess = 0xF01FF;
     private const int SecurityImpersonation = 2;
     private const int TokenPrimary = 1;
     private const int TokenSessionId = 12;
     private const uint CreateNoWindow = 0x08000000;
+    private const uint CreateUnicodeEnvironment = 0x00000400;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct StartupInfo
@@ -465,6 +550,15 @@ internal sealed class WindowsSecureDesktopService : ServiceBase
         IntPtr token, string? applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes,
         bool inheritHandles, uint creationFlags, IntPtr environment, string? currentDirectory, ref StartupInfo startupInfo,
         out ProcessInformation processInformation);
+
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    private static extern bool WTSQueryUserToken(uint session, out IntPtr token);
+
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool CreateEnvironmentBlock(out IntPtr environment, IntPtr token, bool inherit);
+
+    [DllImport("userenv.dll")]
+    private static extern bool DestroyEnvironmentBlock(IntPtr environment);
 
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr handle);

@@ -1,0 +1,22 @@
+@if (update() !== null) {
+  <section class="setting-group">
+    <h3>{{ i18n.t('pcUpdate.title') }}</h3>
+    <div class="setting-group__card setting-block">
+      @if (update(); as state) {
+        <p class="settings-hint" role="status">{{ describe(state) }}</p>
+        @if (state.available !== null && !state.installing) {
+          @if (state.failed) {
+            <p class="settings-message" role="alert">{{ i18n.t('pcUpdate.failed') }}</p>
+          }
+          @if (!state.needsPc) {
+            <button class="primary-button" type="button" (click)="install(state)">
+              {{ i18n.t('pcUpdate.install') }}
+            </button>
+          }
+        }
+      } @else {
+        <p class="settings-hint" role="status">{{ i18n.t('pcUpdate.checking') }}</p>
+      }
+    </div>
+  </section>
+}

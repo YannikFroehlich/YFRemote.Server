@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnDestroy,
+  signal,
+} from '@angular/core';
 import { REMOTE_ICON_PATHS } from './remote-icons';
 import { VoicemeeterChannel } from './remote.models';
 import { RemoteService } from './remote.service';
@@ -38,12 +45,13 @@ export class MixerComponent implements OnDestroy {
       .map((kind) => ({
         kind,
         title: { App: 'mixer.apps', Strip: 'mixer.inputs', Bus: 'mixer.outputs' }[kind],
-        count:
-          kind === 'App' ? (this.remote.apps()?.apps.length ?? 0) : this.channels(kind).length,
+        count: kind === 'App' ? (this.remote.apps()?.apps.length ?? 0) : this.channels(kind).length,
       })),
   );
   protected readonly group = computed(() =>
-    this.groups().some((group) => group.kind === this.selectedGroup()) ? this.selectedGroup() : 'App',
+    this.groups().some((group) => group.kind === this.selectedGroup())
+      ? this.selectedGroup()
+      : 'App',
   );
   protected readonly isApp = computed(() => this.group() === 'App');
   // Mit nur einem Geraet gibt es nichts zu waehlen.

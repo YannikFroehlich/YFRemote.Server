@@ -213,7 +213,11 @@ export async function startPhoneMicrophone(
     stream = await openUserMediaAudio();
   } catch (error) {
     const name = getErrorName(error);
-    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    if (
+      name === 'NotAllowedError' ||
+      name === 'PermissionDeniedError' ||
+      name === 'SecurityError'
+    ) {
       throw new Error('mic-permission-denied');
     }
     if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {

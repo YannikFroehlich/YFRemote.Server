@@ -85,6 +85,7 @@ public sealed class YFRemoteWebSocketHandlerTests
     public async Task HandleAsync_FileOffer_IsPushedOnConnectAndWhenOffered()
     {
         var offeredFile = Path.GetTempFileName();
+        var secondFile = Path.GetTempFileName();
         try
         {
             var fileOfferService = new FileOfferService(TimeProvider.System);
@@ -98,17 +99,27 @@ public sealed class YFRemoteWebSocketHandlerTests
             Assert.AreEqual("fileOffer", onConnect.GetProperty("type").GetString());
             Assert.AreEqual(earlierOffer.Id, onConnect.GetProperty("id").GetGuid());
 
-            var laterOffer = fileOfferService.Offer(offeredFile);
+            var laterOffer = fileOfferService.Offer(secondFile);
             var pushed = await ReceiveJsonAsync(pair.Client);
             Assert.AreEqual(laterOffer.Id, pushed.GetProperty("id").GetGuid());
-            Assert.AreEqual(Path.GetFileName(offeredFile), pushed.GetProperty("name").GetString());
+            Assert.AreEqual(Path.GetFileName(secondFile), pushed.GetProperty("name").GetString());
 
             await CloseClientAsync(pair.Client);
             await AwaitHandlerAsync(handleTask);
+
+            // Wer erst jetzt kommt, sieht beide.
+            await using var latePair = await WebSocketPair.CreateAsync();
+            var lateTask = CreateHandler(fileOfferService: fileOfferService)
+                .HandleAsync(latePair.Server, "test-client", CancellationToken.None);
+            Assert.AreEqual(earlierOffer.Id, (await ReceiveJsonAsync(latePair.Client)).GetProperty("id").GetGuid());
+            Assert.AreEqual(laterOffer.Id, (await ReceiveJsonAsync(latePair.Client)).GetProperty("id").GetGuid());
+            await CloseClientAsync(latePair.Client);
+            await AwaitHandlerAsync(lateTask);
         }
         finally
         {
             File.Delete(offeredFile);
+            File.Delete(secondFile);
         }
     }
 
@@ -132,6 +143,40 @@ public sealed class YFRemoteWebSocketHandlerTests
 
         await CloseClientAsync(pair.Client);
         await AwaitHandlerAsync(handleTask);
+    }
+
+    [TestMethod]
+    [DataRow(DevicePermissions.All, true)]
+    [DataRow(DevicePermissions.Media, false)]
+    public async Task HandleAsync_NotifyDevices_ReachesOnlyDevicesThatMayShowNotifications(
+        DevicePermissions permissions,
+        bool reached)
+    {
+        var registry = new WebSocketConnectionRegistry();
+        var deviceId = Guid.NewGuid();
+        await using var pair = await WebSocketPair.CreateAsync();
+        // Auch die Hintergrundverbindung der Android-App.
+        var handleTask = CreateHandler(connectionRegistry: registry)
+            .HandleAsync(pair.Server, "test-client", CancellationToken.None, deviceId: deviceId, permissions: permissions, background: true);
+        await ReceiveAnyJsonAsync(pair.Client);
+
+        Assert.AreEqual(reached, registry.Notify("Fertig"));
+        registry.Ring(deviceId);
+
+        var pushed = await ReceiveJsonAsync(pair.Client);
+        if (reached)
+        {
+            Assert.AreEqual("notification", pushed.GetProperty("type").GetString());
+            Assert.AreEqual(0, pushed.GetProperty("id").GetInt32());
+            Assert.AreEqual("Fertig", pushed.GetProperty("text").GetString());
+            pushed = await ReceiveJsonAsync(pair.Client);
+        }
+
+        Assert.AreEqual("ring", pushed.GetProperty("type").GetString());
+
+        await CloseClientAsync(pair.Client);
+        await AwaitHandlerAsync(handleTask);
+        Assert.IsFalse(registry.Notify("Fertig"));
     }
 
     [TestMethod]

@@ -11,6 +11,7 @@ using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 #if WINDOWS
 using YFRemote.Server.Tray;
+using YFRemote.Server.Updates;
 #endif
 using YFRemote.Server.WebSockets;
 
@@ -41,6 +42,9 @@ internal static class Program
     private static void RunWindows(string[] args)
     {
         VelopackApp.Build()
+            // Wann ein geladenes Update installiert wird, entscheidet UpdateService. Sonst fragte Windows
+            // nach einer abgelehnten Abfrage bei jedem Start wieder.
+            .SetAutoApplyOnStartup(false)
             .OnAfterInstallFastCallback(_ => WindowsVirtualDisplayDriverInstaller.TryInstallBundledSilently())
             .OnBeforeUninstallFastCallback(_ =>
             {
@@ -70,8 +74,8 @@ internal static class Program
             {
                 if (WindowsSecureDesktop.IsServiceInstalled())
                 {
-                    // Auch fuer Dienste, die vor dieser Einstellung eingerichtet wurden.
-                    WindowsSecureDesktop.ConfigureRestartOnFailure();
+                    // Auch fuer Dienste, die eine aeltere Version eingerichtet hat.
+                    WindowsSecureDesktop.Configure();
                     WindowsSecureDesktop.Start();
                 }
             })
@@ -86,6 +90,9 @@ internal static class Program
                 return;
             case [WindowsSecureDesktop.HelperArgument, var sid, var parent] when int.TryParse(parent, out var parentProcessId):
                 WindowsSecureDesktopHelper.Run(sid, parentProcessId);
+                return;
+            case [WindowsSecureDesktop.StartAppArgument, var session, .. var appArguments] when uint.TryParse(session, out var sessionId):
+                Environment.ExitCode = WindowsSecureDesktopService.StartApp(sessionId, appArguments);
                 return;
             case [WindowsSecureDesktop.InstallArgument, var sid]:
                 Environment.ExitCode = WindowsSecureDesktop.Install(sid);
@@ -107,6 +114,7 @@ internal static class Program
 
         var offerPath = WindowsExplorerSendMenu.GetOfferPath(args);
         var autostart = args.Contains(WindowsStartupService.AutostartArgument);
+        var afterUpdate = args.Contains(WindowsStartupService.AfterUpdateArgument);
         if (!isFirstInstance)
         {
             if (WindowsExplorerSendMenu.TrySendToRunningInstance(offerPath ?? WindowsExplorerSendMenu.ShowWindowMessage))
@@ -130,8 +138,14 @@ internal static class Program
         try
         {
             app = BuildApplication([.. WindowsExplorerSendMenu.WithoutOfferArgument(args)
-                .Where(argument => argument != RestartWaitArgument && argument != WindowsStartupService.AutostartArgument)]);
+                .Where(argument => argument is not (RestartWaitArgument
+                    or WindowsStartupService.AutostartArgument or WindowsStartupService.AfterUpdateArgument))]);
             unhandledErrors = new UnhandledErrors(app.Logger);
+            if (afterUpdate || args.Contains(RestartWaitArgument))
+            {
+                app.Services.GetRequiredService<AutomationService>().AfterRestart();
+            }
+
             app.StartAsync().GetAwaiter().GetResult();
             app.Logger.LogInformation(
                 "YFRemote.Server started successfully. Diagnostics directory: {LogDirectory}",
@@ -159,10 +173,10 @@ internal static class Program
             // Kein using: Application.Run gibt den Kontext beim Beenden selbst frei. Ein zweites
             // Dispose warf ObjectDisposedException aus offerPipeStop.Cancel() und landete als
             // "Startfehler" bei jedem Beenden, Neustart (HTTPS-Schalter) und Update.
-            var trayContext = new TrayApplicationContext(app);
+            var trayContext = new TrayApplicationContext(app, afterUpdate);
             if (offerPath is not null)
             {
-                trayContext.OfferPath(offerPath);
+                trayContext.OfferPaths([offerPath]);
             }
             else if (!autostart)
             {
@@ -461,6 +475,7 @@ internal static class Program
         builder.Services.AddSingleton<ClipboardReadNotifier>();
         builder.Services.AddSingleton<ScreenViewNotifier>();
 #if WINDOWS
+        builder.Services.AddSingleton<UpdateService>();
         builder.Services.AddSingleton<WindowsInputSender>();
         builder.Services.AddSingleton<IInputService, WindowsInputService>();
         builder.Services.AddSingleton<IMouseService, WindowsMouseService>();
@@ -677,6 +692,9 @@ internal static class Program
         app.MapMicrophoneEndpoints();
         app.MapCameraEndpoints();
         app.MapVirtualDisplayEndpoints();
+#if WINDOWS
+        app.MapUpdateEndpoints();
+#endif
 
         var indexPath = Path.Combine(app.Environment.WebRootPath, "index.html");
         if (File.Exists(indexPath))

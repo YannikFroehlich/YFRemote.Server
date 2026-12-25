@@ -410,20 +410,22 @@ public sealed partial class WindowsScreenCapture
             // Wie beim JPEG: Zugriff verloren (sicherer Desktop, Aufloesung) - neu aufsetzen,
             // sobald wieder jemand zusieht.
             capture.Reset();
-            if (hasStarted() || exception.HResult == AccessDenied)
-            {
-                throw new Win32Exception(exception.HResult, "Bildschirmaufnahme unterbrochen.");
-            }
-
-            // Noch kein Bild und der Encoder will nicht: der Client bleibt bei JPEG. Bei verweigertem
-            // Zugriff (oben) zeigt er dagegen den Hinweis und versucht das Video weiter.
-            throw new NotSupportedException("H.264-Aufnahme nicht moeglich.", exception);
+            throw CaptureFailure(exception, hasStarted());
         }
         finally
         {
             SetThreadDpiAwarenessContext(previousDpiContext);
         }
     }
+
+    // Win32Exception: nur unterbrochen, der Client versucht das Video weiter. Den Zugriff verliert auch
+    // eine frische Duplication, solange Windows den Desktop noch wechselt (UAC-Abfrage bestaetigt,
+    // Aufloesung geaendert). Sonst will vor dem ersten Bild der Encoder nicht, und der Client bleibt
+    // bei JPEG.
+    internal static Exception CaptureFailure(SharpGenException exception, bool started) =>
+        started || exception.HResult == AccessDenied || exception.HResult == Vortice.DXGI.ResultCode.AccessLost.Code
+            ? new Win32Exception(exception.HResult, "Bildschirmaufnahme unterbrochen.")
+            : new NotSupportedException("H.264-Aufnahme nicht moeglich.", exception);
 
     private static (Duplication Source, VideoPipeline Pipeline, int Width, int Height) StartPipeline(ScreenMonitor screen, MonitorCapture capture, int maxWidth, int bitrateKbps, int fps)
     {

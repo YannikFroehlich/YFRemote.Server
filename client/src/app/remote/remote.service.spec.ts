@@ -322,6 +322,43 @@ describe('RemoteService', () => {
     expect(remote.lastError()).toBe('Taste nicht erlaubt');
   });
 
+  it('runs a second macro only after the first one, single steps at once', async () => {
+    const { remote, sockets } = setupRemoteService();
+    remote.connect();
+    sockets[0].open();
+    const run = (...keys: string[]) =>
+      remote.runSteps(keys.map((key) => ({ action: { type: 'key', keys: [key] }, delayMs: 0 })));
+    const sent = () =>
+      sockets[0].sentMessages.map(
+        (message) => JSON.parse(message) as { requestId?: string; keys: string[] },
+      );
+    const sentKeys = () => sent().map((message) => message.keys[0]);
+    const answer = async (key: string, success = true) => {
+      const requestId = sent().find((message) => message.keys[0] === key)?.requestId;
+      sockets[0].receive(JSON.stringify({ requestId, success }));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    void run('F1', 'F2');
+    void run('F3', 'F4');
+    void run('F5', 'F6');
+    void run('ESC');
+    expect(sentKeys()).toEqual(['F1', 'ESC']);
+
+    await answer('F1');
+    await answer('F2');
+    expect(sentKeys()).toEqual(['F1', 'ESC', 'F2', 'F3']);
+
+    // Auch ein abgelehnter Schritt gibt das naechste Makro frei.
+    await answer('F3', false);
+    expect(sentKeys()).toEqual(['F1', 'ESC', 'F2', 'F3', 'F5']);
+
+    await answer('F5');
+    await answer('F6');
+    void run('F7', 'F8');
+    expect(sentKeys().at(-1)).toBe('F7');
+  });
+
   it('explains input blocked by the UAC prompt instead of showing the raw server error', () => {
     const { remote, sockets } = setupRemoteService();
     remote.connect();
@@ -471,17 +508,41 @@ describe('RemoteService', () => {
     sockets[0].open();
     sockets[0].receive(JSON.stringify(offer));
 
-    expect(remote.fileOffer()).toEqual(offer);
+    expect(remote.fileOffers()).toEqual([offer]);
     expect(remote.lastError()).toBeNull();
 
     remote.dismissFileOffer();
     sockets[0].receive(JSON.stringify(offer));
 
-    expect(remote.fileOffer()).toBeNull();
+    expect(remote.fileOffers()).toEqual([]);
 
     sockets[0].receive(JSON.stringify({ ...offer, id: 'o2' }));
 
-    expect(remote.fileOffer()?.id).toBe('o2');
+    expect(remote.fileOffers().map(({ id }) => id)).toEqual(['o2']);
+  });
+
+  it('collects several file offers and removes only the handled one', () => {
+    const { remote, sockets, storage } = setupRemoteService();
+    const offer = (id: string, name: string) => ({ type: 'fileOffer', id, name, size: 2048 });
+    const ids = () => remote.fileOffers().map(({ id }) => id);
+
+    remote.connect();
+    sockets[0].open();
+    for (const message of [offer('o1', 'a.png'), offer('o2', 'b.png'), offer('o3', 'c.png')]) {
+      sockets[0].receive(JSON.stringify(message));
+    }
+    expect(ids()).toEqual(['o1', 'o2', 'o3']);
+
+    remote.dismissFileOffer('o2');
+    expect(ids()).toEqual(['o1', 'o3']);
+
+    // Dieselbe Datei noch einmal geschickt: das neue Angebot ersetzt das alte.
+    sockets[0].receive(JSON.stringify(offer('o4', 'a.png')));
+    expect(ids()).toEqual(['o3', 'o4']);
+
+    remote.dismissFileOffer();
+    expect(ids()).toEqual([]);
+    expect(storage.getItem('yfremote.dismissedFileOffer')).toBe('o2,o3,o4');
   });
 
   it('keeps a handled file offer hidden after the page is reloaded', () => {
@@ -499,7 +560,7 @@ describe('RemoteService', () => {
     reloaded.sockets[0].open();
     reloaded.sockets[0].receive(JSON.stringify(offer));
 
-    expect(reloaded.remote.fileOffer()).toBeNull();
+    expect(reloaded.remote.fileOffers()).toEqual([]);
   });
 
   it('rings on the PC request until stopped, also across a lost connection', () => {

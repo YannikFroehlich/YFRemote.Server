@@ -34,13 +34,17 @@ public sealed class AutomationService(
     // Ein WLAN-Aussetzer ist kein neues Verbinden.
     private static readonly TimeSpan ReconnectGrace = TimeSpan.FromMinutes(1);
 
+    // Erst dann gilt ein Geraet als getrennt: die Android-App sucht einen PC, der gerade aufgewacht ist, nur
+    // alle 60 Sekunden.
+    private static readonly TimeSpan GoneAfter = TimeSpan.FromMinutes(2);
+
     // Dieselben Schritte wie im Button-Editor des Clients (normalizeRemoteAction). Herunterfahren und
     // Neustart fehlen absichtlich: niemand koennte rueckfragen.
     private static readonly HashSet<string> AllowedActions = new(StringComparer.OrdinalIgnoreCase)
     {
         "key", "hotkey", "text", "mouseClick", "voicemeeterParameter", "appVolume", "launch", "obsScene",
         "obsStream", "obsVirtualCam", "obsRecord", "obsReplay", "obsMute", "lock", "displayOff",
-        "audioOutput", "displayMode", "powerMode", "brightness", "micMute",
+        "audioOutput", "displayMode", "powerMode", "brightness", "micMute", "notifyDevices",
     };
 
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -56,11 +60,20 @@ public sealed class AutomationService(
     // Zwei Makros zugleich mischten ihre Tasten.
     private readonly SemaphoreSlim runLock = new(1, 1);
     private readonly Dictionary<Guid, DateTimeOffset> disconnectedAt = [];
+    private readonly Dictionary<Guid, DateTimeOffset> missingSince = [];
     private readonly Dictionary<Guid, (DateTimeOffset At, string? Error)> lastRuns = [];
     private readonly Dictionary<int, (string Process, string? Description)> knownProcesses = [];
+    private DateTimeOffset restartedAt = DateTimeOffset.MinValue;
+    private DateTimeOffset lastDeviceCheck = DateTimeOffset.MinValue;
     private IReadOnlyList<Automation>? automations;
     private HashSet<string>? runningApps;
     private DateTime? lastTimeCheck;
+
+    public bool IsRunning => runLock.CurrentCount == 0;
+
+    // Nach einem Update oder einer neuen Einstellung verbinden sich alle Geraete neu. Das ist wie ein
+    // WLAN-Aussetzer kein "Gerät verbunden".
+    public void AfterRestart() => restartedAt = timeProvider.GetUtcNow();
 
     public IReadOnlyList<Automation> List()
     {
@@ -181,7 +194,7 @@ public sealed class AutomationService(
             "time" when TryParseTime(trigger.Time, out _)
                 && trigger.Days is { Count: > 0 and <= 7 } days && days.All(day => day is >= 0 and <= 6) => null,
             "appStarted" or "appEnded" when !string.IsNullOrWhiteSpace(trigger.App) && trigger.App.Length <= MaxAppLength => null,
-            "deviceConnected" => null,
+            "deviceConnected" or "deviceDisconnected" or "locked" => null,
             // Entsperren und sofort wieder sperren: man kaeme nicht mehr an den PC.
             "unlocked" => steps.Any(step => step.Action!.Type!.Equals("lock", StringComparison.OrdinalIgnoreCase))
                 ? "An automation on unlock must not lock the PC."
@@ -209,6 +222,7 @@ public sealed class AutomationService(
                 {
                     CheckTime(timeProvider.GetLocalNow().DateTime);
                     CheckApps();
+                    CheckDevices();
                 }
                 catch (Exception exception)
                 {
@@ -337,7 +351,8 @@ public sealed class AutomationService(
     {
         lock (gate)
         {
-            if (disconnectedAt.TryGetValue(deviceId, out var since) && timeProvider.GetUtcNow() - since < ReconnectGrace)
+            missingSince.Remove(deviceId);
+            if (timeProvider.GetUtcNow() - disconnectedAt.GetValueOrDefault(deviceId, restartedAt) < ReconnectGrace)
             {
                 return;
             }
@@ -350,16 +365,48 @@ public sealed class AutomationService(
     {
         lock (gate)
         {
-            disconnectedAt[deviceId] = timeProvider.GetUtcNow();
+            disconnectedAt[deviceId] = missingSince[deviceId] = timeProvider.GetUtcNow();
+        }
+    }
+
+    internal void CheckDevices()
+    {
+        List<Guid> gone;
+        lock (gate)
+        {
+            var now = timeProvider.GetUtcNow();
+            if (now - lastDeviceCheck > MissedAfter)
+            {
+                // Der PC hat geschlafen: jetzt beginnt die Wartezeit von vorn.
+                foreach (var deviceId in missingSince.Keys.ToList())
+                {
+                    missingSince[deviceId] = now;
+                }
+            }
+
+            lastDeviceCheck = now;
+            gone = [.. missingSince.Where(entry => now - entry.Value >= GoneAfter).Select(entry => entry.Key)];
+            gone.ForEach(deviceId => missingSince.Remove(deviceId));
+        }
+
+        foreach (var deviceId in gone)
+        {
+            Fire(trigger => trigger.Type == "deviceDisconnected" && (trigger.DeviceId is not { } id || id == deviceId));
         }
     }
 
 #if WINDOWS
     private void OnSessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
     {
-        if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+        var type = e.Reason switch
         {
-            Fire(trigger => trigger.Type == "unlocked");
+            Microsoft.Win32.SessionSwitchReason.SessionLock => "locked",
+            Microsoft.Win32.SessionSwitchReason.SessionUnlock => "unlocked",
+            _ => null
+        };
+        if (type is not null)
+        {
+            Fire(trigger => trigger.Type == type);
         }
     }
 #endif

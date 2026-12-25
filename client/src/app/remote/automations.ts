@@ -8,6 +8,8 @@ export const AUTOMATION_TRIGGERS = [
   'appStarted',
   'appEnded',
   'deviceConnected',
+  'deviceDisconnected',
+  'locked',
   'unlocked',
 ] as const;
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGERS)[number];

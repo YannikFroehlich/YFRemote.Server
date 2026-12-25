@@ -46,23 +46,28 @@ feature.
   (`PairingService.RemoveDeviceByToken`) and force-closes any open `/ws` connection and
   `/screen/video`, `/screen/video/raw` or `/screen/audio` stream for that device via `WebSocketConnectionRegistry.CloseConnections`.
 - `POST /files` → multipart upload from the device, saved by `FileTransferService` to
-  `FileTransfer:TargetDirectory` (default `Documents\YFRemote`, 2 GB cap via `FileTransfer:MaxFileSizeBytes`,
+  `FileTransfer:TargetDirectory` (default `Documents\YFRemote`; "Ordner ändern..." in the PC window writes it
+  to `settings.json` and changes `FileTransferOptions` at once, after checking that the folder is writable;
+  2 GB cap via `FileTransfer:MaxFileSizeBytes`,
   also passed to `FormOptions.MultipartBodyLengthLimit` (own default 128 MB), counted on the actual
   bytes read, not `Content-Length`) under a sanitized, collision-free name; the tray shows a
   "Datei empfangen" balloon via its `FileReceived` event, and a click on it opens the folder in
   Explorer with the file selected.
-- `GET /files/{id}` → downloads the file the tray currently offers ("Datei an Geräte senden...",
-  `FileOfferService`: one offer at a time, 10-minute lifetime). The offer itself reaches devices as
-  an unsolicited `{"type":"fileOffer","id","name","size"}` WebSocket message, pushed on offer and
-  again on every connect. `Origin` optional like `GET /clipboard/text`; every download raises a
-  "Datei gesendet" balloon. The Explorer's context menu offers the same ("An YFRemote-Geräte
+- `GET /files/{id}` → downloads a file the tray currently offers ("Dateien an Geräte senden...", or
+  files dragged into the PC window; `FileOfferService`: up to 50 offers, 10 minutes each). Every offer
+  reaches devices as its own unsolicited `{"type":"fileOffer","id","name","size"}` WebSocket message,
+  pushed on offer and again on every connect; the Client collects them in one banner. An Android device as
+  server still holds one offer at a time, there a new one replaces the old. `Origin` optional like
+  `GET /clipboard/text`; every download is reported in a "Datei gesendet" balloon, several within a second
+  in one (`TrayApplicationContext.NotifyFiles`). The Explorer's context menu offers the same ("An YFRemote-Geräte
   senden", `WindowsExplorerSendMenu`): an installed build writes
   `HKCU\Software\Classes\*\shell\YFRemote.SendToDevices` on every start (removed by the uninstall
   hook), whose command starts the launcher with `--offer-file "%1"`. A second instance hands the path
   to the running one over a per-session named pipe (`PipeOptions.CurrentUserOnly`) instead of the
   "läuft bereits" box; without a running one it starts normally and offers the file. Windows 11
   shows the entry only under "Weitere Optionen anzeigen", because the new menu needs package
-  identity. With several files selected, the last one wins (one offer at a time).
+  identity. With several files selected (Windows hides the entry above 15), the Explorer starts one process
+  per file, and each hands over its own.
 - `GET /processes` (`WindowEndpoints`) → `{ processes: [{id,name,cpu,memoryMb}] }`, the 15
   processes with the highest CPU load (ties by memory), for the "PC" tab; same gate as
   `GET /windows`. `ProcessService` (BCL only, Windows and Linux) samples `TotalProcessorTime`
@@ -312,9 +317,10 @@ feature.
   1/60 s of media time regardless of when it arrived, because a gap in the timeline would stall the
   browser: with fewer frames the video waits at the buffer end and shows each on arrival, the player
   runs at 2x above 100 ms lag and jumps above 1 s. Without data for 3 s the Client marks the picture as out of date (`screen.stalled`, also for JPEG), and after 10 s it reopens the video, because TCP notices a network change only much later, keeping the last picture until the new stream starts; the same 10 s abort the hanging JPEG `fetch`es, which then retry. Trimming the buffer only works up to a keyframe,
-  which is why the GOP is fixed. `bitrate` is only the ceiling: `VideoBitrateControl` lowers it when sending blocks for over a quarter of a second-long window (below 80 % of what got through, at most halved, floor 1 Mbit/s) and raises it by 20 % every 2 s after a hold, only if the stream uses at least 30 % of it. The hold starts at 5 s, doubles after every failed raise up to 60 s and resets once the ceiling is reached again. That needs the rate control mode `UnconstrainedVBR`: in the default mode and CBR, Intel's `IsModifiable` answers `S_FALSE` for `AVEncCommonMeanBitRate` and the bitrate stays. A refusal by another encoder is ignored and leaves only the throttled frame rate. Measured against the dev PC's encoder on 2026-11-06 with a reader limited to 3 Mbit/s and noise on screen (loopback, no real WLAN): 42-47 fps and no queue most of the time, without the control 10-12 fps and ~800 ms queue. Failed raises came about every 50-60 s in a 150 s run (every 20-odd s with a fixed hold), each with about 5 s of queue up to 1 s. Known gap: a bitrate that just saturates the link can hold ~750 ms of queue for over 10 s while sending blocks for under a quarter of the window (measured once, 12 s); a lower threshold is untested on real Wi-Fi. Before the first frame, `E_ACCESSDENIED` becomes `Win32Exception` → `503` (the Client shows the hint
-  and keeps retrying the video), any other `SharpGenException` becomes `NotSupportedException` → `501`
-  (JPEG). `/screen` answers `503` on `E_ACCESSDENIED` as well instead of falling back to BitBlt. On
+  which is why the GOP is fixed. `bitrate` is only the ceiling: `VideoBitrateControl` lowers it when sending blocks for over a quarter of a second-long window (below 80 % of what got through, at most halved, floor 1 Mbit/s) and raises it by 20 % every 2 s after a hold, only if the stream uses at least 30 % of it. The hold starts at 5 s, doubles after every failed raise up to 60 s and resets once the ceiling is reached again. That needs the rate control mode `UnconstrainedVBR`: in the default mode and CBR, Intel's `IsModifiable` answers `S_FALSE` for `AVEncCommonMeanBitRate` and the bitrate stays. A refusal by another encoder is ignored and leaves only the throttled frame rate. Measured against the dev PC's encoder on 2026-11-06 with a reader limited to 3 Mbit/s and noise on screen (loopback, no real WLAN): 42-47 fps and no queue most of the time, without the control 10-12 fps and ~800 ms queue. Failed raises came about every 50-60 s in a 150 s run (every 20-odd s with a fixed hold), each with about 5 s of queue up to 1 s. Known gap: a bitrate that just saturates the link can hold ~750 ms of queue for over 10 s while sending blocks for under a quarter of the window (measured once, 12 s); a lower threshold is untested on real Wi-Fi. Before the first frame, `E_ACCESSDENIED` and `DXGI_ERROR_ACCESS_LOST` (a fresh duplication while
+  Windows is still switching desktops, e.g. after a UAC prompt) become `Win32Exception` → `503` (the
+  Client shows the hint and keeps retrying the video), any other `SharpGenException` becomes
+  `NotSupportedException` → `501` (JPEG until the tab is opened again). `/screen` answers `503` on `E_ACCESSDENIED` as well instead of falling back to BitBlt. On
   2026-11-06 the idle, unlocked dev PC gave `E_ACCESSDENIED` from `DuplicateOutput` while BitBlt
   returned, without an error, a picture frozen about an hour earlier (`OpenInputDesktop` worked, so no
   secure desktop); presumably the display had turned off. Each
@@ -435,8 +441,9 @@ above the Remote buttons.
 name, a trigger and a copy of the macro's steps, stored in `automations.json` next to `devices.json`.
 Triggers: `time` (local `HH:mm` plus weekdays, 0 = Sunday), `appStarted`/`appEnded` (process name or
 file description, compared by `AppKey`), `deviceConnected` (one device or any; a reconnect within a
-minute does not count) and `unlocked` (Windows, `SystemEvents.SessionSwitch`). A loop checks clock and
-process list every two seconds; the process list is read only while an enabled automation needs it, and
+minute does not count), `deviceDisconnected` (gone for two minutes; that wait starts over after the PC
+slept, because the Android app then looks for it only every 60 seconds) and `locked`/`unlocked`
+(Windows, `SystemEvents.SessionSwitch`). A loop checks clock, devices and process list every two seconds; the process list is read only while an enabled automation needs it, and
 an app that runs for less than that can be missed. A time that passed more than 30 seconds ago (PC was
 asleep) is dropped, like the shutdown timer. Steps go through `RemoteActionHandler.Handle` one automation
 at a time and stop at the first failure or when the automation is switched off. `Validate` allows the
@@ -500,7 +507,12 @@ unpackaged app, but its `NotificationChanged` event needs package identity (`0x8
 the dev PC on 2026-11-10), hence the polling. The Client shows it for 8 s as a banner; its "Am PC
 entfernen" sends `dismissNotification` (`id`, digits only), which `IPcNotifications.Dismiss`
 (`UserNotificationListener.RemoveNotification`) turns into removing it from the PC's notification
-center too (not allowed for "Nur Medien"; unverified on a real toast). The opposite direction is the
+center too (not allowed for "Nur Medien"; unverified on a real toast). A macro step can send its own
+text the same way: `notifyDevices` (`text`, at most 500 characters; button editor "PC" > "Handy
+benachrichtigen") goes through `WebSocketConnectionRegistry.Notify` as a `notification` with `id` 0
+and `app` "YFRemote" to every connection with the "Benachrichtigungen" permission, whether or not the
+device shows Windows notifications, and also to the Android app's background socket. With no such device
+connected the text is lost and the macro goes on. The Client hides "Am PC entfernen" for `id` 0. The opposite direction is the
 `phoneNotification` action (`name` = app, `title`, `text`; at most 100/200/1000 characters, not for
 "Nur Medien"), which the Android app sends with "Benachrichtigungen senden" (docs/ANDROID.md):
 `ClipboardReadNotifier.NotifyPhoneNotification` raises `PhoneNotificationReceived`, and the tray shows
@@ -678,7 +690,18 @@ and pushed to the device as `{"type":"rumble","largeMotor","smallMotor"}` - like
 server message that is not a response. That is why `YFRemoteWebSocketHandler` serializes every send behind one
 `SemaphoreSlim`: a WebSocket allows only one `SendAsync` at a time. `text` actions run in a queue per
 connection next to the receive loop, because typing takes about 30 ms per character: pings and
-other actions are answered meanwhile, keys and clicks queue up behind the text to keep their order. `WindowsGamepadService`
+other actions are answered meanwhile, keys and clicks queue up behind the text to keep their order.
+On Windows, texts from 50 characters on are pasted instead (`WindowsClipboardPaste`, about half a second): it
+saves every clipboard format as raw memory, only announces the text (delayed rendering, so
+`WM_RENDERFORMAT` shows whether the target program fetches it), presses Shift+Insert, and puts the old
+content back. The text carries the marker that keeps it out of the clipboard history and of our own sync, and
+`WindowsClipboardService.ChangeCount` hides these changes from the sync. It types as before when nobody
+fetches the text within 2 s (some games, the lock screen), when the clipboard holds something marked as
+confidential, or when its content could not be restored (files that exist only inside the source program).
+Checked on 2026-12-25 on a GitHub Windows runner with 480 characters in Notepad, Edge, Chrome, the console
+window and Windows Terminal (0.5 s each, clipboard back as before) and in a text box without paste (typed).
+Remote Desktop windows are unverified.
+`WindowsGamepadService`
 uses the ViGEmBus driver via `Nefarius.ViGEm.Client` and caps at 4 controllers (XInput slots). The
 driver needs admin rights and is not bundled with the per-user Velopack install: without it
 `/health` reports `gamepad: false`, the Client hides the tab, and the tray shows
@@ -746,13 +769,48 @@ service's recovery actions (`sc failure`, restart after 5 s), and Windows brings
   `Program Files`: the UAC prompt showed on the phone and a tap on "Nein" closed it, and on the
   lock screen the picture came and a tap opened the sign-in field. Install through
   `--secure-desktop-install` worked, and `--secure-desktop-uninstall` removed the service and
-  ended the helper. Typing a password and the elevated Velopack hooks during a real update are
-  unverified. Found on the way: the helper must serve from
+  ended the helper. Typing a password is unverified. Found on the way: the helper must serve from
   its own MTA thread (the `[STAThread]` main thread's COM window makes `SetThreadDesktop` fail), and
   `GetUserObjectInformation` needs `CharSet.Unicode`, else the desktop name is never "Winlogon".
   Administrator windows, checked the same way with the Task Manager in front: without the service a
   click came back with `ElevatedWindowMessage` and the phone showed the hint while mouse moves still
   went through; with the service a right click opened its system menu and `ESC` closed it.
+
+**Updates (Windows).** One `UpdateService` finds updates through Velopack for the tray, the window and
+`/update`. Under `Program Files` only an administrator may replace the files, so Velopack's updater
+shows a UAC prompt on every update. The service above installs them instead, without a prompt:
+- `WindowsSecureDesktop.TryInstallUpdateAsync` sends the pipe request `RequestUpdate` with one byte
+  (reopen the window afterwards?) and repeats it every second while the answer is `StatusUpdateRunning`.
+  The SYSTEM helper checks GitHub and downloads the package itself (`UpdateService.InstallForAsync`), then
+  starts `Update.exe`, which waits until the user's YFRemote has ended. The helper takes no version,
+  address or file from that process: any program of the user could then have files installed as SYSTEM.
+- `Update.exe` swaps `current\` and starts the new exe as SYSTEM with `--start-app-in-session <session>`.
+  `WindowsSecureDesktopService.StartApp` starts YFRemote from there with the signed-in user's own token,
+  starts the service again (after a failed update nobody else would) and ends. The old version passes
+  this argument to the new one, so it must never change.
+- Without the service, a click at the PC still updates with Velopack's prompt. The phone (`needsPc`) and
+  automatic updates do not. A per-user installation needs neither service nor prompt.
+- `GET /update` → `{version, available, installing, needsPc, failed}`, checking GitHub at most every ten
+  minutes; `POST /update` installs and answers once the update is ready or has failed. Both need full
+  access, because the restart disconnects every device, and answer `404` where YFRemote cannot update
+  itself (not installed, "YFRemote Dev"). The Client's `PcUpdateComponent` (settings category
+  "Verbindung") uses them.
+- Automatic updates (`Updates:Automatic` in `settings.json`, on by default, switch "Updates automatisch
+  installieren"): every five minutes `TrayApplicationContext.InstallUpdateAutomaticallyAsync` installs a
+  found update if nobody would notice the restart: no device in use
+  (`WebSocketConnectionRegistry.InUse`, the Android app's background socket does not count), no YFRemote
+  window open, no automation running, no shutdown timer, no file on offer. Each version is tried once
+  (`Updates:Attempted`): after a failed attempt the old version starts again, and it would otherwise
+  restart every five minutes. `VelopackApp` runs with `SetAutoApplyOnStartup(false)` for the same reason.
+- `--after-update` tells the restarted YFRemote to report the result ("YFRemote aktualisiert" or "Update
+  fehlgeschlagen") and `AutomationService` that returning devices are no new connections.
+- Accepted risk: the packages are not signed. Whoever can publish a release in this repository can run code
+  on every PC that installs updates, as SYSTEM where the service does it.
+- Checked on 2026-12-25 on a GitHub Windows runner with an MSI installation under `Program Files`, a folder
+  as update source and YFRemote running without administrator rights at first: an update through `/update`,
+  an automatic one, one with a locked file (the old version came back and did not try again) and another
+  through `/update`. YFRemote was back 3 to 4 seconds after the answer, each time as the signed-in user, the
+  service ran, and `consent.exe` never appeared.
 
 **Network discovery.** Every server answers a UDP search on the fixed port 45050
 (`NetworkDiscovery.Port`, independent of `Server:Port`, since the searcher does not know that port

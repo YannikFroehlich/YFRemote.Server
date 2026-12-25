@@ -202,7 +202,10 @@ export function extractAvcConfig(
 }
 
 /** Liest Dekodierzeit und Keyframe-Flag aus einem `moof`-Fragment. */
-export function parseMoofSample(moofPayload: Uint8Array): { decodeTime: number; keyframe: boolean } {
+export function parseMoofSample(moofPayload: Uint8Array): {
+  decodeTime: number;
+  keyframe: boolean;
+} {
   let decodeTime = 0;
   let keyframe = false;
   const traf = findChildBox(moofPayload, 0, 'traf');

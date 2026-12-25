@@ -41,8 +41,7 @@ export const SCREEN_WAKE_LOCK = new InjectionToken<(() => Promise<ScreenWakeLock
     factory: () => {
       const wakeLock = (
         globalThis.navigator as
-          | { wakeLock?: { request(type: 'screen'): Promise<ScreenWakeLock> } }
-          | undefined
+          { wakeLock?: { request(type: 'screen'): Promise<ScreenWakeLock> } } | undefined
       )?.wakeLock;
       return wakeLock ? () => wakeLock.request('screen') : null;
     },

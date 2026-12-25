@@ -89,16 +89,25 @@ describe('GamepadComponent', () => {
     trigger.getBoundingClientRect = () => new DOMRect(0, 100, 80, 50);
 
     pointer(trigger, 'pointerdown', 1, 10, 100);
-    expect(pad.sent().at(-1)).toEqual({ type: 'gamepad', gamepad: { ...neutral, leftTrigger: 64 } });
+    expect(pad.sent().at(-1)).toEqual({
+      type: 'gamepad',
+      gamepad: { ...neutral, leftTrigger: 64 },
+    });
 
     pointer(trigger, 'pointermove', 1, 10, 120);
     pad.nextFrame(100);
-    expect(pad.sent().at(-1)).toEqual({ type: 'gamepad', gamepad: { ...neutral, leftTrigger: 160 } });
+    expect(pad.sent().at(-1)).toEqual({
+      type: 'gamepad',
+      gamepad: { ...neutral, leftTrigger: 160 },
+    });
 
     // Ueber den Rand hinaus bleibt er voll, der Finger haengt per Pointer-Capture am Trigger.
     pointer(trigger, 'pointermove', 1, 10, 400);
     pad.nextFrame(200);
-    expect(pad.sent().at(-1)).toEqual({ type: 'gamepad', gamepad: { ...neutral, leftTrigger: 255 } });
+    expect(pad.sent().at(-1)).toEqual({
+      type: 'gamepad',
+      gamepad: { ...neutral, leftTrigger: 255 },
+    });
   });
 
   it('maps a stick drag to axes with Y pointing up and clamps to the rim', async () => {
@@ -547,7 +556,10 @@ async function setupGamepad(
         ? [{ provide: SERVER_LOCATION, useValue: new URL(options.pageUrl) }]
         : []),
       { provide: ORIENTATION_BRIDGE, useValue: options.orientationBridge ?? null },
-      { provide: DOWNLOAD_BRIDGE, useValue: options.inAndroidApp ? { download: () => true } : null },
+      {
+        provide: DOWNLOAD_BRIDGE,
+        useValue: options.inAndroidApp ? { download: () => true } : null,
+      },
       { provide: REMOTE_VIBRATE, useValue: (pattern: VibratePattern) => vibrations.push(pattern) },
       { provide: REMOTE_CAN_VIBRATE, useValue: options.canVibrate ?? true },
       { provide: IS_IOS, useValue: options.ios ?? false },

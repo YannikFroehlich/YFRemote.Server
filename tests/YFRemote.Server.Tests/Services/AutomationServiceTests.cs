@@ -101,6 +101,56 @@ public sealed class AutomationServiceTests
     }
 
     [TestMethod]
+    public async Task DeviceConnected_IgnoresDevicesThatComeBackAfterARestart()
+    {
+        Save(new AutomationTrigger { Type = "deviceConnected" });
+
+        service.AfterRestart();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        service.OnDeviceConnected(Guid.NewGuid());
+        await ExpectRunsAsync(0);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        service.OnDeviceConnected(Guid.NewGuid());
+        await ExpectRunsAsync(1);
+    }
+
+    [TestMethod]
+    public async Task DeviceDisconnected_RunsOnceTheDeviceStaysAway()
+    {
+        var device = Guid.NewGuid();
+        Save(new AutomationTrigger { Type = "deviceDisconnected", DeviceId = device });
+
+        service.OnDeviceDisconnected(Guid.NewGuid());
+        service.OnDeviceDisconnected(device);
+        CheckDevicesFor(seconds: 60);
+        service.OnDeviceConnected(device);
+        CheckDevicesFor(seconds: 180);
+        await ExpectRunsAsync(0);
+
+        service.OnDeviceDisconnected(device);
+        CheckDevicesFor(seconds: 180);
+        await ExpectRunsAsync(1);
+        CheckDevicesFor(seconds: 180);
+        await ExpectRunsAsync(1);
+    }
+
+    [TestMethod]
+    public async Task DeviceDisconnected_GivesDevicesTimeAfterThePcSlept()
+    {
+        Save(new AutomationTrigger { Type = "deviceDisconnected" });
+        service.CheckDevices();
+        service.OnDeviceDisconnected(Guid.NewGuid());
+
+        clock.Advance(TimeSpan.FromHours(8));
+        CheckDevicesFor(seconds: 60);
+        await ExpectRunsAsync(0);
+
+        CheckDevicesFor(seconds: 120);
+        await ExpectRunsAsync(1);
+    }
+
+    [TestMethod]
     public async Task Disabled_DoesNotRunAndSurvivesARestart()
     {
         var automation = Save(new AutomationTrigger { Type = "deviceConnected" });
@@ -120,6 +170,11 @@ public sealed class AutomationServiceTests
     {
         var valid = Automation(new AutomationTrigger { Type = "deviceConnected" });
         Assert.IsNull(AutomationService.Validate(valid));
+        Assert.IsNull(AutomationService.Validate(valid with
+        {
+            Trigger = new AutomationTrigger { Type = "locked" },
+            Steps = [new AutomationStep { Action = new RemoteActionRequest { Type = "notifyDevices", Text = "Gesperrt" } }]
+        }));
         Assert.IsNotNull(AutomationService.Validate(valid with { Trigger = null }));
         Assert.IsNotNull(AutomationService.Validate(valid with { Steps = [] }));
         Assert.IsNotNull(AutomationService.Validate(valid with { Trigger = new AutomationTrigger { Type = "time", Time = "25:00", Days = [1] } }));
@@ -132,6 +187,15 @@ public sealed class AutomationServiceTests
             Trigger = new AutomationTrigger { Type = "unlocked" },
             Steps = [new AutomationStep { Action = new RemoteActionRequest { Type = "lock" } }]
         }));
+    }
+
+    private void CheckDevicesFor(int seconds)
+    {
+        for (var elapsed = 0; elapsed < seconds; elapsed += 10)
+        {
+            clock.Advance(TimeSpan.FromSeconds(10));
+            service.CheckDevices();
+        }
     }
 
     private AutomationService Create() => new(

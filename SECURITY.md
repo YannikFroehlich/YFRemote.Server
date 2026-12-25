@@ -55,7 +55,8 @@ In scope, for example:
 - the `launch` action starting anything other than a listed app or an `http`/`https` URL,
 - reaching Voicemeeter, OBS (obs-websocket) or `pactl` beyond the allowed parameters,
 - exposure of the local certificate authority's private key or of `devices.json`,
-- tampering with the update path (GitHub Releases / Velopack feed).
+- tampering with the update path (GitHub Releases / Velopack feed), or getting the YFRemote service,
+  which runs as SYSTEM, to install anything other than the newest release.
 
 Out of scope:
 

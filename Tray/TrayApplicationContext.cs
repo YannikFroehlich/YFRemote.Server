@@ -61,6 +61,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HttpsOptions httpsOptions;
     private readonly HomeAssistantOptions homeAssistantOptions;
     private readonly HomeAssistantService homeAssistantService;
+    private readonly WatchService watches;
     private readonly string? authoritySha256;
 
     private string? balloonFilePath;
@@ -99,6 +100,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         gamepadService = app.Services.GetRequiredService<IGamepadService>();
         virtualDisplayService = app.Services.GetService<IVirtualDisplayService>();
         shutdownTimer = app.Services.GetRequiredService<ShutdownTimer>();
+        watches = app.Services.GetRequiredService<WatchService>();
         Automations = app.Services.GetRequiredService<AutomationService>();
         httpsOptions = app.Services.GetRequiredService<HttpsOptions>();
         homeAssistantOptions = app.Services.GetRequiredService<HomeAssistantOptions>();
@@ -447,6 +449,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             && UserSettingsStore.GetAttemptedUpdate() != version
             && !connectionRegistry.InUse
             && !Automations.IsRunning
+            && !watches.HasWatches
             && shutdownTimer.DueAt is null
             && fileOfferService.Current.Count == 0
             && !Application.OpenForms.Cast<Form>().Any(form => form.Visible))

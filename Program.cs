@@ -619,6 +619,8 @@ internal static class Program
         builder.Services.AddHostedService<NetworkDiscoveryResponder>();
         builder.Services.AddSingleton<AutomationService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AutomationService>());
+        builder.Services.AddSingleton<WatchService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<WatchService>());
 
         configureServices?.Invoke(builder.Services);
 
@@ -692,6 +694,7 @@ internal static class Program
         app.MapClipboardEndpoints();
         app.MapLayoutEndpoints();
         app.MapAutomationEndpoints();
+        app.MapWatchEndpoints();
         app.MapMediaEndpoints();
         app.MapLaunchEndpoints();
         app.MapHomeAssistantEndpoints();

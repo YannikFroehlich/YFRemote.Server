@@ -435,6 +435,19 @@ export interface HomeAssistantAction {
   readonly value?: number;
 }
 
+export type PcWatchType = 'process' | 'download' | 'cpuTemperature' | 'gpuTemperature';
+
+/** Ein "Sag mir Bescheid, wenn ..." dieses Geraets (`/watches`). `limit`: Kilobit pro Sekunde bzw.
+ *  Grad Celsius; `text` ist die fertige Benachrichtigung. */
+export interface PcWatch {
+  readonly id: string;
+  readonly type: PcWatchType;
+  readonly processId?: number;
+  readonly name?: string;
+  readonly limit?: number;
+  readonly text: string;
+}
+
 /** Was ein eigener Button in Home Assistant schalten darf (`GET /homeassistant/entities`). */
 export interface HomeAssistantEntity {
   readonly id: string;

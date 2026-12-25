@@ -7,6 +7,7 @@ import {
   AutomationTriggerType,
   locksOnUnlock,
   MAX_AUTOMATION_NAME_LENGTH,
+  newId,
   WEEKDAYS,
 } from './automations';
 import { MAX_APP_NAME_LENGTH } from './button-layout';
@@ -212,11 +213,4 @@ export class AutomationsComponent {
     this.devices.set(list?.devices ?? []);
     this.loading.set(false);
   }
-}
-
-/** `crypto.randomUUID` gibt es nur ueber HTTPS, `getRandomValues` immer. */
-function newId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

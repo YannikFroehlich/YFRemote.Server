@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.91.0] - 2026-12-25
+
 ### Added
 
 - Updates without the Windows prompt: if YFRemote is installed for all users (`Program Files`) and the

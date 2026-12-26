@@ -1222,6 +1222,58 @@ describe('ScreenViewComponent', () => {
     }
   });
 
+  it('reopens the video once shortly after returning to the app, in the chosen quality', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      let frame: () => void = () => undefined;
+      const play = vi.fn(
+        (
+          _body: ReadableStream<Uint8Array<ArrayBuffer>>,
+          _video: HTMLVideoElement,
+          _codec: string,
+          abort: AbortSignal,
+          onFrame: () => void,
+        ) => {
+          frame = onFrame;
+          onFrame();
+          return new Promise<void>((resolve) => abort.addEventListener('abort', () => resolve()));
+        },
+      );
+      const { fixture, openScreenVideo, screenQuality } = await setup(null, null, {
+        player: { play },
+        stream: { body: new ReadableStream(), codec: 'avc1.4d002a' },
+      });
+      screenQuality.set('quality');
+      await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      // Ohne Rueckkehr aus dem Hintergrund bleibt der Strom, wie er ist.
+      vi.advanceTimersByTime(5000);
+      frame();
+      expect(openScreenVideo).toHaveBeenCalledTimes(1);
+
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2), { timeout: 3000 });
+
+      vi.advanceTimersByTime(2000);
+      frame();
+      expect(openScreenVideo.mock.calls[1][2].aborted).toBe(false);
+      vi.advanceTimersByTime(2000);
+      expect(openScreenVideo.mock.calls[1][2].aborted).toBe(true);
+      await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(3));
+      expect(openScreenVideo.mock.calls[2].slice(0, 2)).toEqual([1200, 16000]);
+
+      // Nur einmal je Rueckkehr.
+      vi.advanceTimersByTime(5000);
+      frame();
+      expect(openScreenVideo.mock.calls[2][2].aborted).toBe(false);
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('flags hanging JPEG requests', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {

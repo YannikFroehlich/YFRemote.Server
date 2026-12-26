@@ -92,6 +92,10 @@ const STALL_CHECK_MS = 1000;
 const STALL_HINT_MS = 3000;
 // Nach einem Netzwechsel warten der alte Strom und JPEG-Abrufe sonst ewig: TCP merkt das lange nicht.
 const STALL_RECONNECT_MS = 10000;
+// Zurueck in der App startet das Video oft, bevor das WLAN des Handys wieder voll da ist. Der Server
+// senkt dann die Bitrate (VideoBitrateControl) und hebt sie bei stehendem Bild nicht wieder an: Text
+// bliebe unscharf. So lange nach dem ersten Bild wird der Strom darum einmal frisch geholt.
+const RESUME_REFRESH_MS = 3000;
 
 // Leiste neben der Handy-Tastatur, die diese Tasten nicht hat. Strg/Alt/Win rasten bis zur
 // naechsten Taste ein, auch einem getippten Buchstaben (Strg+C).
@@ -344,6 +348,9 @@ export class ScreenViewComponent implements OnDestroy {
   private shown = 0;
   private lastDataAt = Date.now();
   private lastReconnectAt = 0;
+  // Nach der Rueckkehr in die App: erst auf ein Bild warten, dann zur Zeit refreshAt neu verbinden.
+  private resumed = false;
+  private refreshAt: number | null = null;
   private framesInSecond = 0;
   private fpsWindowStart = Date.now();
   private activeStreamMode: 'webcodecs' | 'mse' | 'jpeg' = 'jpeg';
@@ -573,6 +580,10 @@ export class ScreenViewComponent implements OnDestroy {
     this.activeStreamMode = mode;
     this.framesInSecond++;
     const now = Date.now();
+    if (this.resumed) {
+      this.resumed = false;
+      this.refreshAt = now + RESUME_REFRESH_MS;
+    }
     const elapsed = now - this.fpsWindowStart;
     if (elapsed >= 1000) {
       const fps = Math.round((this.framesInSecond * 1000) / elapsed);
@@ -584,6 +595,10 @@ export class ScreenViewComponent implements OnDestroy {
 
   private checkStall(): void {
     const now = Date.now();
+    if (this.refreshAt !== null && now >= this.refreshAt) {
+      this.refreshAt = null;
+      this.videoAbort?.abort();
+    }
     // Vor dem ersten Bild und beim Sperrbildschirm steht schon ein eigener Hinweis da.
     const watching =
       !this.document.hidden &&
@@ -1759,6 +1774,8 @@ export class ScreenViewComponent implements OnDestroy {
   protected onVisibilityChange(): void {
     if (this.document.hidden) {
       this.videoAbort?.abort();
+      this.resumed = false;
+      this.refreshAt = null;
       // Im Hintergrund kommt kein pointerup mehr; die Maustaste am PC darf nicht haengen bleiben.
       this.endDrag();
       this.releaseMouse();
@@ -1769,6 +1786,7 @@ export class ScreenViewComponent implements OnDestroy {
     } else {
       // Die Zeit im Hintergrund zaehlt nicht: dort wird absichtlich nichts geholt.
       this.noteData();
+      this.resumed = true;
     }
   }
 

@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.92.1] - 2026-12-26
+
 ### Fixed
 
 - "Bildschirm" tab: after leaving the app and coming back, the picture could stay blurry although

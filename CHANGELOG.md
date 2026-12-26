@@ -21,6 +21,14 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- "Bildschirm" tab: after leaving the app and coming back, the picture could stay blurry although
+  "Qualität" was still selected, until the quality was switched back and forth by hand. The app now
+  reopens the video by itself about three seconds after returning.
+
+## [2.92.0] - 2026-12-25
+
 ### Added
 
 - Home Assistant in custom buttons, macros and automations: switch lights, sockets, scenes and scripts,

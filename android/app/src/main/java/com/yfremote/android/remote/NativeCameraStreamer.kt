@@ -198,7 +198,8 @@ internal class NativeCameraStreamer(
                     return
                 }
                 camera = device
-                run { startCapture(device, images) }
+                // Dazwischen kann ein Linsenwechsel diese Kamera schon geschlossen haben.
+                run { if (camera === device) startCapture(device, images) }
             }
 
             override fun onDisconnected(device: CameraDevice) {
@@ -222,6 +223,7 @@ internal class NativeCameraStreamer(
                 if (closed || camera !== device) return
                 session = configured
                 run {
+                    if (camera !== device) return@run
                     request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                         addTarget(images.surface)
                         set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)

@@ -34,6 +34,7 @@ export class PhoneCameraService {
   private readonly start = inject(PHONE_CAMERA_STARTER);
   private readonly storage = inject(REMOTE_STORAGE);
   private session: PhoneCameraSession | null = null;
+  private starting: AbortController | null = null;
   /** Zaehlt Starts und Stopps, damit ein spaet fertiger Start nach "Stopp" nicht weiterlaeuft. */
   private run = 0;
 
@@ -84,6 +85,8 @@ export class PhoneCameraService {
 
   private apply(previous: PhoneCameraSettings, next: PhoneCameraSettings): void {
     if (next.height !== previous.height || next.fps !== previous.fps) {
+      // Festgehalten ab dem ersten Bild hiesse: bevor die Kamera die Helligkeit gemessen hat.
+      this.settings.set({ ...next, locked: false });
       this.session?.stop();
       this.session = null;
       void this.open();
@@ -102,23 +105,34 @@ export class PhoneCameraService {
       return;
     }
 
+    const starting = new AbortController();
+    this.starting = starting;
+    // Ein abgebrochener Start darf dem naechsten nichts mehr hineinschreiben.
+    const current =
+      <T extends unknown[]>(action: (...values: T) => void) =>
+      (...values: T): void => {
+        if (run === this.run) {
+          action(...values);
+        }
+      };
     try {
-      const session = await this.start(url, settings, {
-        onCapabilities: (capabilities) => this.capabilities.set(capabilities),
-        onStream: (stream) => this.stream.set(stream),
-        onPreview: (image, turns) => this.preview.set({ image, turns }),
-        onRate: (rate) => this.rate.set(rate),
-        onClose: (reason) => {
-          if (run === this.run) {
-            this.close(reason);
-          }
+      const session = await this.start(
+        url,
+        settings,
+        {
+          onCapabilities: current((capabilities) => this.capabilities.set(capabilities)),
+          onStream: current((stream) => this.stream.set(stream)),
+          onPreview: current((image, turns) => this.preview.set({ image, turns })),
+          onRate: current((rate) => this.rate.set(rate)),
+          onClose: current((reason) => this.close(reason)),
         },
-      });
+        starting.signal,
+      );
       if (run !== this.run) {
         session.stop();
-        this.reset();
         return;
       }
+      this.starting = null;
       this.session = session;
       this.state.set('on');
       if (this.settings() !== settings) {
@@ -133,6 +147,7 @@ export class PhoneCameraService {
 
   private stop(): void {
     this.run++;
+    this.starting?.abort();
     this.session?.stop();
     this.reset();
   }
@@ -145,6 +160,7 @@ export class PhoneCameraService {
 
   private reset(): void {
     this.session = null;
+    this.starting = null;
     this.state.set('off');
     this.capabilities.set(null);
     this.stream.set(null);

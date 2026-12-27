@@ -108,8 +108,11 @@ describe('PhoneCameraService', () => {
     );
     expect(start).toHaveBeenCalledOnce();
 
+    camera.update({ locked: true });
     camera.update({ height: 1080 });
     expect(session.stop).toHaveBeenCalledOnce();
+    // Sonst hielte die Kamera die Helligkeit fest, bevor sie sie gemessen hat.
+    expect(start.mock.lastCall?.[1]).toMatchObject({ height: 1080, locked: false });
     expect(camera.state()).toBe('starting');
     // Waehrend des Neustarts verstellt: kommt hinterher.
     camera.update({ exposure: 1 });
@@ -129,6 +132,38 @@ describe('PhoneCameraService', () => {
       zoom: 1,
       torch: false,
     });
+  });
+
+  it('survives off and on again while the native camera still starts', async () => {
+    const bridge = {
+      isAvailable: () => true,
+      startWith: vi.fn(() => true),
+      configure: vi.fn(),
+      stop: vi.fn(),
+    };
+    vi.stubGlobal('YFRemoteCamera', bridge);
+    try {
+      const { camera, start } = setup({ available: true, active: false });
+      start.mockImplementation(startPhoneCamera as never);
+      const first = camera.toggle();
+      await vi.waitFor(() => expect(bridge.startWith).toHaveBeenCalledOnce());
+      await camera.toggle();
+      expect(bridge.stop).toHaveBeenCalledOnce();
+      const second = camera.toggle();
+      await vi.waitFor(() => expect(bridge.startWith).toHaveBeenCalledTimes(2));
+
+      dispatchEvent(
+        new CustomEvent('yfremote-camera', { detail: { type: 'started', lens: '1', lenses: [] } }),
+      );
+      await Promise.all([first, second]);
+      expect(camera.state()).toBe('on');
+      expect(camera.capabilities()?.lens).toBe('1');
+      expect(bridge.stop).toHaveBeenCalledOnce();
+      await camera.toggle();
+      expect(bridge.stop).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('drops unusable stored settings', () => {
@@ -161,7 +196,12 @@ describe('PhoneCameraService', () => {
     const send = (detail: object) => dispatchEvent(new CustomEvent('yfremote-camera', { detail }));
     const settings = { ...DEFAULT_CAMERA_SETTINGS, lens: '2', height: 1080 };
     try {
-      const starting = startPhoneCamera('ws://pc/camera/ws?token=abc', settings, callbacks);
+      const starting = startPhoneCamera(
+        'ws://pc/camera/ws?token=abc',
+        settings,
+        callbacks,
+        new AbortController().signal,
+      );
       expect(bridge.startWith).toHaveBeenCalledWith('abc', JSON.stringify(settings));
       expect(bridge.start).not.toHaveBeenCalled();
       const wide = { id: '2', front: false, kind: 'wide', degrees: 120 };
@@ -199,7 +239,12 @@ describe('PhoneCameraService', () => {
     const send = (detail: object) => dispatchEvent(new CustomEvent('yfremote-camera', { detail }));
     const settings = DEFAULT_CAMERA_SETTINGS;
     try {
-      const starting = startPhoneCamera('ws://pc/camera/ws?token=abc', settings, callbacks);
+      const starting = startPhoneCamera(
+        'ws://pc/camera/ws?token=abc',
+        settings,
+        callbacks,
+        new AbortController().signal,
+      );
       expect(bridge.start).toHaveBeenCalledWith('abc', true);
       send({ type: 'started', front: true, torch: false, maxZoom: 4 });
       const session = await starting;

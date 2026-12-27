@@ -416,6 +416,7 @@ export class RemoteService extends RemoteHttp implements OnDestroy {
       (view === 'gamepad' && !this.gamepadAvailable()) ||
       (view === 'system' && !this.systemStatsSupported()) ||
       (view === 'mixer' && !this.mixerSupported()) ||
+      (view === 'webcam' && !this.cameraAvailable()) ||
       (view === 'obs' && !this.obsAvailable()) ||
       (view === 'screen' && !this.screenAvailable()) ||
       (view === 'display' && (!this.screenAvailable() || !this.virtualDisplayAvailable())) ||

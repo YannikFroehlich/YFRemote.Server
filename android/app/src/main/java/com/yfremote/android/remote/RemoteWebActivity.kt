@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -37,6 +38,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.core.view.WindowCompat
 import com.yfremote.android.R
 import com.yfremote.android.server.sanitizeFileName
 import java.io.OutputStream
@@ -75,13 +77,14 @@ class RemoteWebActivity : Activity() {
     private var pendingAudioPermission: PermissionRequest? = null
     // Nativer Mikrofon-Stream (Tab "Bildschirm" ueber YFRemoteMic).
     private var nativeMic: NativeMicrophoneStreamer? = null
-    // Handy als Webcam (Tab "PC" ueber YFRemoteCamera).
+    // Handy als Webcam (Tab "Webcam" ueber YFRemoteCamera).
     private var nativeCamera: NativeCameraStreamer? = null
     private var pendingCameraStart: PendingCameraStart? = null
     private var pendingMicStart: PendingMicStart? = null
     @Volatile
     private var destroyed = false
     private var remoteOrigin: String? = null
+    private var lightBars = false
     // Gepinnte CA eines HTTPS-PCs, null bei HTTP.
     @Volatile
     private var ca: X509Certificate? = null
@@ -422,6 +425,27 @@ class RemoteWebActivity : Activity() {
         @JavascriptInterface
         fun name(): String =
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+
+        // Hintergrund des gewaehlten Designs (client/src/app/remote/theme.ts): Status- und
+        // Navigationsleiste sehen damit durchsichtig aus.
+        @JavascriptInterface
+        fun setBarColor(css: String) {
+            val color = parseCssColor(css) ?: return
+            runOnUiThread { if (!destroyed && pageOrigin == remoteOrigin) paintBars(color or 0xFF000000.toInt()) }
+        }
+    }
+
+    @Suppress("DEPRECATION") // Bis targetSdk 34 der einzige Weg.
+    private fun paintBars(color: Int) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        lightBars = Color.luminance(color) > 0.5f
+        applyBarIcons()
+    }
+
+    private fun applyBarIcons() = WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = lightBars
+        isAppearanceLightNavigationBars = lightBars
     }
 
     // Diktieren: Ueber http://<LAN-IP> gibt das WebView kein Mikrofon heraus (nur in sicheren
@@ -571,36 +595,49 @@ class RemoteWebActivity : Activity() {
             pageOrigin == origin && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
         @JavascriptInterface
-        fun start(token: String, front: Boolean): Boolean {
-            if (pageOrigin != origin || token.isBlank()) return false
-            runOnUiThread {
-                if (!destroyed && pageOrigin == origin) startNativeCamera(origin, token, front)
-            }
-            return true
+        fun startWith(token: String, settings: String): Boolean = start(token, CameraSettings.parse(settings))
+
+        @JavascriptInterface
+        fun configure(settings: String) {
+            val next = CameraSettings.parse(settings)
+            runOnUiThread { nativeCamera?.configure { next } }
         }
+
+        // Ab hier fuer die Oberflaeche aelterer PCs (bis v2.92), die nur diese vier kennt.
+        @JavascriptInterface
+        fun start(token: String, front: Boolean): Boolean =
+            start(token, CameraSettings(lens = if (front) LENS_FRONT else LENS_BACK))
 
         @JavascriptInterface
         fun switchCamera() = runOnUiThread { nativeCamera?.switchCamera() }
 
         @JavascriptInterface
-        fun setTorch(on: Boolean) = runOnUiThread { nativeCamera?.setTorch(on) }
+        fun setTorch(on: Boolean) = runOnUiThread { nativeCamera?.configure { it.copy(torch = on) } }
 
         @JavascriptInterface
-        fun setZoom(zoom: Double) = runOnUiThread { nativeCamera?.setZoom(zoom.toFloat()) }
+        fun setZoom(zoom: Double) = runOnUiThread { nativeCamera?.configure { it.copy(zoom = zoom.toFloat()) } }
+
+        private fun start(token: String, settings: CameraSettings): Boolean {
+            if (pageOrigin != origin || token.isBlank()) return false
+            runOnUiThread {
+                if (!destroyed && pageOrigin == origin) startNativeCamera(origin, token, settings)
+            }
+            return true
+        }
 
         @JavascriptInterface
         fun stop() = runOnUiThread { stopNativeCamera() }
     }
 
-    private fun startNativeCamera(origin: String, token: String, front: Boolean) {
+    private fun startNativeCamera(origin: String, token: String, settings: CameraSettings) {
         stopNativeCamera()
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            pendingCameraStart = PendingCameraStart(origin, token, front)
+            pendingCameraStart = PendingCameraStart(origin, token, settings)
             requestPermissions(arrayOf(Manifest.permission.CAMERA), NATIVE_CAMERA_REQUEST)
             return
         }
         lateinit var streamer: NativeCameraStreamer
-        streamer = NativeCameraStreamer(this, origin, ca, token, front) { event ->
+        streamer = NativeCameraStreamer(this, origin, ca, token, settings) { event ->
             runOnUiThread {
                 if (!destroyed && nativeCamera === streamer) {
                     if (event.optString("type") == "close") stopNativeCamera()
@@ -746,7 +783,7 @@ class RemoteWebActivity : Activity() {
                 val pending = pendingCameraStart ?: return
                 pendingCameraStart = null
                 if (granted && !destroyed && pageOrigin == pending.origin) {
-                    startNativeCamera(pending.origin, pending.token, pending.front)
+                    startNativeCamera(pending.origin, pending.token, pending.settings)
                 } else {
                     sendCameraEvent(JSONObject().put("type", "close").put("reason", "camera-denied"))
                 }
@@ -833,6 +870,8 @@ class RemoteWebActivity : Activity() {
             } else {
                 0
             }
+            // Vor Android 11 steckt die Farbe der Symbole im selben Feld.
+            applyBarIcons()
         }
     }
 
@@ -886,7 +925,7 @@ class RemoteWebActivity : Activity() {
         val sampleRate: Int,
     )
 
-    private data class PendingCameraStart(val origin: String, val token: String, val front: Boolean)
+    private data class PendingCameraStart(val origin: String, val token: String, val settings: CameraSettings)
 
     companion object {
         const val EXTRA_URL = "url"

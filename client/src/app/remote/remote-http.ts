@@ -394,11 +394,11 @@ export abstract class RemoteHttp extends RemotePreferences {
   }
 
   /** WebSocket-Adresse fuer das Handy als Webcam (`/camera/ws`). */
-  cameraWsUrl(): string | null {
+  cameraWsUrl(height: number, fps: number): string | null {
     const token = this.pairing.token();
     return token === null
       ? null
-      : `${getServerHttpBaseUrl(this.serverLocation).replace(/^http/i, 'ws')}/camera/ws?${new URLSearchParams({ token })}`;
+      : `${getServerHttpBaseUrl(this.serverLocation).replace(/^http/i, 'ws')}/camera/ws?${new URLSearchParams({ token, height: String(height), fps: String(fps) })}`;
   }
 
   /** `available`: virtuelle Kamera installiert, `active`: gerade belegt. */

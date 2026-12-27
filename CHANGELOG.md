@@ -21,6 +21,24 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- "Webcam" tab: the phone as webcam moved out of the "PC" tab and got its own settings. Choose the
+  lens (also the wide-angle cameras, where the phone lets apps use them), zoom, light, brightness and
+  white balance, hold the exposure, mirror the picture, and set resolution (540p to 1080p), frame rate
+  (15 to 60) and quality. The preview shows what the phone really sends. The settings are remembered.
+  Most of them need the new version of the Android app.
+
+### Changed
+
+- Phone as webcam: when the PC cannot keep up, it now skips old pictures instead of falling behind.
+
+### Fixed
+
+- Android app: the status bar with clock and battery now has the same colour as the page, in every theme.
+
+## [2.92.1] - 2026-12-26
+
 ### Fixed
 
 - "Bildschirm" tab: after leaving the app and coming back, the picture could stay blurry although

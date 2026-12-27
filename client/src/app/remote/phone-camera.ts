@@ -1,11 +1,71 @@
-/** Handykamera zum PC ueber `/camera/ws`: je Nachricht ein Byte Drehung und ein JPEG. In der
+/** Handykamera zum PC ueber `/camera/ws`: je Nachricht ein Byte Lage und ein JPEG. In der
  *  Android-App liefert die native Bruecke die Bilder, weil `getUserMedia` HTTPS braucht. */
 
-export interface PhoneCameraCapabilities {
-  readonly front: boolean;
+export const CAMERA_HEIGHTS = [540, 720, 1080] as const;
+export const CAMERA_RATES = [15, 24, 30, 60] as const;
+/** JPEG-Qualitaet in Prozent. */
+export const CAMERA_QUALITIES = [60, 80, 92] as const;
+
+export interface PhoneCameraSettings {
+  /** Kennung aus `lenses` oder `front`/`back` fuer die Hauptkamera einer Seite. */
+  readonly lens: string;
+  readonly height: number;
+  readonly fps: number;
+  readonly quality: number;
+  readonly zoom: number;
   readonly torch: boolean;
-  /** 1: kein Zoom. */
+  /** Blendenstufen (EV), 0 = automatisch. */
+  readonly exposure: number;
+  readonly whiteBalance: string;
+  /** Belichtung und Weissabgleich bleiben, wie sie gerade sind. */
+  readonly locked: boolean;
+  readonly mirror: boolean;
+}
+
+export const DEFAULT_CAMERA_SETTINGS: PhoneCameraSettings = {
+  lens: 'front',
+  height: 720,
+  fps: 30,
+  quality: 80,
+  zoom: 1,
+  torch: false,
+  exposure: 0,
+  whiteBalance: 'auto',
+  locked: false,
+  mirror: false,
+};
+
+export interface PhoneCameraLens {
+  readonly id: string;
+  readonly front: boolean;
+  readonly kind: 'main' | 'wide' | 'tele';
+  /** Bildwinkel ueber die Diagonale, 0 = unbekannt. */
+  readonly degrees: number;
+  /** Name aus dem Browser, der Bildwinkel und Art nicht kennt. */
+  readonly label?: string;
+}
+
+/** Was die offene Kamera kann; gleiche Unter- und Obergrenze: nicht einstellbar. */
+export interface PhoneCameraCapabilities {
+  readonly lens: string;
+  readonly lenses: readonly PhoneCameraLens[];
+  readonly torch: boolean;
+  readonly minZoom: number;
   readonly maxZoom: number;
+  readonly minExposure: number;
+  readonly maxExposure: number;
+  readonly whiteBalances: readonly string[];
+  readonly lock: boolean;
+  readonly maxHeight: number;
+  readonly maxFps: number;
+  /** Android-App bis v2.92: kennt nur vorn/hinten, Zoom und Licht. */
+  readonly outdatedApp: boolean;
+}
+
+export interface PhoneCameraRate {
+  readonly width: number;
+  readonly height: number;
+  readonly fps: number;
 }
 
 export interface PhoneCameraCallbacks {
@@ -13,18 +73,21 @@ export interface PhoneCameraCallbacks {
   /** Vorschau der App; im Browser zeigt `stream` das Bild. */
   onPreview(image: string, quarterTurns: number): void;
   onStream(stream: MediaStream): void;
+  /** Was das Handy wirklich schickt. */
+  onRate(rate: PhoneCameraRate): void;
   onClose(reason: string): void;
 }
 
 export interface PhoneCameraSession {
-  switchCamera(): void;
-  setTorch(on: boolean): void;
-  setZoom(zoom: number): void;
+  /** Aufloesung und Bildrate gelten erst nach einem Neustart: der PC legt sie beim Verbinden fest. */
+  configure(settings: PhoneCameraSettings): void;
   stop(): void;
 }
 
 interface NativeCameraBridge {
   isAvailable(): boolean;
+  startWith?(token: string, settings: string): boolean;
+  configure?(settings: string): void;
   start(token: string, front: boolean): boolean;
   switchCamera(): void;
   setTorch(on: boolean): void;
@@ -32,61 +95,71 @@ interface NativeCameraBridge {
   stop(): void;
 }
 
-interface NativeCameraEvent {
+interface NativeCameraEvent extends Partial<PhoneCameraCapabilities> {
   readonly type?: string;
   readonly reason?: string;
   readonly front?: boolean;
-  readonly torch?: boolean;
-  readonly maxZoom?: number;
   readonly data?: string;
   readonly turns?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly fps?: number;
 }
 
-/** `torch` und `zoom` fehlen in den DOM-Typen, Chrome auf Android kennt beide. */
+/** Diese Felder fehlen in den DOM-Typen, Chrome auf Android kennt sie. */
 interface CameraTrackCapabilities extends MediaTrackCapabilities {
   readonly torch?: boolean;
   readonly zoom?: { readonly min: number; readonly max: number };
+  readonly exposureCompensation?: { readonly min: number; readonly max: number };
 }
 
-const MAX_SIDE = 1280;
-const FRAME_INTERVAL_MS = 33;
-const JPEG_QUALITY = 0.8;
-/** Bei Rueckstau im Netz Bild verwerfen statt Verzoegerung aufzustauen. */
+/** Bei Rueckstau im Netz Bild verwerfen statt Verzoegerung aufzustauen; bei 720p. */
 const MAX_BUFFERED_BYTES = 300_000;
 const MAX_ZOOM = 8;
+/** `+4` im ersten Byte jeder Nachricht: der PC vertauscht links und rechts. */
+const MIRROR_FLAG = 4;
 
-/** Wirft einen `Error` mit einem der Codes, fuer die `PhoneCameraService` Texte hat. */
+/** Wirft einen `Error` mit einem der Codes, fuer die `PhoneCameraService` Texte hat. `cancel` bricht
+ *  einen Start ab, der noch laeuft; danach gilt `stop()` der Sitzung. */
 export function startPhoneCamera(
   wsUrl: string,
-  front: boolean,
+  settings: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
+  cancel: AbortSignal,
 ): Promise<PhoneCameraSession> {
   const bridge = (window as unknown as { YFRemoteCamera?: NativeCameraBridge }).YFRemoteCamera;
   return bridge?.isAvailable() === true
-    ? startNativeCamera(bridge, new URL(wsUrl).searchParams.get('token') ?? '', front, callbacks)
-    : startBrowserCamera(wsUrl, front, callbacks);
+    ? startNativeCamera(
+        bridge,
+        new URL(wsUrl).searchParams.get('token') ?? '',
+        settings,
+        callbacks,
+        cancel,
+      )
+    : startBrowserCamera(wsUrl, settings, callbacks);
 }
 
 function startNativeCamera(
   bridge: NativeCameraBridge,
   token: string,
-  front: boolean,
+  initial: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
+  cancel: AbortSignal,
 ): Promise<PhoneCameraSession> {
   return new Promise((resolve, reject) => {
     let started = false;
+    let settings = initial;
     const onEvent = (event: Event): void => {
       const detail = (event as CustomEvent<NativeCameraEvent>).detail;
       if (detail.type === 'started') {
         started = true;
         resolve(session);
-        callbacks.onCapabilities({
-          front: detail.front === true,
-          torch: detail.torch === true,
-          maxZoom: detail.maxZoom ?? 1,
-        });
+        callbacks.onCapabilities(nativeCapabilities(detail));
       } else if (detail.type === 'preview' && typeof detail.data === 'string') {
         callbacks.onPreview(`data:image/jpeg;base64,${detail.data}`, detail.turns ?? 0);
+        if (detail.width && detail.height && detail.fps) {
+          callbacks.onRate({ width: detail.width, height: detail.height, fps: detail.fps });
+        }
       } else if (detail.type === 'close') {
         window.removeEventListener('yfremote-camera', onEvent);
         const reason = detail.reason ?? 'camera-failed';
@@ -98,31 +171,77 @@ function startNativeCamera(
       }
     };
     const session: PhoneCameraSession = {
-      switchCamera: () => bridge.switchCamera(),
-      setTorch: (on) => bridge.setTorch(on),
-      setZoom: (zoom) => bridge.setZoom(zoom),
+      configure: (next) => {
+        const previous = settings;
+        settings = next;
+        if (bridge.configure !== undefined) {
+          bridge.configure(JSON.stringify(next));
+        } else if (next.lens !== previous.lens) {
+          bridge.switchCamera();
+        } else if (next.torch !== previous.torch) {
+          bridge.setTorch(next.torch);
+        } else if (next.zoom !== previous.zoom) {
+          bridge.setZoom(next.zoom);
+        }
+      },
       stop: () => {
         window.removeEventListener('yfremote-camera', onEvent);
         bridge.stop();
       },
     };
 
+    // Die Bruecke kennt nur eine Kamera: ein abgebrochener Start, der weiter zuhoert, hielte das
+    // "started" des naechsten fuer seins und schaltete ihn ab.
+    cancel.addEventListener('abort', () => {
+      if (!started) {
+        session.stop();
+        reject(new Error('cancelled'));
+      }
+    });
     window.addEventListener('yfremote-camera', onEvent);
-    if (!bridge.start(token, front)) {
+    const accepted =
+      bridge.startWith === undefined
+        ? bridge.start(token, initial.lens !== 'back')
+        : bridge.startWith(token, JSON.stringify(initial));
+    if (!accepted) {
       window.removeEventListener('yfremote-camera', onEvent);
       reject(new Error('camera-failed'));
     }
   });
 }
 
-async function openCamera(front: boolean): Promise<MediaStream> {
+function nativeCapabilities(detail: NativeCameraEvent): PhoneCameraCapabilities {
+  const outdatedApp = detail.lenses === undefined;
+  return {
+    lens: detail.lens ?? (detail.front === true ? 'front' : 'back'),
+    lenses: detail.lenses ?? [
+      { id: 'back', front: false, kind: 'main', degrees: 0 },
+      { id: 'front', front: true, kind: 'main', degrees: 0 },
+    ],
+    torch: detail.torch === true,
+    minZoom: detail.minZoom ?? 1,
+    maxZoom: detail.maxZoom ?? 1,
+    minExposure: detail.minExposure ?? 0,
+    maxExposure: detail.maxExposure ?? 0,
+    whiteBalances: detail.whiteBalances ?? [],
+    lock: detail.lock === true,
+    maxHeight: detail.maxHeight ?? 720,
+    maxFps: detail.maxFps ?? 30,
+    outdatedApp,
+  };
+}
+
+async function openCamera(settings: PhoneCameraSettings): Promise<MediaStream> {
+  const facing =
+    settings.lens === 'front' ? 'user' : settings.lens === 'back' ? 'environment' : null;
   try {
     return await navigator.mediaDevices.getUserMedia({
       video: {
-        facingMode: front ? 'user' : 'environment',
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-        frameRate: { ideal: 30 },
+        // Ohne `exact`: eine nicht mehr vorhandene Kennung faellt auf irgendeine Kamera zurueck.
+        ...(facing === null ? { deviceId: { ideal: settings.lens } } : { facingMode: facing }),
+        width: { ideal: (settings.height * 16) / 9 },
+        height: { ideal: settings.height },
+        frameRate: { ideal: settings.fps },
       },
     });
   } catch (error) {
@@ -139,20 +258,36 @@ async function openCamera(front: boolean): Promise<MediaStream> {
   }
 }
 
+/** Namen und Kennungen gibt der Browser erst nach der Erlaubnis fuer die Kamera heraus. */
+async function readBrowserLenses(): Promise<PhoneCameraLens[]> {
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  return devices
+    .filter((device) => device.kind === 'videoinput' && device.deviceId !== '')
+    .map((device) => ({
+      id: device.deviceId,
+      front: /front|user|vorder/i.test(device.label),
+      kind: 'main',
+      degrees: 0,
+      label: device.label,
+    }));
+}
+
 async function startBrowserCamera(
   wsUrl: string,
-  initialFront: boolean,
+  initial: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
 ): Promise<PhoneCameraSession> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('https-required');
   }
 
-  let front = initialFront;
-  let stream = await openCamera(front);
+  let settings = initial;
+  let stream = await openCamera(settings);
   let stopped = false;
   let switching = false;
   let encoding = false;
+  let frames = 0;
+  let ratedAt = performance.now();
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -174,7 +309,7 @@ async function startBrowserCamera(
     }
   };
   const track = (): MediaStreamTrack => stream.getVideoTracks()[0];
-  const attach = (): void => {
+  const attach = async (): Promise<void> => {
     video.srcObject = stream;
     void video.play().catch(() => undefined);
     const current = track();
@@ -184,11 +319,29 @@ async function startBrowserCamera(
       }
     });
     const capabilities = (current.getCapabilities?.() ?? {}) as CameraTrackCapabilities;
+    applyTrackSettings(current, settings);
     callbacks.onStream(stream);
+    const lenses = await readBrowserLenses();
+    if (stopped || current !== track()) {
+      return;
+    }
     callbacks.onCapabilities({
-      front,
+      lens: current.getSettings?.().deviceId ?? settings.lens,
+      lenses,
       torch: capabilities.torch === true,
+      minZoom: capabilities.zoom?.min ?? 1,
       maxZoom: Math.min(capabilities.zoom?.max ?? 1, MAX_ZOOM),
+      minExposure: capabilities.exposureCompensation?.min ?? 0,
+      maxExposure: capabilities.exposureCompensation?.max ?? 0,
+      whiteBalances: [],
+      lock: false,
+      // Hochkant gehalten meldet der Browser Breite und Hoehe vertauscht.
+      maxHeight: Math.min(
+        capabilities.height?.max ?? settings.height,
+        capabilities.width?.max ?? settings.height,
+      ),
+      maxFps: Math.round(capabilities.frameRate?.max ?? 30),
+      outdatedApp: false,
     });
   };
   const sendFrame = (): void => {
@@ -197,12 +350,13 @@ async function startBrowserCamera(
       context === null ||
       video.videoWidth === 0 ||
       socket.readyState !== WebSocket.OPEN ||
-      socket.bufferedAmount > MAX_BUFFERED_BYTES
+      socket.bufferedAmount > (MAX_BUFFERED_BYTES * settings.height) / 720
     ) {
       return;
     }
 
-    const scale = Math.min(1, MAX_SIDE / Math.max(video.videoWidth, video.videoHeight));
+    const maxSide = (settings.height * 16) / 9;
+    const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -212,14 +366,25 @@ async function startBrowserCamera(
         encoding = false;
         if (blob !== null && socket.readyState === WebSocket.OPEN) {
           // Der Browser dreht das Videobild schon selbst aufrecht.
-          socket.send(new Blob([new Uint8Array([0]), blob]));
+          socket.send(new Blob([new Uint8Array([settings.mirror ? MIRROR_FLAG : 0]), blob]));
+          frames++;
         }
       },
       'image/jpeg',
-      JPEG_QUALITY,
+      settings.quality / 100,
     );
+    const now = performance.now();
+    if (now - ratedAt >= 1000) {
+      callbacks.onRate({
+        width: canvas.width,
+        height: canvas.height,
+        fps: Math.round((frames * 1000) / (now - ratedAt)),
+      });
+      frames = 0;
+      ratedAt = now;
+    }
   };
-  const timer = setInterval(sendFrame, FRAME_INTERVAL_MS);
+  const timer = setInterval(sendFrame, 1000 / settings.fps);
 
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener('open', () => resolve(), { once: true });
@@ -233,38 +398,82 @@ async function startBrowserCamera(
     );
   });
   socket.addEventListener('close', () => fail('closed'));
-  attach();
+  await attach();
 
   return {
-    switchCamera: () => {
-      if (switching || stopped) {
+    configure: (next) => {
+      const previous = settings;
+      settings = next;
+      if (stopped || switching) {
+        return;
+      }
+      if (next.lens === previous.lens) {
+        applyTrackSettings(track(), next, previous);
         return;
       }
       switching = true;
       // iOS gibt die zweite Kamera erst her, wenn die erste aus ist.
       stream.getTracks().forEach((entry) => entry.stop());
-      openCamera(!front).then(
-        (next) => {
+      openCamera(next).then(
+        (opened) => {
           switching = false;
           if (stopped) {
-            next.getTracks().forEach((entry) => entry.stop());
+            opened.getTracks().forEach((entry) => entry.stop());
             return;
           }
-          front = !front;
-          stream = next;
-          attach();
+          stream = opened;
+          void attach();
         },
         (error: Error) => fail(error.message),
       );
     },
-    setTorch: (on) => applyConstraint(track(), { torch: on }),
-    setZoom: (zoom) => applyConstraint(track(), { zoom }),
     stop: release,
   };
 }
 
-function applyConstraint(track: MediaStreamTrack, constraint: object): void {
-  void track
-    .applyConstraints({ advanced: [constraint as MediaTrackConstraintSet] })
-    .catch(() => undefined);
+/** Nur was sich geaendert hat: eine Kamera ohne Licht lehnt sonst auch den Zoom ab. */
+function applyTrackSettings(
+  track: MediaStreamTrack,
+  next: PhoneCameraSettings,
+  previous: PhoneCameraSettings = DEFAULT_CAMERA_SETTINGS,
+): void {
+  const changes: object[] = [];
+  if (next.torch !== previous.torch) {
+    changes.push({ torch: next.torch });
+  }
+  if (next.zoom !== previous.zoom) {
+    changes.push({ zoom: next.zoom });
+  }
+  if (next.exposure !== previous.exposure) {
+    changes.push({ exposureCompensation: next.exposure });
+  }
+  if (changes.length > 0) {
+    void track
+      .applyConstraints({ advanced: changes as MediaTrackConstraintSet[] })
+      .catch(() => undefined);
+  }
+}
+
+/** Gespeicherte Einstellungen; Licht, Zoom und Festhalten beginnen immer neu. */
+export function parseStoredCameraSettings(rawValue: string | null): PhoneCameraSettings {
+  let value: Partial<Record<keyof PhoneCameraSettings, unknown>> | null;
+  try {
+    value = JSON.parse(rawValue ?? 'null');
+  } catch {
+    value = null;
+  }
+  const pick = (options: readonly number[], candidate: unknown, fallback: number): number =>
+    options.find((option) => option === candidate) ?? fallback;
+  const defaults = DEFAULT_CAMERA_SETTINGS;
+  return {
+    ...defaults,
+    lens: typeof value?.lens === 'string' && value.lens !== '' ? value.lens : defaults.lens,
+    height: pick(CAMERA_HEIGHTS, value?.height, defaults.height),
+    fps: pick(CAMERA_RATES, value?.fps, defaults.fps),
+    quality: pick(CAMERA_QUALITIES, value?.quality, defaults.quality),
+    exposure: Number.isFinite(value?.exposure) ? (value?.exposure as number) : defaults.exposure,
+    whiteBalance:
+      typeof value?.whiteBalance === 'string' ? value.whiteBalance : defaults.whiteBalance,
+    mirror: value?.mirror === true,
+  };
 }

@@ -239,11 +239,21 @@ The "Freigeben" section shows the same kind of QR code for this phone, always
 with the current PIN (it is displayed right next to it anyway).
 
 The phone as webcam works the same way: `window.YFRemoteCamera` starts `NativeCameraStreamer` (Camera2,
-`CAMERA` permission on first use), which sends 1280x720 JPEGs to `/camera/ws` over the same pinned
-OkHttp client. The upright rotation comes from `OrientationEventListener`, so it is right with the
-rotation lock on too. The page gets `yfremote-camera` events: `started` (camera, light, zoom range),
-`preview` (four pictures a second, because the page has no video of its own) and `close` with
-a reason. `onStop` ends the stream, since Android takes the camera from a background app anyway.
+`CAMERA` permission on first use), which sends JPEGs to `/camera/ws` over the same pinned OkHttp
+client. `startWith(token, settings)` and `configure(settings)` take the page's settings as JSON
+(`CameraSettings`): lens, height, frame rate, JPEG quality, zoom, light, exposure, white balance, lock
+and mirroring. Everything but height and frame rate applies while the stream runs; for those two the
+page starts again. The older `start`, `switchCamera`, `setTorch` and `setZoom` stay for PCs that still
+serve the old page. The lenses are the entries of `cameraIdList`, named by their angle of view. A phone
+that hides its wide-angle lens behind one combined camera offers it through a zoom below 1 instead
+(`CONTROL_ZOOM_RATIO`, Android 11+). The upright rotation comes from `OrientationEventListener`, so it is right with the
+rotation lock on too. The page gets `yfremote-camera` events: `started` (the lenses and
+what the chosen one can do), `preview` (five small pictures a second, because the page has no video of
+its own, with the real size and frame rate) and `close` with a reason. `onStop` ends the stream, since Android takes the camera from a background app anyway.
+
+**Bar colours.** `YFRemoteDevice.setBarColor(css)` paints the status and navigation bar in the page's
+background colour and picks dark or light icons for it. `ThemeService` calls it on every theme change;
+until then the bars keep the app's own colour.
 
 **Bluetooth controller.** The "Controller" section registers the phone as a Bluetooth HID gamepad
 (`bluetooth/BluetoothGamepad`, `BluetoothHidDevice`, API 28+) - for targets like another Android

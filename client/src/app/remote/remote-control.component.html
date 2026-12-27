@@ -605,6 +605,12 @@
         } @error {
           <app-reload-hint message="app.loadFailed" />
         }
+      } @else if (activeView() === 'webcam' && cameraAvailable()) {
+        @defer (on immediate) {
+          <app-phone-camera />
+        } @error {
+          <app-reload-hint message="app.loadFailed" />
+        }
       } @else if (activeView() === 'obs' && obsAvailable()) {
         @defer (on immediate) {
           <app-obs />

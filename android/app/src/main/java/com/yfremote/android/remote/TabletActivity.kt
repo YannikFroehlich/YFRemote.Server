@@ -254,26 +254,6 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun parseCssColor(raw: String?): Int? {
-        val value = raw?.trim().orEmpty()
-        if (value.isEmpty()) return null
-        if (value.startsWith("#")) {
-            val hex = if (value.length == 4) {
-                "#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}"
-            } else {
-                value
-            }
-            return runCatching { Color.parseColor(hex) }.getOrNull()
-        }
-        val match = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)""").matchEntire(value)
-            ?: return null
-        val r = match.groupValues[1].toInt().coerceIn(0, 255)
-        val g = match.groupValues[2].toInt().coerceIn(0, 255)
-        val b = match.groupValues[3].toInt().coerceIn(0, 255)
-        val a = match.groupValues[4].takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { (it * 255f).roundToInt().coerceIn(0, 255) } ?: 255
-        return Color.argb(a, r, g, b)
-    }
-
     private fun withAlpha(color: Int, alpha: Int): Int =
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
@@ -1290,4 +1270,25 @@ internal fun connectionProblem(status: Int?): String = when (status) {
     403 -> "Dieses Gerät darf den Bildschirm am PC nicht sehen"
     503 -> "Bild am PC gerade nicht verfügbar (Sperrbildschirm?)"
     else -> "Verbindung zum PC unterbrochen – verbinde neu …"
+}
+
+/** `#rgb`, `#rrggbb` und `rgb()`/`rgba()`, wie sie die Oberflaeche aus ihrem Design liest. */
+internal fun parseCssColor(raw: String?): Int? {
+    val value = raw?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    if (value.startsWith("#")) {
+        val hex = if (value.length == 4) {
+            "#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}"
+        } else {
+            value
+        }
+        return runCatching { Color.parseColor(hex) }.getOrNull()
+    }
+    val match = Regex("""rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)""").matchEntire(value)
+        ?: return null
+    val r = match.groupValues[1].toInt().coerceIn(0, 255)
+    val g = match.groupValues[2].toInt().coerceIn(0, 255)
+    val b = match.groupValues[3].toInt().coerceIn(0, 255)
+    val a = match.groupValues[4].takeIf { it.isNotEmpty() }?.toFloatOrNull()?.let { (it * 255f).roundToInt().coerceIn(0, 255) } ?: 255
+    return Color.argb(a, r, g, b)
 }

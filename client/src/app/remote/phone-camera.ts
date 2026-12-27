@@ -119,15 +119,23 @@ const MAX_ZOOM = 8;
 /** `+4` im ersten Byte jeder Nachricht: der PC vertauscht links und rechts. */
 const MIRROR_FLAG = 4;
 
-/** Wirft einen `Error` mit einem der Codes, fuer die `PhoneCameraService` Texte hat. */
+/** Wirft einen `Error` mit einem der Codes, fuer die `PhoneCameraService` Texte hat. `cancel` bricht
+ *  einen Start ab, der noch laeuft; danach gilt `stop()` der Sitzung. */
 export function startPhoneCamera(
   wsUrl: string,
   settings: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
+  cancel: AbortSignal,
 ): Promise<PhoneCameraSession> {
   const bridge = (window as unknown as { YFRemoteCamera?: NativeCameraBridge }).YFRemoteCamera;
   return bridge?.isAvailable() === true
-    ? startNativeCamera(bridge, new URL(wsUrl).searchParams.get('token') ?? '', settings, callbacks)
+    ? startNativeCamera(
+        bridge,
+        new URL(wsUrl).searchParams.get('token') ?? '',
+        settings,
+        callbacks,
+        cancel,
+      )
     : startBrowserCamera(wsUrl, settings, callbacks);
 }
 
@@ -136,6 +144,7 @@ function startNativeCamera(
   token: string,
   initial: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
+  cancel: AbortSignal,
 ): Promise<PhoneCameraSession> {
   return new Promise((resolve, reject) => {
     let started = false;
@@ -181,6 +190,14 @@ function startNativeCamera(
       },
     };
 
+    // Die Bruecke kennt nur eine Kamera: ein abgebrochener Start, der weiter zuhoert, hielte das
+    // "started" des naechsten fuer seins und schaltete ihn ab.
+    cancel.addEventListener('abort', () => {
+      if (!started) {
+        session.stop();
+        reject(new Error('cancelled'));
+      }
+    });
     window.addEventListener('yfremote-camera', onEvent);
     const accepted =
       bridge.startWith === undefined

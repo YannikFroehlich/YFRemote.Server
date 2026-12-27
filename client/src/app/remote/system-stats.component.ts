@@ -19,7 +19,6 @@ import {
   ProcessInfo,
 } from './remote.models';
 import { PcWatchesComponent } from './pc-watches.component';
-import { PhoneCameraComponent } from './phone-camera.component';
 import { RemoteService } from './remote.service';
 import { SettingSwitchComponent } from './setting-switch.component';
 import { TranslationService } from './translation.service';
@@ -36,7 +35,7 @@ interface StatsRow {
 // Verlassen des Tabs.
 @Component({
   selector: 'app-system-stats',
-  imports: [PcWatchesComponent, PhoneCameraComponent, SettingSwitchComponent],
+  imports: [PcWatchesComponent, SettingSwitchComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './system-stats.component.html',
 })
@@ -146,9 +145,6 @@ export class SystemStatsComponent implements OnDestroy {
   protected readonly windows = signal<readonly OpenWindow[] | null | undefined>(undefined);
   // Leer, solange der PC keinen regelbaren Bildschirm meldet - dann gibt es keinen Regler.
   protected readonly brightness = signal<readonly MonitorBrightness[]>([]);
-  protected readonly cameraSupported = computed(
-    () => this.remote.cameraAvailable() && this.remote.isAllowed('screen'),
-  );
   protected readonly watchesAllowed = computed(
     () => this.remote.isAllowed('system') && this.remote.isAllowed('notifications'),
   );

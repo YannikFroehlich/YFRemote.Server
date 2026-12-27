@@ -12,8 +12,6 @@ namespace YFRemote.Server.Services;
 // Aufbau des Speichers: shared/obs-shared-memory-queue in obsproject/obs-studio.
 public sealed class WindowsVirtualCamera : IVirtualCamera
 {
-    internal const int Width = 1280;
-    internal const int Height = 720;
     private const string QueueName = "OBSVirtualCamVideo";
     private const string FilterClsid = "{A3FCE0F5-3493-419F-958A-ABA1250EC20B}";
 
@@ -23,7 +21,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
 
     public VirtualCameraStatus GetStatus() => new(IsInstalled(), IsInUse(QueueName));
 
-    public async Task<IVirtualCameraSession> OpenAsync(CancellationToken cancellationToken)
+    public async Task<IVirtualCameraSession> OpenAsync(VirtualCameraFormat format, CancellationToken cancellationToken)
     {
         if (!IsInstalled())
         {
@@ -35,7 +33,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
         {
             try
             {
-                return new Session(QueueName);
+                return new Session(QueueName, format);
             }
             // Gibt es den Speicher schon, sendet OBS selbst oder ein anderes Geraet.
             catch (IOException) when (Environment.TickCount64 < deadline)
@@ -70,47 +68,56 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
 
     internal sealed class Session : IVirtualCameraSession
     {
-        internal const int FrameSize = Width * Height * 3 / 2;
         private const int HeaderSize = 96; // sizeof(queue_header) = 80, auf 32 ausgerichtet
         private const int FrameHeaderSize = 32;
-        private const int SlotSize = FrameSize + FrameHeaderSize;
         private const int StateStarting = 1;
         private const int StateReady = 2;
         private const int StateStopping = 3;
         private const int MaxSourceSize = 4096;
 
         // Nach zehn gleichen Bildern zeigt der Filter sein Platzhalterbild. Stockt das WLAN, steht so
-        // stattdessen das letzte Bild.
-        private static readonly TimeSpan RepeatInterval = TimeSpan.FromMilliseconds(100);
+        // stattdessen das letzte Bild. Bei 60 Bildern pro Sekunde sind zehn Bilder 167 ms.
+        private static readonly TimeSpan RepeatInterval = TimeSpan.FromMilliseconds(50);
+        private const int RepeatAfterMilliseconds = 100;
 
         private readonly Lock gate = new();
         private readonly MemoryMappedFile file;
         private readonly MemoryMappedViewAccessor view;
-        private readonly Bitmap canvas = new(Width, Height, PixelFormat.Format32bppRgb);
-        private readonly byte[] pixels = new byte[Width * Height * 4];
-        private readonly byte[] frame = new byte[FrameSize];
+        private readonly int width;
+        private readonly int height;
+        private readonly int slotSize;
+        private readonly Bitmap canvas;
+        private readonly byte[] pixels;
+        private readonly byte[] frame;
         private readonly System.Threading.Timer repeat;
         private uint index;
         private long lastWrite;
         private bool disposed;
 
-        public Session(string name)
+        public Session(string name, VirtualCameraFormat format)
         {
-            file = MemoryMappedFile.CreateNew(name, HeaderSize + SlotSize * 3);
+            (width, height, _) = format;
+            var frameSize = width * height * 3 / 2;
+            slotSize = frameSize + FrameHeaderSize;
+            // Zuerst: wirft, wenn die Kamera belegt ist.
+            file = MemoryMappedFile.CreateNew(name, HeaderSize + slotSize * 3);
+            canvas = new Bitmap(width, height, PixelFormat.Format32bppRgb);
+            pixels = new byte[width * height * 4];
+            frame = new byte[frameSize];
             view = file.CreateViewAccessor();
             for (var slot = 0; slot < 3; slot++)
             {
-                view.Write(12 + slot * 4, HeaderSize + SlotSize * slot);
+                view.Write(12 + slot * 4, HeaderSize + slotSize * slot);
             }
 
-            view.Write(28, Width);
-            view.Write(32, Height);
-            view.Write(40, 10_000_000L / 30); // Bildabstand in 100-ns-Einheiten
+            view.Write(28, width);
+            view.Write(32, height);
+            view.Write(40, 10_000_000L / format.Fps); // Bildabstand in 100-ns-Einheiten
             view.Write(8, StateStarting);
             repeat = new System.Threading.Timer(_ => Repeat(), null, RepeatInterval, RepeatInterval);
         }
 
-        public void Write(ReadOnlyMemory<byte> jpeg, int quarterTurns)
+        public void Write(ReadOnlyMemory<byte> jpeg, int orientation)
         {
             lock (gate)
             {
@@ -119,24 +126,13 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
                     return;
                 }
 
-                Draw(jpeg, quarterTurns);
-                var data = canvas.LockBits(new Rectangle(0, 0, Width, Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-                try
-                {
-                    Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-                }
-                finally
-                {
-                    canvas.UnlockBits(data);
-                }
-
-                ToNv12(pixels, frame, Width, Height);
+                Decode(jpeg, orientation);
+                ToNv12(pixels, frame, width, height);
                 Publish();
             }
         }
 
-        // Ganzes Bild mit schwarzem Rand: hochkant gehalten bleibt der Kopf im Bild.
-        private void Draw(ReadOnlyMemory<byte> jpeg, int quarterTurns)
+        private void Decode(ReadOnlyMemory<byte> jpeg, int orientation)
         {
             if (jpeg.Length < 3 || jpeg.Span[0] != 0xFF || jpeg.Span[1] != 0xD8)
             {
@@ -152,15 +148,21 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
                     throw new InvalidDataException("Camera image is too large.");
                 }
 
-                image.RotateFlip((RotateFlipType)(quarterTurns & 3));
-                using var graphics = Graphics.FromImage(canvas);
-                graphics.CompositingMode = CompositingMode.SourceCopy;
-                graphics.InterpolationMode = InterpolationMode.Bilinear;
-                graphics.PixelOffsetMode = PixelOffsetMode.Half;
-                var scale = Math.Min((float)Width / image.Width, (float)Height / image.Height);
-                var size = new SizeF(image.Width * scale, image.Height * scale);
-                graphics.Clear(Color.Black);
-                graphics.DrawImage(image, (Width - size.Width) / 2, (Height - size.Height) / 2, size.Width, size.Height);
+                // RotateFlipType zaehlt genauso: 0-3 Vierteldrehungen, 4-7 dasselbe gespiegelt.
+                if ((orientation & 7) is var turn && turn != 0)
+                {
+                    image.RotateFlip((RotateFlipType)turn);
+                }
+
+                if (image is Bitmap bitmap && bitmap.Width == width && bitmap.Height == height)
+                {
+                    CopyPixels(bitmap);
+                }
+                else
+                {
+                    Draw(image);
+                    CopyPixels(canvas);
+                }
             }
             // GDI+ meldet kaputte Bilder als eine dieser drei.
             catch (Exception exception) when (exception is ArgumentException or ExternalException or OutOfMemoryException)
@@ -169,24 +171,60 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
             }
         }
 
+        // Ganzes Bild mit schwarzem Rand: hochkant gehalten bleibt der Kopf im Bild.
+        private void Draw(Image image)
+        {
+            using var graphics = Graphics.FromImage(canvas);
+            graphics.CompositingMode = CompositingMode.SourceCopy;
+            graphics.InterpolationMode = InterpolationMode.Bilinear;
+            graphics.PixelOffsetMode = PixelOffsetMode.Half;
+            var scale = Math.Min((float)width / image.Width, (float)height / image.Height);
+            var size = new SizeF(image.Width * scale, image.Height * scale);
+            graphics.Clear(Color.Black);
+            graphics.DrawImage(image, (width - size.Width) / 2, (height - size.Height) / 2, size.Width, size.Height);
+        }
+
+        private void CopyPixels(Bitmap bitmap)
+        {
+            var data = bitmap.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+            try
+            {
+                Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+            }
+            finally
+            {
+                bitmap.UnlockBits(data);
+            }
+        }
+
         private void Repeat()
         {
-            lock (gate)
+            // Nicht warten: ist gerade ein Bild in Arbeit, stauten sich hier sonst Pool-Threads.
+            if (!gate.TryEnter())
             {
-                if (!disposed && index > 0 && Environment.TickCount64 - lastWrite >= RepeatInterval.TotalMilliseconds)
+                return;
+            }
+
+            try
+            {
+                if (!disposed && index > 0 && Environment.TickCount64 - lastWrite >= RepeatAfterMilliseconds)
                 {
                     Publish();
                 }
+            }
+            finally
+            {
+                gate.Exit();
             }
         }
 
         private void Publish()
         {
             index++;
-            var offset = HeaderSize + SlotSize * (int)(index % 3);
+            var offset = HeaderSize + slotSize * (int)(index % 3);
             view.Write(0, index);
             view.Write(offset, (ulong)(Environment.TickCount64 * 1_000_000));
-            view.WriteArray(offset + FrameHeaderSize, frame, 0, FrameSize);
+            view.WriteArray(offset + FrameHeaderSize, frame, 0, frame.Length);
             view.Write(4, index);
             view.Write(8, StateReady);
             lastWrite = Environment.TickCount64;

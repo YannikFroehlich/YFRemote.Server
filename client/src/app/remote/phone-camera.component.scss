@@ -1,0 +1,49 @@
+:host {
+  display: grid;
+  width: 100%;
+  max-width: 640px;
+  gap: 16px;
+  margin-inline: auto;
+}
+
+// So zeigt es auch der PC: immer 16:9, ein hochkant gehaltenes Handy mit schwarzem Rand.
+.phone-camera {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  container-type: size;
+}
+
+.phone-camera video,
+.phone-camera img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqw;
+  height: 100cqh;
+  object-fit: contain;
+  translate: -50% -50%;
+}
+
+.phone-camera .phone-camera__sideways {
+  width: 100cqh;
+  height: 100cqw;
+}
+
+.phone-camera__rate {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 60%);
+  color: #fff;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+// "Hinten · Weitwinkel (120°)" passt nicht in die ueblichen 60 %.
+.setting-row select {
+  max-width: 75%;
+}

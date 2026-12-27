@@ -1,0 +1,168 @@
+<section class="setting-group">
+  <div class="setting-group__card">
+    <app-setting-switch
+      [label]="i18n.t('camera.toggle')"
+      [hint]="hint()"
+      [checked]="camera.state() !== 'off'"
+      (toggled)="camera.toggle()"
+    />
+    @if (camera.state() !== 'off') {
+      <div class="phone-camera">
+        @if (camera.stream(); as stream) {
+          <video
+            [srcObject]="stream"
+            [muted]="true"
+            autoplay
+            playsinline
+            [style.transform]="previewTransform()"
+            [attr.aria-label]="i18n.t('camera.preview')"
+          ></video>
+        } @else if (camera.preview(); as preview) {
+          <img
+            [class.phone-camera__sideways]="preview.turns % 2 === 1"
+            [src]="preview.image"
+            [style.transform]="previewTransform()"
+            [alt]="i18n.t('camera.preview')"
+          />
+        }
+        @if (camera.rate(); as rate) {
+          <span class="phone-camera__rate"
+            >{{ rate.width }}×{{ rate.height }} · {{ rate.fps }} FPS</span
+          >
+        }
+      </div>
+    }
+  </div>
+  @if (camera.errorKey(); as key) {
+    <p class="settings-message" role="alert">{{ i18n.t(key) }}</p>
+  }
+  @if (camera.capabilities()?.outdatedApp) {
+    <p class="settings-message">{{ i18n.t('camera.outdatedApp') }}</p>
+  }
+</section>
+
+@if (camera.capabilities(); as capabilities) {
+  <section class="setting-group">
+    <h3>{{ i18n.t('camera.group.camera') }}</h3>
+    <div class="setting-group__card">
+      @if (capabilities.lenses.length > 1) {
+        <label class="setting-row">
+          <span>{{ i18n.t('camera.lens') }}</span>
+          <select [disabled]="starting()" (change)="select('lens', $event)">
+            @for (lens of capabilities.lenses; track lens.id) {
+              <option [value]="lens.id" [selected]="lens.id === capabilities.lens">
+                {{ lensName(lens) }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+      @if (capabilities.maxZoom > capabilities.minZoom) {
+        <label class="setting-row setting-row--range">
+          <span class="setting-row__text">
+            {{ i18n.t('camera.zoom') }}
+            @if (capabilities.minZoom < 1) {
+              <small>{{ i18n.t('camera.zoom.wide') }}</small>
+            }
+          </span>
+          <output>{{ i18n.number(zoom(), 1) }}×</output>
+          <input
+            type="range"
+            step="0.1"
+            [min]="capabilities.minZoom"
+            [max]="capabilities.maxZoom"
+            [value]="zoom()"
+            (input)="slide('zoom', $event)"
+          />
+        </label>
+      }
+    </div>
+  </section>
+
+  <section class="setting-group">
+    <h3>{{ i18n.t('camera.group.light') }}</h3>
+    <div class="setting-group__card">
+      @if (capabilities.torch) {
+        <app-setting-switch
+          [label]="i18n.t('camera.torch')"
+          [checked]="settings().torch"
+          (toggled)="flip('torch')"
+        />
+      }
+      @if (capabilities.maxExposure > capabilities.minExposure) {
+        <label class="setting-row setting-row--range">
+          <span>{{ i18n.t('camera.exposure') }}</span>
+          <output>{{ exposure() > 0 ? '+' : '' }}{{ i18n.number(exposure(), 1) }}</output>
+          <input
+            type="range"
+            step="0.1"
+            [min]="capabilities.minExposure"
+            [max]="capabilities.maxExposure"
+            [value]="exposure()"
+            (input)="slide('exposure', $event)"
+          />
+        </label>
+      }
+      @if (capabilities.whiteBalances.length > 1) {
+        <label class="setting-row">
+          <span>{{ i18n.t('camera.whiteBalance') }}</span>
+          <select (change)="select('whiteBalance', $event)">
+            @for (mode of capabilities.whiteBalances; track mode) {
+              <option [value]="mode" [selected]="mode === settings().whiteBalance">
+                {{ i18n.t('camera.whiteBalance.' + mode) }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+      @if (capabilities.lock) {
+        <app-setting-switch
+          [label]="i18n.t('camera.lock')"
+          [hint]="i18n.t('camera.lock.hint')"
+          [checked]="settings().locked"
+          (toggled)="flip('locked')"
+        />
+      }
+    </div>
+  </section>
+}
+
+<section class="setting-group">
+  <h3>{{ i18n.t('camera.group.picture') }}</h3>
+  <div class="setting-group__card">
+    <label class="setting-row">
+      <span>{{ i18n.t('camera.resolution') }}</span>
+      <select [disabled]="starting()" (change)="selectNumber('height', $event)">
+        @for (height of heights(); track height) {
+          <option [value]="height" [selected]="height === settings().height">{{ height }}p</option>
+        }
+      </select>
+    </label>
+    <label class="setting-row">
+      <span>{{ i18n.t('camera.fps') }}</span>
+      <select [disabled]="starting()" (change)="selectNumber('fps', $event)">
+        @for (fps of rates(); track fps) {
+          <option [value]="fps" [selected]="fps === settings().fps">{{ fps }} FPS</option>
+        }
+      </select>
+    </label>
+    <label class="setting-row">
+      <span class="setting-row__text">
+        {{ i18n.t('camera.quality') }}
+        <small>{{ i18n.t('camera.quality.hint') }}</small>
+      </span>
+      <select (change)="selectNumber('quality', $event)">
+        @for (quality of qualities; track quality) {
+          <option [value]="quality" [selected]="quality === settings().quality">
+            {{ i18n.t('camera.quality.' + quality) }}
+          </option>
+        }
+      </select>
+    </label>
+    <app-setting-switch
+      [label]="i18n.t('camera.mirror')"
+      [checked]="settings().mirror"
+      (toggled)="flip('mirror')"
+    />
+  </div>
+</section>

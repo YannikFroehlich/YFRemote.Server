@@ -595,36 +595,49 @@ class RemoteWebActivity : Activity() {
             pageOrigin == origin && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
         @JavascriptInterface
-        fun start(token: String, front: Boolean): Boolean {
-            if (pageOrigin != origin || token.isBlank()) return false
-            runOnUiThread {
-                if (!destroyed && pageOrigin == origin) startNativeCamera(origin, token, front)
-            }
-            return true
+        fun startWith(token: String, settings: String): Boolean = start(token, CameraSettings.parse(settings))
+
+        @JavascriptInterface
+        fun configure(settings: String) {
+            val next = CameraSettings.parse(settings)
+            runOnUiThread { nativeCamera?.configure { next } }
         }
+
+        // Ab hier fuer die Oberflaeche aelterer PCs (bis v2.92), die nur diese vier kennt.
+        @JavascriptInterface
+        fun start(token: String, front: Boolean): Boolean =
+            start(token, CameraSettings(lens = if (front) LENS_FRONT else LENS_BACK))
 
         @JavascriptInterface
         fun switchCamera() = runOnUiThread { nativeCamera?.switchCamera() }
 
         @JavascriptInterface
-        fun setTorch(on: Boolean) = runOnUiThread { nativeCamera?.setTorch(on) }
+        fun setTorch(on: Boolean) = runOnUiThread { nativeCamera?.configure { it.copy(torch = on) } }
 
         @JavascriptInterface
-        fun setZoom(zoom: Double) = runOnUiThread { nativeCamera?.setZoom(zoom.toFloat()) }
+        fun setZoom(zoom: Double) = runOnUiThread { nativeCamera?.configure { it.copy(zoom = zoom.toFloat()) } }
+
+        private fun start(token: String, settings: CameraSettings): Boolean {
+            if (pageOrigin != origin || token.isBlank()) return false
+            runOnUiThread {
+                if (!destroyed && pageOrigin == origin) startNativeCamera(origin, token, settings)
+            }
+            return true
+        }
 
         @JavascriptInterface
         fun stop() = runOnUiThread { stopNativeCamera() }
     }
 
-    private fun startNativeCamera(origin: String, token: String, front: Boolean) {
+    private fun startNativeCamera(origin: String, token: String, settings: CameraSettings) {
         stopNativeCamera()
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            pendingCameraStart = PendingCameraStart(origin, token, front)
+            pendingCameraStart = PendingCameraStart(origin, token, settings)
             requestPermissions(arrayOf(Manifest.permission.CAMERA), NATIVE_CAMERA_REQUEST)
             return
         }
         lateinit var streamer: NativeCameraStreamer
-        streamer = NativeCameraStreamer(this, origin, ca, token, front) { event ->
+        streamer = NativeCameraStreamer(this, origin, ca, token, settings) { event ->
             runOnUiThread {
                 if (!destroyed && nativeCamera === streamer) {
                     if (event.optString("type") == "close") stopNativeCamera()
@@ -770,7 +783,7 @@ class RemoteWebActivity : Activity() {
                 val pending = pendingCameraStart ?: return
                 pendingCameraStart = null
                 if (granted && !destroyed && pageOrigin == pending.origin) {
-                    startNativeCamera(pending.origin, pending.token, pending.front)
+                    startNativeCamera(pending.origin, pending.token, pending.settings)
                 } else {
                     sendCameraEvent(JSONObject().put("type", "close").put("reason", "camera-denied"))
                 }
@@ -912,7 +925,7 @@ class RemoteWebActivity : Activity() {
         val sampleRate: Int,
     )
 
-    private data class PendingCameraStart(val origin: String, val token: String, val front: Boolean)
+    private data class PendingCameraStart(val origin: String, val token: String, val settings: CameraSettings)
 
     companion object {
         const val EXTRA_URL = "url"

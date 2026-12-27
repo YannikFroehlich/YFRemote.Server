@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -37,6 +38,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.core.view.WindowCompat
 import com.yfremote.android.R
 import com.yfremote.android.server.sanitizeFileName
 import java.io.OutputStream
@@ -75,13 +77,14 @@ class RemoteWebActivity : Activity() {
     private var pendingAudioPermission: PermissionRequest? = null
     // Nativer Mikrofon-Stream (Tab "Bildschirm" ueber YFRemoteMic).
     private var nativeMic: NativeMicrophoneStreamer? = null
-    // Handy als Webcam (Tab "PC" ueber YFRemoteCamera).
+    // Handy als Webcam (Tab "Webcam" ueber YFRemoteCamera).
     private var nativeCamera: NativeCameraStreamer? = null
     private var pendingCameraStart: PendingCameraStart? = null
     private var pendingMicStart: PendingMicStart? = null
     @Volatile
     private var destroyed = false
     private var remoteOrigin: String? = null
+    private var lightBars = false
     // Gepinnte CA eines HTTPS-PCs, null bei HTTP.
     @Volatile
     private var ca: X509Certificate? = null
@@ -422,6 +425,27 @@ class RemoteWebActivity : Activity() {
         @JavascriptInterface
         fun name(): String =
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
+
+        // Hintergrund des gewaehlten Designs (client/src/app/remote/theme.ts): Status- und
+        // Navigationsleiste sehen damit durchsichtig aus.
+        @JavascriptInterface
+        fun setBarColor(css: String) {
+            val color = parseCssColor(css) ?: return
+            runOnUiThread { if (!destroyed && pageOrigin == remoteOrigin) paintBars(color or 0xFF000000.toInt()) }
+        }
+    }
+
+    @Suppress("DEPRECATION") // Bis targetSdk 34 der einzige Weg.
+    private fun paintBars(color: Int) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        lightBars = Color.luminance(color) > 0.5f
+        applyBarIcons()
+    }
+
+    private fun applyBarIcons() = WindowCompat.getInsetsController(window, window.decorView).run {
+        isAppearanceLightStatusBars = lightBars
+        isAppearanceLightNavigationBars = lightBars
     }
 
     // Diktieren: Ueber http://<LAN-IP> gibt das WebView kein Mikrofon heraus (nur in sicheren
@@ -833,6 +857,8 @@ class RemoteWebActivity : Activity() {
             } else {
                 0
             }
+            // Vor Android 11 steckt die Farbe der Symbole im selben Feld.
+            applyBarIcons()
         }
     }
 

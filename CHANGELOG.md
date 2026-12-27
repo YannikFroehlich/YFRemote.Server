@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.93.0] - 2026-12-27
+
 ### Added
 
 - "Webcam" tab: the phone as webcam moved out of the "PC" tab and got its own settings. Choose the

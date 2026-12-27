@@ -60,8 +60,41 @@ public sealed class CameraEndpointTests
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
 
         await WaitForDisposeAsync();
-        Assert.AreEqual(3, camera.QuarterTurns);
+        Assert.AreEqual(3, camera.Orientation);
+        Assert.AreEqual(new VirtualCameraFormat(1280, 720, 30), camera.Format, "Aeltere Apps nennen kein Format.");
         CollectionAssert.AreEqual(message[1..], camera.Jpeg);
+    }
+
+    [TestMethod]
+    public async Task Stream_UsesTheRequestedFormat()
+    {
+        var token = Pair(DevicePermissions.Screen);
+        using var socket = new ClientWebSocket();
+        await socket.ConnectAsync(new Uri($"{StreamUri(token)}&height=1080&fps=60"), CancellationToken.None);
+        Assert.AreEqual(new VirtualCameraFormat(1920, 1080, 60), camera.Format);
+
+        foreach (var query in new[] { "height=99999", "fps=0", "height=720&height=1080" })
+        {
+            using var rejected = new ClientWebSocket();
+            rejected.Options.CollectHttpResponseDetails = true;
+            await Assert.ThrowsExactlyAsync<WebSocketException>(
+                () => rejected.ConnectAsync(new Uri($"{StreamUri(token)}&{query}"), CancellationToken.None));
+            Assert.AreEqual(HttpStatusCode.BadRequest, rejected.HttpStatusCode, query);
+        }
+    }
+
+    [TestMethod]
+    public async Task Stream_EndsAtTheFirstBrokenPicture()
+    {
+        camera.Broken = true;
+        using var socket = new ClientWebSocket();
+        await socket.ConnectAsync(StreamUri(Pair(DevicePermissions.Screen)), CancellationToken.None);
+        await socket.SendAsync(new byte[] { 0, 1, 2 }, WebSocketMessageType.Binary, true, CancellationToken.None);
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+
+        var result = await socket.ReceiveAsync(new byte[1], CancellationToken.None);
+        Assert.AreEqual(WebSocketCloseStatus.InvalidPayloadData, result.CloseStatus);
+        await WaitForDisposeAsync();
     }
 
     [TestMethod]
@@ -112,17 +145,31 @@ public sealed class CameraEndpointTests
     {
         public byte[] Jpeg { get; private set; } = [];
 
-        public int QuarterTurns { get; private set; }
+        public int Orientation { get; private set; }
+
+        public VirtualCameraFormat? Format { get; private set; }
+
+        public bool Broken { get; set; }
 
         public volatile bool Disposed;
 
         public VirtualCameraStatus GetStatus() => new(true, false);
 
-        public Task<IVirtualCameraSession> OpenAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IVirtualCameraSession>(this);
+        public Task<IVirtualCameraSession> OpenAsync(VirtualCameraFormat format, CancellationToken cancellationToken)
+        {
+            Format = format;
+            return Task.FromResult<IVirtualCameraSession>(this);
+        }
 
-        public void Write(ReadOnlyMemory<byte> jpeg, int quarterTurns) =>
-            (Jpeg, QuarterTurns) = (jpeg.ToArray(), quarterTurns);
+        public void Write(ReadOnlyMemory<byte> jpeg, int orientation)
+        {
+            if (Broken)
+            {
+                throw new InvalidDataException();
+            }
+
+            (Jpeg, Orientation) = (jpeg.ToArray(), orientation);
+        }
 
         public void Dispose() => Disposed = true;
     }

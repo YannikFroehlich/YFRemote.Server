@@ -24,6 +24,11 @@ import {
   CustomThemeValues,
 } from './theme';
 
+/** Haengt die Android-App (remote/RemoteWebActivity.kt) als window.YFRemoteDevice ein. */
+interface BarColorBridge {
+  setBarColor?(color: string): void;
+}
+
 /** Besitzt Hell/Dunkel, den Stil und die eigenen Stile und wendet das Ergebnis am <html> an. */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
@@ -55,6 +60,14 @@ export class ThemeService {
   constructor() {
     this.applyCurrent();
     this.applyAnimations();
+    const window = this.document.defaultView;
+    // Hell/Dunkel nach dem System wechselt allein das CSS; und beim Start fehlt es noch.
+    window
+      ?.matchMedia?.('(prefers-color-scheme: light)')
+      .addEventListener('change', () => this.paintSystemBars());
+    if (this.document.readyState !== 'complete') {
+      window?.addEventListener('load', () => this.paintSystemBars(), { once: true });
+    }
   }
 
   saveAnimations(enabled: boolean): void {
@@ -122,6 +135,7 @@ export class ThemeService {
   /** Zeigt einen Stil sofort an, ohne ihn zu speichern; null stellt den gespeicherten her. */
   preview(theme: CustomTheme | null): void {
     applyTheme(this.document, theme === null ? this.currentTheme() : customThemeSnapshot(theme));
+    this.paintSystemBars();
   }
 
   /** Wendet einen eingebauten Stil ohne eigene Werte an und liest dessen Grundwerte aus. */
@@ -170,7 +184,26 @@ export class ThemeService {
   private applyCurrent(): void {
     const theme = this.currentTheme();
     applyTheme(this.document, theme);
+    this.paintSystemBars();
     this.storage?.setItem(APPLIED_THEME_STORAGE_KEY, JSON.stringify(theme));
+  }
+
+  /** Statusleiste in der Farbe der Seite, sonst hebt sie sich in jedem Stil ausser "Standard" ab. */
+  private paintSystemBars(): void {
+    const window = this.document.defaultView;
+    const color = window
+      ?.getComputedStyle(this.document.documentElement)
+      .getPropertyValue('--panel-bg-mobile')
+      .trim();
+    if (!color) {
+      return;
+    }
+    for (const meta of Array.from(
+      this.document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
+    )) {
+      meta.content = color;
+    }
+    (window as { YFRemoteDevice?: BarColorBridge } | null)?.YFRemoteDevice?.setBarColor?.(color);
   }
 
   private readStorage(key: string): string | null {

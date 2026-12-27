@@ -34,7 +34,8 @@ flowchart LR
   freely on a grid; multi-step macros wait for the server's acknowledgement of
   each individual step. A key button can also be held down for as long as you touch it.
 - **Phone as webcam** — use the phone's camera in Teams, Discord, and other apps on a Windows
-  PC. Needs OBS Studio installed there for its virtual camera.
+  PC, with a choice of lens, zoom, brightness, resolution up to 1080p and frame rate up to 60. Needs
+  OBS Studio installed there for its virtual camera.
 - **Automation** — the PC runs your macros by itself: at a set time, when an app starts
   or ends, when a device connects or disconnects, or when the PC is locked or unlocked. A
   step can also send a message to your phone.

@@ -1,34 +1,53 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { PhoneCameraCallbacks, startPhoneCamera } from './phone-camera';
+import {
+  DEFAULT_CAMERA_SETTINGS,
+  parseStoredCameraSettings,
+  PhoneCameraCallbacks,
+  PhoneCameraSettings,
+  startPhoneCamera,
+} from './phone-camera';
 import { PHONE_CAMERA_STARTER, PhoneCameraService } from './phone-camera.service';
 import { RemoteService } from './remote.service';
+import { REMOTE_STORAGE } from './remote-tokens';
 
 describe('PhoneCameraService', () => {
   function setup(status: { available: boolean; active: boolean } | null) {
-    const session = { switchCamera: vi.fn(), setTorch: vi.fn(), setZoom: vi.fn(), stop: vi.fn() };
+    const session = { configure: vi.fn(), stop: vi.fn() };
+    const stored = new Map<string, string>();
     let callbacks: PhoneCameraCallbacks | undefined;
     let resolve: () => void = () => undefined;
-    const start = vi.fn((_url: string, _front: boolean, given: PhoneCameraCallbacks) => {
-      callbacks = given;
-      return new Promise<typeof session>((done) => (resolve = () => done(session)));
-    });
+    const start = vi.fn(
+      (_url: string, _settings: PhoneCameraSettings, given: PhoneCameraCallbacks) => {
+        callbacks = given;
+        return new Promise<typeof session>((done) => (resolve = () => done(session)));
+      },
+    );
     TestBed.configureTestingModule({
       providers: [
         {
           provide: RemoteService,
           useValue: {
             readCameraStatus: () => Promise.resolve(status),
-            cameraWsUrl: () => 'ws://pc/camera/ws?token=t',
+            cameraWsUrl: (height: number, fps: number) =>
+              `ws://pc/camera/ws?token=t&${height}&${fps}`,
           },
         },
         { provide: PHONE_CAMERA_STARTER, useValue: start },
+        {
+          provide: REMOTE_STORAGE,
+          useValue: {
+            getItem: (key: string) => stored.get(key) ?? null,
+            setItem: (key: string, value: string) => stored.set(key, value),
+          },
+        },
       ],
     });
     return {
       camera: TestBed.inject(PhoneCameraService),
       session,
       start,
+      stored,
       callbacks: () => callbacks!,
       finish: () => resolve(),
     };
@@ -67,7 +86,100 @@ describe('PhoneCameraService', () => {
     expect(camera.errorKey()).toBeNull();
   });
 
+  it('changes the picture in the running stream and restarts only for size and frame rate', async () => {
+    const { camera, session, start, stored, callbacks, finish } = setup({
+      available: true,
+      active: false,
+    });
+    camera.update({ mirror: true });
+    expect(session.configure).not.toHaveBeenCalled();
+    const started = camera.toggle();
+    await vi.waitFor(() => expect(callbacks()).toBeDefined());
+    finish();
+    await started;
+
+    camera.update({ zoom: 3, torch: true });
+    expect(session.configure).toHaveBeenLastCalledWith(
+      expect.objectContaining({ zoom: 3, torch: true, mirror: true }),
+    );
+    camera.update({ lens: '2' });
+    expect(session.configure).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lens: '2', zoom: 1, torch: false }),
+    );
+    expect(start).toHaveBeenCalledOnce();
+
+    camera.update({ height: 1080 });
+    expect(session.stop).toHaveBeenCalledOnce();
+    expect(camera.state()).toBe('starting');
+    // Waehrend des Neustarts verstellt: kommt hinterher.
+    camera.update({ exposure: 1 });
+    finish();
+    await vi.waitFor(() => expect(camera.state()).toBe('on'));
+    expect(start.mock.lastCall?.[0]).toBe('ws://pc/camera/ws?token=t&1080&30');
+    expect(session.configure).toHaveBeenLastCalledWith(expect.objectContaining({ exposure: 1 }));
+
+    camera.update({ zoom: 2 });
+    await camera.toggle();
+    expect(camera.settings()).toMatchObject({ lens: '2', height: 1080, exposure: 1, zoom: 1 });
+    expect(parseStoredCameraSettings([...stored.values()][0])).toMatchObject({
+      lens: '2',
+      height: 1080,
+      exposure: 1,
+      mirror: true,
+      zoom: 1,
+      torch: false,
+    });
+  });
+
+  it('drops unusable stored settings', () => {
+    expect(parseStoredCameraSettings(null)).toEqual(DEFAULT_CAMERA_SETTINGS);
+    expect(parseStoredCameraSettings('{kaputt')).toEqual(DEFAULT_CAMERA_SETTINGS);
+    expect(
+      parseStoredCameraSettings('{"lens":7,"height":4320,"fps":"60","quality":1,"exposure":"x"}'),
+    ).toEqual(DEFAULT_CAMERA_SETTINGS);
+  });
+
   it('uses the native camera of the Android app', async () => {
+    const bridge = {
+      isAvailable: () => true,
+      startWith: vi.fn(() => true),
+      configure: vi.fn(),
+      start: vi.fn(() => true),
+      switchCamera: vi.fn(),
+      setTorch: vi.fn(),
+      setZoom: vi.fn(),
+      stop: vi.fn(),
+    };
+    vi.stubGlobal('YFRemoteCamera', bridge);
+    const callbacks = {
+      onCapabilities: vi.fn(),
+      onPreview: vi.fn(),
+      onStream: vi.fn(),
+      onRate: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const send = (detail: object) => dispatchEvent(new CustomEvent('yfremote-camera', { detail }));
+    const settings = { ...DEFAULT_CAMERA_SETTINGS, lens: '2', height: 1080 };
+    try {
+      const starting = startPhoneCamera('ws://pc/camera/ws?token=abc', settings, callbacks);
+      expect(bridge.startWith).toHaveBeenCalledWith('abc', JSON.stringify(settings));
+      expect(bridge.start).not.toHaveBeenCalled();
+      const wide = { id: '2', front: false, kind: 'wide', degrees: 120 };
+      send({ type: 'started', lens: '2', lenses: [wide], minZoom: 0.5, maxZoom: 8, maxFps: 60 });
+      const session = await starting;
+      expect(callbacks.onCapabilities).toHaveBeenCalledWith(
+        expect.objectContaining({ lens: '2', lenses: [wide], minZoom: 0.5, outdatedApp: false }),
+      );
+      send({ type: 'preview', data: 'AAAA', turns: 1, width: 1920, height: 1080, fps: 29 });
+      expect(callbacks.onRate).toHaveBeenCalledWith({ width: 1920, height: 1080, fps: 29 });
+      session.configure({ ...settings, exposure: 1 });
+      expect(bridge.configure).toHaveBeenCalledWith(JSON.stringify({ ...settings, exposure: 1 }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('still works with an Android app that only knows front and back', async () => {
     const bridge = {
       isAvailable: () => true,
       start: vi.fn(() => true),
@@ -81,22 +193,26 @@ describe('PhoneCameraService', () => {
       onCapabilities: vi.fn(),
       onPreview: vi.fn(),
       onStream: vi.fn(),
+      onRate: vi.fn(),
       onClose: vi.fn(),
     };
     const send = (detail: object) => dispatchEvent(new CustomEvent('yfremote-camera', { detail }));
+    const settings = DEFAULT_CAMERA_SETTINGS;
     try {
-      const starting = startPhoneCamera('ws://pc/camera/ws?token=abc', true, callbacks);
+      const starting = startPhoneCamera('ws://pc/camera/ws?token=abc', settings, callbacks);
       expect(bridge.start).toHaveBeenCalledWith('abc', true);
       send({ type: 'started', front: true, torch: false, maxZoom: 4 });
-      await starting;
+      const session = await starting;
+      session.configure({ ...settings, zoom: 2 });
+      expect(bridge.setZoom).toHaveBeenCalledWith(2);
+      session.configure({ ...settings, zoom: 1, lens: 'back' });
+      expect(bridge.switchCamera).toHaveBeenCalledOnce();
       send({ type: 'preview', data: 'AAAA', turns: 3 });
       send({ type: 'close', reason: 'camera-in-use' });
 
-      expect(callbacks.onCapabilities).toHaveBeenCalledWith({
-        front: true,
-        torch: false,
-        maxZoom: 4,
-      });
+      expect(callbacks.onCapabilities).toHaveBeenCalledWith(
+        expect.objectContaining({ lens: 'front', torch: false, maxZoom: 4, outdatedApp: true }),
+      );
       expect(callbacks.onPreview).toHaveBeenCalledWith('data:image/jpeg;base64,AAAA', 3);
       expect(callbacks.onClose).toHaveBeenCalledWith('camera-in-use');
     } finally {

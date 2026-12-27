@@ -13,16 +13,18 @@ export const VIEW_PERMISSIONS: Readonly<Partial<Record<ProfileView, DevicePermis
   screen: 'screen',
   display: 'screen',
   mixer: 'media',
+  webcam: 'screen',
   obs: 'system',
 };
 
-// Auf einem Android-Server existieren Zweiter Monitor, Zeichentablett, Controller, Mixer und OBS
-// grundsaetzlich nicht - in den Tab-Einstellungen entfallen sie ganz.
+// Auf einem Android-Server existieren Zweiter Monitor, Zeichentablett, Controller, Mixer, Webcam und
+// OBS grundsaetzlich nicht - in den Tab-Einstellungen entfallen sie ganz.
 export const ANDROID_UNSUPPORTED_VIEWS: ReadonlySet<ProfileView> = new Set([
   'display',
   'tablet',
   'gamepad',
   'mixer',
+  'webcam',
   'obs',
 ]);
 
@@ -82,6 +84,10 @@ export const VIEW_TAB_DETAILS: Readonly<
   mixer: {
     label: 'shell.tabMixer',
     icon: 'M6 3h2v6h2v4H8v8H6v-8H4V9h2V3Zm5 0h2v10h2v4h-2v4h-2v-4H9v-4h2V3Zm5 0h2v2h2v4h-2v12h-2V9h-2V5h2V3Z',
+  },
+  webcam: {
+    label: 'Webcam',
+    icon: 'M4 6h10a2 2 0 0 1 2 2v1.8l4.4-2.7A1 1 0 0 1 22 8v8a1 1 0 0 1-1.6.9L16 14.2V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm0 2v8h10V8H4Zm16 1.8L17.2 12l2.8 2.2V9.8Z',
   },
   obs: {
     label: 'OBS',

@@ -44,6 +44,24 @@ describe('ThemeService', () => {
     });
   });
 
+  it('paints the browser bar and the bars of the Android app like the page', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.append(meta);
+    const setBarColor = vi.fn();
+    vi.stubGlobal('YFRemoteDevice', { setBarColor });
+    try {
+      const { theme } = setup();
+      const custom = sampleCustomTheme();
+      theme.preview(custom);
+      expect(setBarColor).toHaveBeenLastCalledWith(custom.values.background);
+      expect(meta.content).toBe(custom.values.background);
+    } finally {
+      meta.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('turns animations off and on again and restores the choice after a reload', () => {
     const { theme, values, root } = setup();
     expect(theme.animations()).toBe(true);

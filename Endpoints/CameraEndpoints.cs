@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Threading.Channels;
 using YFRemote.Server.Models;
 using YFRemote.Server.Services;
 using YFRemote.Server.WebSockets;
@@ -32,7 +33,7 @@ internal static class CameraEndpoints
         });
 
         // Map statt MapGet: ueber HTTP/2 (HTTPS im Browser) kommt ein WebSocket als CONNECT.
-        // Jede Nachricht ist ein Byte Drehung (0-3 Vierteldrehungen) und dahinter ein JPEG.
+        // Jede Nachricht ist ein Byte Lage (0-3 Vierteldrehungen, +4 gespiegelt) und dahinter ein JPEG.
         app.Map("/camera/ws", async (HttpContext context) =>
         {
             // Die Android-App schickt das Token im Header, damit es in keiner Adresse steht; ein
@@ -55,10 +56,17 @@ internal static class CameraEndpoints
                 return;
             }
 
+            var query = context.Request.Query;
+            if (VirtualCameraFormat.TryCreate(query["height"], query["fps"]) is not { } format)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
             IVirtualCameraSession session;
             try
             {
-                session = await camera.OpenAsync(context.RequestAborted);
+                session = await camera.OpenAsync(format, context.RequestAborted);
             }
             catch (CameraUnavailableException exception)
             {
@@ -84,7 +92,7 @@ internal static class CameraEndpoints
                 }
 
                 using var socket = await context.WebSockets.AcceptWebSocketAsync();
-                app.Logger.LogInformation("Camera stream started from {DeviceId}.", deviceId);
+                app.Logger.LogInformation("Camera stream started from {DeviceId}: {Format}.", deviceId, format);
                 var status = WebSocketCloseStatus.NormalClosure;
                 try
                 {
@@ -112,9 +120,42 @@ internal static class CameraEndpoints
     private static async Task<WebSocketCloseStatus> ReceiveAsync(
         WebSocket socket, IVirtualCameraSession session, CancellationToken cancellationToken)
     {
+        // Kommt der PC nicht nach, zaehlt nur das neueste Bild; sonst wuechse die Verzoegerung.
+        var frames = Channel.CreateBounded<byte[]>(
+            new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        var writing = Task.Run(
+            async () =>
+            {
+                await foreach (var frame in frames.Reader.ReadAllAsync(cancellationToken))
+                {
+                    session.Write(frame.AsMemory(1), frame[0]);
+                }
+            },
+            cancellationToken);
+        try
+        {
+            var status = await ReadFramesAsync(socket, frames.Writer, writing, cancellationToken);
+            frames.Writer.Complete();
+            await writing;
+            return status;
+        }
+        catch (InvalidDataException)
+        {
+            return WebSocketCloseStatus.InvalidPayloadData;
+        }
+        finally
+        {
+            frames.Writer.TryComplete();
+        }
+    }
+
+    // Endet auch, sobald das Schreiben an einem Bild gescheitert ist.
+    private static async Task<WebSocketCloseStatus> ReadFramesAsync(
+        WebSocket socket, ChannelWriter<byte[]> frames, Task writing, CancellationToken cancellationToken)
+    {
         var buffer = new byte[256 * 1024];
         var length = 0;
-        while (true)
+        while (!writing.IsFaulted)
         {
             var result = await socket.ReceiveAsync(buffer.AsMemory(length), cancellationToken);
             if (result.MessageType == WebSocketMessageType.Close)
@@ -140,17 +181,12 @@ internal static class CameraEndpoints
 
             if (length > 1)
             {
-                try
-                {
-                    session.Write(buffer.AsMemory(1, length - 1), buffer[0]);
-                }
-                catch (InvalidDataException)
-                {
-                    return WebSocketCloseStatus.InvalidPayloadData;
-                }
+                frames.TryWrite(buffer[..length]);
             }
 
             length = 0;
         }
+
+        return WebSocketCloseStatus.InvalidPayloadData;
     }
 }

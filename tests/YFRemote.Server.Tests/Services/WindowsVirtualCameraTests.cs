@@ -8,8 +8,9 @@ namespace YFRemote.Server.Tests.Services;
 [TestClass]
 public sealed class WindowsVirtualCameraTests
 {
-    private const int Width = WindowsVirtualCamera.Width;
-    private const int Height = WindowsVirtualCamera.Height;
+    private const int Width = 1920;
+    private const int Height = 1080;
+    private static readonly VirtualCameraFormat Format = new(Width, Height, 60);
 
     [TestMethod]
     [DataRow(255, 255, 255, 235, 128, 128)]
@@ -37,15 +38,16 @@ public sealed class WindowsVirtualCameraTests
     public void Session_PublishesUprightFramesInTheObsQueueLayout()
     {
         var name = "YFRemoteTest" + Guid.NewGuid().ToString("N");
-        using var session = new WindowsVirtualCamera.Session(name);
+        using var session = new WindowsVirtualCamera.Session(name, Format);
         using var file = MemoryMappedFile.OpenExisting(name);
         using var view = file.CreateViewAccessor();
         Assert.AreEqual(1, view.ReadInt32(8));
         Assert.AreEqual(Width, view.ReadInt32(28));
         Assert.AreEqual(Height, view.ReadInt32(32));
+        Assert.AreEqual(10_000_000 / 60, view.ReadInt64(40));
 
         // Links weiss, rechts schwarz; eine Vierteldrehung macht daraus oben weiss, unten schwarz.
-        session.Write(Jpeg(), 1);
+        session.Write(Jpeg(640, 360), 1);
 
         Assert.AreEqual(2, view.ReadInt32(8));
         var frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
@@ -54,21 +56,30 @@ public sealed class WindowsVirtualCameraTests
         Assert.IsLessThan(40, Luma(Width / 2, Height - 100));
         Assert.IsLessThan(40, Luma(10, 100), "Hochkant braucht schwarze Raender.");
 
+        // Passende Groesse nimmt den kurzen Weg ohne Zeichnen; 4 = nur gespiegelt.
+        session.Write(Jpeg(Width, Height), 0);
+        frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
+        Assert.IsGreaterThan(200, Luma(10, 100));
+        session.Write(Jpeg(Width, Height), 4);
+        frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
+        Assert.IsLessThan(40, Luma(10, 100));
+        Assert.IsGreaterThan(200, Luma(Width - 10, 100));
+
         Assert.ThrowsExactly<InvalidDataException>(() => session.Write(new byte[] { 1, 2, 3, 4 }, 0));
         Assert.ThrowsExactly<InvalidDataException>(() => session.Write(new byte[] { 0xFF, 0xD8, 3, 4 }, 0));
-        Assert.ThrowsExactly<IOException>(() => new WindowsVirtualCamera.Session(name));
+        Assert.ThrowsExactly<IOException>(() => new WindowsVirtualCamera.Session(name, Format));
 
         session.Dispose();
         Assert.AreEqual(3, view.ReadInt32(8));
     }
 
-    private static byte[] Jpeg()
+    private static byte[] Jpeg(int width, int height)
     {
-        using var bitmap = new Bitmap(640, 360);
+        using var bitmap = new Bitmap(width, height);
         using (var graphics = Graphics.FromImage(bitmap))
         {
             graphics.Clear(Color.Black);
-            graphics.FillRectangle(Brushes.White, 0, 0, 320, 360);
+            graphics.FillRectangle(Brushes.White, 0, 0, width / 2, height);
         }
 
         using var stream = new MemoryStream();

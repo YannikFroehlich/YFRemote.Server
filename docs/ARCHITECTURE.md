@@ -119,8 +119,10 @@ feature.
   `PUT` creates or replaces (64 KB, `413` above; `400` with `error` for an invalid one), `DELETE`
   answers `404` for an unknown id.
 - `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use);
-  `/camera/ws` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
-  one byte with the clockwise quarter turns, then a JPEG (at most 4 MB and 4096 pixels per side). Both
+  `/camera/ws?height=&fps=` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
+  one byte with the clockwise quarter turns (plus 4 for mirrored), then a JPEG (at most 4 MB and 4096
+  pixels per side). `height` is 540, 720 or 1080, `fps` 15, 24, 30 or 60 (default 720 and 30, `400` for
+  anything else); they set the format other programs see and hold for the whole connection. Both
   need `Screen`, like `/microphone/*`, and exist where `/health` reports `camera: true` (Windows). `503`
   with `camera-missing` or `camera-busy`; the socket closes with 1007 for anything that is not a JPEG.
 - `GET`/`PUT /layouts` (`LayoutEndpoints`, `LayoutStore`) → the button profiles that devices share,
@@ -464,10 +466,11 @@ where `LayoutSyncService.supported`) edits them; `MainWindow`'s page "Automatik"
 **Phone as webcam (Windows).** `WindowsVirtualCamera` writes the phone's pictures into the shared memory
 of the OBS Virtual Camera, a DirectShow filter that OBS Studio installs, so YFRemote needs no signed
 driver of its own. The layout (`OBSVirtualCamVideo`: 96-byte header, three NV12 slots with a 32-byte
-frame header each) follows `shared/obs-shared-memory-queue` in obsproject/obs-studio. The picture is
-always 1280x720 with black bars, so a rotating phone never changes the format. The filter shows its
-placeholder after ten identical reads, so the last picture is written again every 100 ms while the
-network stalls. The memory exists only once per session: if OBS itself or another device uses it,
+frame header each) follows `shared/obs-shared-memory-queue` in obsproject/obs-studio. The picture
+keeps the 16:9 format chosen at the start (`VirtualCameraFormat`) with black bars, so a rotating phone
+never changes it. The filter shows its placeholder after ten identical reads, so the last picture is
+written again once 100 ms pass without a new one. Receiving and drawing run separately with room for one
+picture in between, so a slow PC skips pictures instead of falling behind. The memory exists only once per session: if OBS itself or another device uses it,
 `OpenAsync` waits up to two seconds (a reader releases it late after a stop) and then answers
 `camera-busy`. The Client side is `PhoneCameraService` with `phone-camera.ts`; the stream goes on while
 the user switches tabs.

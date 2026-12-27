@@ -28,6 +28,7 @@ import { REMOTE_STORAGE, RemoteService } from './remote.service';
 import { IS_IOS, IS_STANDALONE, PAGE_RELOAD } from './device';
 import { HOME_SCREEN_HINT_STORAGE_KEY } from './server-config';
 import { SettingsDialogComponent } from './settings-dialog.component';
+import { PhoneCameraComponent } from './phone-camera.component';
 import { SystemStatsComponent } from './system-stats.component';
 import { TouchpadComponent } from './touchpad/touchpad.component';
 import { LayoutSyncService } from './layout-sync.service';
@@ -56,6 +57,7 @@ const SEEK_SETTLE_MS = 1500;
     ButtonEditorDialogComponent,
     KeyboardPadComponent,
     GamepadComponent,
+    PhoneCameraComponent,
     SystemStatsComponent,
     MixerComponent,
     ObsComponent,
@@ -170,6 +172,7 @@ export class RemoteControlComponent implements OnDestroy {
   });
   protected readonly systemStatsSupported = this.remote.systemStatsSupported;
   protected readonly mixerSupported = this.remote.mixerSupported;
+  protected readonly cameraAvailable = this.remote.cameraAvailable;
   protected readonly obsAvailable = this.remote.obsAvailable;
   // Bildschirmaufnahme kann nur der Windows-Server, und erst ab der Version mit GET /screen.
   protected readonly screenSupported = this.remote.screenAvailable;

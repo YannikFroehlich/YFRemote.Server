@@ -170,6 +170,17 @@ feature.
   first sends a 0-pixel mouse move through `WindowsInputSender` (the PowerToys trick); minimized
   windows are restored. Listing and switching back and forth were checked on the dev PC on
   2026-10-24.
+- `GET /monitors` (`WindowEndpoints`, same gate and `no-store` as `GET /windows`) →
+  `{ monitors: [{id,name,width,height,state,cloneOf}] }`, every connected monitor for the "PC" tab, `501`
+  without an `IDisplayService` (Linux). `state` is `primary`, `extend`, `clone` (then `cloneOf` names the
+  other one) or `off` (no size). `monitorMode` (`id`, `mode` with the same values, `monitor` for `clone`)
+  changes one of them. `WindowsDisplayService` reads and sets it with `QueryDisplayConfig` and
+  `SetDisplayConfig`; `DisplayTopology` works out the paths after Microsoft's "CCD example code" and is
+  tested on every platform. Two monitors duplicate each other when their sources lie at the same place, the
+  main monitor lies at 0,0. For extending and turning off, Windows is first asked for the arrangement it
+  last had with these monitors, which brings back position and refresh rate. The last monitor cannot be
+  turned off. The Windows CI only checks that Windows accepts the arrangement as read
+  (`SDC_VALIDATE`); actually switching several monitors is unverified.
 - `GET /brightness` (`WindowEndpoints`, same gate and `no-store` as `GET /windows`) →
   `{ monitors: [{id,brightness}] }` for the "PC" tab's sliders, `501` without an
   `IBrightnessService` (Linux). `WindowsBrightnessService` reads the built-in laptop panel through

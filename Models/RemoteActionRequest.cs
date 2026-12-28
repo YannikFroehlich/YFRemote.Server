@@ -63,7 +63,8 @@ public sealed record RemoteActionRequest
 
     public double? Y { get; init; }
 
-    // screenClick: der Monitor aus GET /screen/monitors, ohne Angabe der Hauptbildschirm.
+    // screenClick: der Monitor aus GET /screen/monitors, ohne Angabe der Hauptbildschirm. monitorMode: der
+    // Monitor aus GET /monitors, dessen Bild der andere zeigen soll.
     public string? Monitor { get; init; }
 
     // touch: alle Finger, die gerade das Bild beruehren; eine leere Liste hebt alle ab.
@@ -78,6 +79,7 @@ public sealed record RemoteActionRequest
     // shutdownTimer: was bei Ablauf passiert ("shutdown", "sleep", "displayOff"), ohne Angabe "shutdown".
     public string? Power { get; init; }
 
+    // monitorMode: "primary", "extend", "clone" oder "off" (IDisplayService).
     // powerMode: "efficiency", "balanced" oder "performance" (Windows-Energiemodus).
     public string? Mode { get; init; }
 }

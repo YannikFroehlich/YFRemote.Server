@@ -23,6 +23,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- "PC" tab: with two or more monitors, "Controls" lists each one with its name and resolution, like the
+  Windows display settings. Each can be the main monitor, extend the desktop, duplicate one particular
+  other monitor or be turned off. The select for the display mode of all monitors stays (Windows only).
 - "Webcam" tab: resolutions above 1080p, up to what the phone's camera gives to apps: 1440p, 4K and,
   with the "HEVC Video Extensions" from the Microsoft Store on the PC, 8K. New sliders for brightness,
   contrast and saturation work on the finished picture, so they need no held exposure and also work in

@@ -3028,6 +3028,19 @@ app-setting-switch {
   min-height: 40px;
 }
 
+// "Duplizieren von Monitor 2" passt auf dem Handy nicht neben den Namen, und die Nummer muss man sehen.
+@media (max-width: 480px) {
+  .pc-monitor {
+    flex-wrap: wrap;
+  }
+
+  .pc-monitor .setting-row__text,
+  .pc-monitor select {
+    width: 100%;
+    max-width: none;
+  }
+}
+
 .setting-row--range {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -61,6 +61,21 @@
           </select>
         </label>
       }
+      @for (monitor of monitors(); track monitor.id) {
+        <label class="setting-row pc-monitor">
+          <span class="setting-row__text">
+            {{ i18n.t('stats.monitor', { number: monitorNumber(monitor.id) }) }}
+            <small>{{ monitorDetail(monitor) }}</small>
+          </span>
+          <select (change)="selectMonitorMode(monitor, $event)">
+            @for (option of monitorOptions(monitor); track option.value) {
+              <option [value]="option.value" [selected]="option.value === monitorValue(monitor)">
+                {{ option.label }}
+              </option>
+            }
+          </select>
+        </label>
+      }
       @if (powerMode(); as mode) {
         <label class="setting-row power-mode">
           <span>{{ i18n.t('stats.powerMode') }}</span>

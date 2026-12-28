@@ -3,9 +3,11 @@ import { RemotePreferences } from './remote-preferences';
 import { inject, signal } from '@angular/core';
 import {
   HomeAssistantEntity,
+  MONITOR_MODES,
   MonitorBrightness,
   OpenWindow,
   FolderFile,
+  PcMonitor,
   PcUpdate,
   PcWatch,
   ProcessInfo,
@@ -108,6 +110,19 @@ export abstract class RemoteHttp extends RemotePreferences {
       ? monitors.filter(
           (monitor): monitor is MonitorBrightness =>
             typeof monitor?.id === 'string' && typeof monitor.brightness === 'number',
+        )
+      : [];
+  }
+
+  /** Die angeschlossenen Monitore, auch abgeschaltete (nur Windows); leer bei einem Server ohne diese Liste. */
+  async readMonitors(): Promise<readonly PcMonitor[]> {
+    const monitors = (await this.readJson('/monitors'))?.['monitors'];
+    return Array.isArray(monitors)
+      ? monitors.filter(
+          (monitor): monitor is PcMonitor =>
+            typeof monitor?.id === 'string' &&
+            typeof monitor.name === 'string' &&
+            MONITOR_MODES.includes(monitor.state),
         )
       : [];
   }

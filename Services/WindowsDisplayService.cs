@@ -74,7 +74,7 @@ public sealed class WindowsDisplayService : IDisplayService
         modes.Length == 0 ? null : modes,
         flags | SdcVirtualModeAware);
 
-    private static (DisplayPath[] Paths, DisplayModeInfo[] Modes) Query()
+    internal static (DisplayPath[] Paths, DisplayModeInfo[] Modes) Query()
     {
         const uint flags = QdcAllPaths | QdcVirtualModeAware;
         while (true)

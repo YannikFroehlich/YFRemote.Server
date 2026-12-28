@@ -1104,6 +1104,7 @@ export class DrawingTabletComponent implements OnDestroy {
                 this.show(null);
                 this.noteData();
               },
+              true,
             );
           }
         } catch {

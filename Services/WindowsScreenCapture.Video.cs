@@ -37,7 +37,7 @@ public sealed partial class WindowsScreenCapture
     private static readonly Guid EnumAdapterLuid = new("1d39518c-e220-4da8-a07f-ba172552d6b1");
     private static readonly Guid H264 = VideoFormatGuids.FromFourCC(new FourCC("H264"));
     private static readonly Guid Nv12 = VideoFormatGuids.FromFourCC(new FourCC("NV12"));
-    private static readonly Lazy<bool> MediaFoundationStarted = new(() =>
+    internal static readonly Lazy<bool> MediaFoundationStarted = new(() =>
     {
         MediaFactory.MFStartup(false).CheckError();
         return true;

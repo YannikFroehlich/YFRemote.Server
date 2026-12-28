@@ -257,7 +257,16 @@ that hides its wide-angle lens behind one combined camera offers it through a zo
 (`CONTROL_ZOOM_RATIO`, Android 11+). The upright rotation comes from `OrientationEventListener`, so it is right with the
 rotation lock on too. The page gets `yfremote-camera` events: `started` (the lenses and
 what the chosen one can do), `preview` (about six small pictures a second, because the page has no video of
-its own, with the real size, frame rate and codec) and `close` with a reason. `onStop` ends the stream, since Android takes the camera from a background app anyway.
+its own, with the real size, frame rate and codec) and `close` with a reason.
+
+The webcam keeps running with the screen off and behind other apps: `remote/CameraService`, a `camera`
+foreground service, runs as long as the stream, because Android otherwise takes the camera and the network
+from a background app. It has to start while the app is visible, so it starts together with the stream, and its
+notification has a "Beenden" button (`close` with the reason `stopped`). A partial wake lock keeps the CPU
+awake, and a `WIFI_MODE_FULL_HIGH_PERF` lock joins the low-latency one, which only works with the screen on.
+`onStop` takes the preview stream out of the capture request (`showPreview`), `onStart` puts it back. If
+Android refuses the service, `onStop` ends the stream with `camera-background`. The page still keeps the
+screen on, so it goes off only with the power button. Run once in Robolectric, **not yet checked on a device**.
 
 **Bar colours.** `YFRemoteDevice.setBarColor(css)` paints the status and navigation bar in the page's
 background colour and picks dark or light icons for it. `ThemeService` calls it on every theme change;

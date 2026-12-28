@@ -81,6 +81,18 @@ describe('PhoneCameraService', () => {
     expect(camera.errorKey()).toBe('camera.error.failed');
   });
 
+  it('shows no error when the notification of the app ended the camera', async () => {
+    const { camera, callbacks, finish } = setup({ available: true, active: false });
+    const started = camera.toggle();
+    await vi.waitFor(() => expect(callbacks()).toBeDefined());
+    finish();
+    await started;
+
+    callbacks().onClose('stopped');
+    expect(camera.state()).toBe('off');
+    expect(camera.errorKey()).toBeNull();
+  });
+
   it('stops a camera that starts only after the switch was turned off', async () => {
     const { camera, session, callbacks, finish } = setup({ available: true, active: false });
     const started = camera.toggle();

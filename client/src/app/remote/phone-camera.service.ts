@@ -162,7 +162,10 @@ export class PhoneCameraService {
   private close(reason: string): void {
     this.run++;
     this.reset();
-    this.errorKey.set(`camera.error.${ERROR_CODES.has(reason) ? reason : 'failed'}`);
+    // "stopped": in der Benachrichtigung der App beendet, das ist kein Fehler.
+    this.errorKey.set(
+      reason === 'stopped' ? null : `camera.error.${ERROR_CODES.has(reason) ? reason : 'failed'}`,
+    );
   }
 
   private reset(): void {

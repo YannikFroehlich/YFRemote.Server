@@ -19,6 +19,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.util.Base64
 import android.util.Range
 import android.util.Size
@@ -67,8 +68,15 @@ internal class NativeCameraStreamer(
     private val previewBusy = AtomicBoolean()
 
     // Sonst schlaeft das WLAN des Handys zwischen den Bildern kurz ein.
-    private val wifiLock = context.applicationContext.getSystemService(WifiManager::class.java)
-        ?.createWifiLock(lowLatencyWifiMode(), "yfremote:camera")
+    private val wifiLocks = wifiModes().mapNotNull { mode ->
+        context.applicationContext.getSystemService(WifiManager::class.java)
+            ?.createWifiLock(mode, "yfremote:camera")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    // Bei ausgeschaltetem Display schliefe sonst auch der Prozessor.
+    private val wakeLock = context.getSystemService(PowerManager::class.java)
+        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "yfremote:camera")
         ?.apply { setReferenceCounted(false) }
 
     @Volatile
@@ -111,6 +119,9 @@ internal class NativeCameraStreamer(
     private var lastPreviewAt = 0L
 
     @Volatile
+    private var previewShown = true
+
+    @Volatile
     private var rate = 0
 
     // Unabhaengig von der Drehsperre des Handys; flach auf dem Tisch bleibt die letzte Lage.
@@ -123,12 +134,13 @@ internal class NativeCameraStreamer(
     fun start() {
         orientation.enable()
         // Fehlt die Berechtigung in einem abgewandelten Android, geht es ohne.
-        runCatching { wifiLock?.acquire() }
-        run(::connect)
+        runCatching { wakeLock?.acquire() }
+        wifiLocks.forEach { runCatching { it.acquire() } }
+        onCameraThread(::connect)
     }
 
     /** Aufloesung und Bildrate gelten erst nach einem Neustart: der PC legt sie beim Verbinden fest. */
-    fun configure(change: (CameraSettings) -> CameraSettings) = run {
+    fun configure(change: (CameraSettings) -> CameraSettings) = onCameraThread {
         val previous = settings
         settings = change(previous)
         if (jpegOnly) settings = settings.copy(codecs = emptyList())
@@ -153,6 +165,12 @@ internal class NativeCameraStreamer(
         it.copy(lens = if (lens?.front == true) LENS_BACK else LENS_FRONT, torch = false, zoom = 1f)
     }
 
+    /** Ohne Zuschauer kostet die Vorschau nur Akku. */
+    fun showPreview(shown: Boolean) {
+        previewShown = shown
+        onCameraThread(::applyRequest)
+    }
+
     fun stop() {
         if (closed) return
         closed = true
@@ -160,13 +178,15 @@ internal class NativeCameraStreamer(
         handler.post {
             closeCamera()
             disconnect()
-            runCatching { wifiLock?.release() }
+            wifiLocks.forEach { runCatching { it.release() } }
+            runCatching { wakeLock?.release() }
             previewThread.quitSafely()
             thread.quitSafely()
         }
     }
 
-    private fun run(action: () -> Unit) {
+    // Nicht "run": in den Rueckruf-Objekten waere das die Funktion aus der Standardbibliothek.
+    private fun onCameraThread(action: () -> Unit) {
         handler.post {
             if (closed) return@post
             try {
@@ -228,13 +248,13 @@ internal class NativeCameraStreamer(
                 .build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) =
-                    run { if (attempt == connection) openCamera() }
+                    onCameraThread { if (attempt == connection) openCamera() }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     webSocket.close(1000, null)
                     if (attempt != connection) return
                     if (code == UNREADABLE_DATA) {
-                        run { if (attempt == connection && codec != null) fallBackToJpeg() else close("closed") }
+                        onCameraThread { if (attempt == connection && codec != null) fallBackToJpeg() else close("closed") }
                     } else {
                         close("closed")
                     }
@@ -244,7 +264,7 @@ internal class NativeCameraStreamer(
                     if (attempt != connection) return
                     if (response?.code != 503) return close("ws-failed")
                     // Belegt oder der Decoder startet nicht; belegt ist die Kamera auch fuer JPEG.
-                    run { if (attempt == connection && codec != null) fallBackToJpeg() else close("camera-busy") }
+                    onCameraThread { if (attempt == connection && codec != null) fallBackToJpeg() else close("camera-busy") }
                 }
             },
         )
@@ -279,7 +299,7 @@ internal class NativeCameraStreamer(
                 }
                 camera = device
                 // Dazwischen kann ein Linsenwechsel diese Kamera schon geschlossen haben.
-                run { if (camera === device) startCapture(device, surfaces) }
+                onCameraThread { if (camera === device) startCapture(device, surfaces) }
             }
 
             override fun onDisconnected(device: CameraDevice) {
@@ -319,7 +339,7 @@ internal class NativeCameraStreamer(
             bitrate = videoBitrate(name, size.first, size.second, fps, settings.quality),
             handler,
             ::sendVideo,
-            onError = { run(::fallBackToJpeg) },
+            onError = { onCameraThread(::fallBackToJpeg) },
         )
         encoder = opened
 
@@ -382,8 +402,8 @@ internal class NativeCameraStreamer(
             override fun onConfigured(configured: CameraCaptureSession) {
                 if (closed || camera !== device) return
                 session = configured
-                run {
-                    if (camera !== device) return@run
+                onCameraThread {
+                    if (camera !== device) return@onCameraThread
                     request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                         surfaces.forEach(::addTarget)
                     }
@@ -397,13 +417,13 @@ internal class NativeCameraStreamer(
                 if (camera !== device) return
                 when {
                     // Nicht jedes Handy kann neben einem grossen Video noch eine Vorschau.
-                    surfaces.size > 1 -> run {
-                        if (camera !== device) return@run
+                    surfaces.size > 1 -> onCameraThread {
+                        if (camera !== device) return@onCameraThread
                         preview?.close()
                         preview = null
                         startCapture(device, surfaces.take(1))
                     }
-                    encoder != null -> run { if (camera === device) fallBackToJpeg() }
+                    encoder != null -> onCameraThread { if (camera === device) fallBackToJpeg() }
                     else -> close("camera-failed")
                 }
             }
@@ -414,7 +434,7 @@ internal class NativeCameraStreamer(
     private fun watch(started: CameraVideoEncoder) {
         encoding = false
         handler.postDelayed({
-            run { if (encoder === started && !encoding) fallBackToJpeg() }
+            onCameraThread { if (encoder === started && !encoding) fallBackToJpeg() }
         }, ENCODER_TIMEOUT_MS)
     }
 
@@ -598,6 +618,7 @@ internal class NativeCameraStreamer(
             builder.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, it)
         }
         applyZoom(builder)
+        preview?.surface?.let { if (previewShown) builder.addTarget(it) else builder.removeTarget(it) }
         session?.setRepeatingRequest(builder.build(), null, handler)
     }
 
@@ -674,6 +695,7 @@ internal class NativeCameraStreamer(
     }
 
     private fun previewDue(): Boolean {
+        if (!previewShown) return false
         val now = System.nanoTime()
         if (now - lastPreviewAt < PREVIEW_INTERVAL_NS) return false
         lastPreviewAt = now
@@ -754,13 +776,12 @@ private val ANTI_FLICKER = linkedMapOf(
     "60" to CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ,
 )
 
-@Suppress("DEPRECATION") // Bis Android 9 gibt es nur den alten Modus.
-private fun lowLatencyWifiMode(): Int =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-    } else {
-        WifiManager.WIFI_MODE_FULL_HIGH_PERF
-    }
+/** Der schnellere Modus (ab Android 10) wirkt nur bei eingeschaltetem Display. */
+@Suppress("DEPRECATION")
+private fun wifiModes(): List<Int> = buildList {
+    add(WifiManager.WIFI_MODE_FULL_HIGH_PERF)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(WifiManager.WIFI_MODE_FULL_LOW_LATENCY)
+}
 
 internal const val LENS_FRONT = "front"
 internal const val LENS_BACK = "back"

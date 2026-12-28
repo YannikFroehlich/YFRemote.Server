@@ -645,8 +645,12 @@ class RemoteWebActivity : Activity() {
                 }
             }
         }
+        CameraService.start(this, title?.toString()) {
+            stopNativeCamera()
+            sendCameraEvent(JSONObject().put("type", "close").put("reason", "stopped"))
+        }
         nativeCamera = streamer
-        // Sonst sperrt sich das Handy mitten im Gespraech.
+        // Sonst sperrt sich das Handy mitten im Gespraech; ausschalten darf man das Display trotzdem.
         webView.keepScreenOn = true
         streamer.start()
     }
@@ -656,7 +660,9 @@ class RemoteWebActivity : Activity() {
         val active = nativeCamera
         nativeCamera = null
         if (::webView.isInitialized) webView.keepScreenOn = false
-        active?.stop()
+        if (active == null) return
+        active.stop()
+        CameraService.stop(this)
     }
 
     private fun sendCameraEvent(detail: JSONObject) {
@@ -886,16 +892,23 @@ class RemoteWebActivity : Activity() {
         }
     }
 
-    @Deprecated("Activity ohne AndroidX - onActivityResult ist hier der einzige Weg.")
-    // Android nimmt einer App im Hintergrund die Kamera ohnehin weg; so weiss es auch die Seite.
+    override fun onStart() {
+        super.onStart()
+        nativeCamera?.showPreview(true)
+    }
+
+    // Ohne CameraService nimmt Android einer App im Hintergrund die Kamera weg; so weiss es auch die Seite.
     override fun onStop() {
-        if (nativeCamera != null) {
+        if (CameraService.isRunning) {
+            nativeCamera?.showPreview(false)
+        } else if (nativeCamera != null) {
             stopNativeCamera()
             sendCameraEvent(JSONObject().put("type", "close").put("reason", "camera-background"))
         }
         super.onStop()
     }
 
+    @Deprecated("Activity ohne AndroidX - onActivityResult ist hier der einzige Weg.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == FILE_REQUEST) {
             fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))

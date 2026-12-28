@@ -8,6 +8,10 @@
     <string name="notification_stop">Stoppen</string>
     <string name="notification_regenerate_pin">PIN neu erzeugen</string>
     <string name="media_channel_name">Wiedergabe am gesteuerten Gerät</string>
+    <string name="camera_channel_name">Handy als Webcam</string>
+    <string name="camera_title">Webcam läuft</string>
+    <string name="camera_text">Du kannst das Display ausschalten.</string>
+    <string name="camera_stop">Beenden</string>
     <string name="ring_channel_name">Gerät suchen</string>
     <string name="ring_title">Der PC sucht dieses Gerät</string>
     <string name="ring_stop">Stopp</string>

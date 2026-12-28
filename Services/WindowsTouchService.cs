@@ -1,4 +1,6 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using YFRemote.Server.Models;
 
 namespace YFRemote.Server.Services;
@@ -12,6 +14,9 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
 {
     internal const int MaxContacts = 10;
     private static readonly TimeSpan KeepAliveInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan MinInjectInterval = TimeSpan.FromMicroseconds(100);
+    private const int MaxInjectAttempts = 20;
+    private const int ErrorNotReady = 21;
     private static readonly IntPtr DpiAwarenessContextPerMonitorAwareV2 = -4;
 
     private readonly WindowsInputSender inputSender;
@@ -20,8 +25,9 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
     private readonly System.Threading.Timer keepAlive;
     private bool initialized;
     private IntPtr penDevice;
-    private (int X, int Y, PenState State)? pen;
+    private readonly PenStroke pen = new();
     private long lastInjectTicks;
+    private long lastInjectTimestamp;
 
     public WindowsTouchService(WindowsInputSender inputSender)
     {
@@ -128,31 +134,32 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
             state.Y,
             GetSystemMetrics(SmXVirtualScreen),
             GetSystemMetrics(SmYVirtualScreen));
-        var wasInContact = pen?.State.Contact == true;
-        var flags = (state.Contact, wasInContact) switch
+        try
         {
-            (true, true) => PointerFlagInContact | PointerFlagUpdate,
-            (true, false) => PointerFlagInContact | PointerFlagDown,
-            (false, true) => PointerFlagUp,
-            (false, false) => PointerFlagUpdate,
-        };
-        InjectPen(x, y, state, PointerFlagInRange | flags);
-        pen = (x, y, state);
+            InjectPen(pen.Next(x, y, state));
+        }
+        catch (Win32Exception)
+        {
+            // Unser Stand und der von Windows passen nicht mehr zusammen, etwa weil Windows den Stift fuer
+            // aufgesetzt haelt und jedes Schweben ablehnt. Ein neues Stiftgeraet beginnt von vorn.
+            DestroyPenDevice();
+            InjectPen(pen.Next(x, y, state));
+        }
     }
 
     // InjectSyntheticPointerInput erwartet ptPixelLocation relativ zur linken oberen Ecke des
     // virtuellen Desktops (SM_XVIRTUALSCREEN / SM_YVIRTUALSCREEN), nicht relativ zum Hauptmonitor.
     // Steht ein Monitor links vom Hauptmonitor (z. B. Left = -1920), landen Koordinaten ohne diesen
-    // Versatz einen Bildschirm zu weit links.
-    internal static (int X, int Y) ToSyntheticPenPixel(
+    // Versatz einen Bildschirm zu weit links. Noch nicht gerundet, das macht PenStroke.
+    internal static (double X, double Y) ToSyntheticPenPixel(
         ScreenMonitor screen,
         double normalizedX,
         double normalizedY,
         int virtualLeft,
         int virtualTop) =>
         (
-            screen.Left + Math.Min((int)(normalizedX * screen.Width), screen.Width - 1) - virtualLeft,
-            screen.Top + Math.Min((int)(normalizedY * screen.Height), screen.Height - 1) - virtualTop
+            screen.Left + Math.Min(normalizedX * screen.Width, screen.Width - 1) - virtualLeft,
+            screen.Top + Math.Min(normalizedY * screen.Height, screen.Height - 1) - virtualTop
         );
 
     public void Dispose()
@@ -170,37 +177,26 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                 LiftPen();
             }
         }
-        catch (Exception exception) when (exception is InputBlockedException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is InputBlockedException or Win32Exception)
         {
             // Beim Beenden egal.
         }
         finally
         {
-            if (penDevice != IntPtr.Zero)
-            {
-                DestroySyntheticPointerDevice(penDevice);
-                penDevice = IntPtr.Zero;
-            }
+            DestroyPenDevice();
         }
     }
 
-    // Erst die Spitze abheben, dann den Stift aus der Reichweite nehmen (UPDATE ohne INRANGE).
-    private void LiftPen()
+    private void DestroyPenDevice()
     {
-        if (pen is not { } last)
+        if (penDevice != IntPtr.Zero)
         {
-            return;
+            DestroySyntheticPointerDevice(penDevice);
+            penDevice = IntPtr.Zero;
         }
-
-        pen = null;
-        var hovering = last.State with { Contact = false, Pressure = 0 };
-        if (last.State.Contact)
-        {
-            InjectPen(last.X, last.Y, hovering, PointerFlagInRange | PointerFlagUp);
-        }
-
-        InjectPen(last.X, last.Y, hovering, PointerFlagUpdate);
     }
+
+    private void LiftPen() => InjectPen(pen.Leave());
 
     private void KeepAlive()
     {
@@ -208,7 +204,7 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
         {
             lock (gate)
             {
-                if ((contacts.Count == 0 && pen?.State.Contact != true)
+                if ((contacts.Count == 0 && !pen.InContact)
                     || Environment.TickCount64 - lastInjectTicks < KeepAliveInterval.TotalMilliseconds * 0.8)
                 {
                     return;
@@ -222,9 +218,9 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                         Inject([.. contacts.Select(contact => Contact(contact.Key, contact.Value, HeldFlags | PointerFlagUpdate))]);
                     }
 
-                    if (pen is { State.Contact: true } held)
+                    if (pen.Hold() is { } held)
                     {
-                        InjectPen(held.X, held.Y, held.State, HeldFlags | PointerFlagUpdate);
+                        InjectPen([held]);
                     }
                 }
                 finally
@@ -233,7 +229,7 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
                 }
             }
         }
-        catch (Exception exception) when (exception is InputBlockedException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is InputBlockedException or Win32Exception)
         {
             // Sicherer Desktop o. ae.: Windows hat die Kontakte ohnehin verworfen.
         }
@@ -261,10 +257,8 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
             return;
         }
 
-        var ok = false;
-        inputSender.ExecuteSynchronized(() => ok = InjectTouchInput((uint)frame.Count, [.. frame]));
-        lastInjectTicks = Environment.TickCount64;
-        if (!ok)
+        PointerTouchInfo[] pointers = [.. frame];
+        if (!InjectPaced(() => InjectTouchInput((uint)pointers.Length, pointers)))
         {
             // Nach einem Fehler verwirft Windows alle Kontakte; der naechste Finger beginnt neu mit DOWN.
             contacts.Clear();
@@ -272,13 +266,61 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
         }
     }
 
-    private void InjectPen(int x, int y, PenState state, uint flags)
+    // Zwei Meldungen in weniger als 0,1 ms lehnt Windows mit ERROR_NOT_READY ab, und gebuendelte
+    // Stiftpunkte kommen genau so. Der Kontakt bleibt dabei bestehen, die Meldung muss nur noch einmal hin
+    // (Doku zu InjectTouchInput).
+    private bool InjectPaced(Func<bool> inject)
     {
+        for (var attempt = 1; ; attempt++)
+        {
+            while (Stopwatch.GetElapsedTime(lastInjectTimestamp) < MinInjectInterval)
+            {
+                Thread.SpinWait(20);
+            }
+
+            var ok = false;
+            var error = 0;
+            inputSender.ExecuteSynchronized(() =>
+            {
+                ok = inject();
+                error = Marshal.GetLastPInvokeError();
+            });
+            lastInjectTimestamp = Stopwatch.GetTimestamp();
+            lastInjectTicks = Environment.TickCount64;
+            if (ok || error != ErrorNotReady || attempt == MaxInjectAttempts)
+            {
+                // Fuer LastWin32Failure: dazwischen kann ein anderer Aufruf den Fehler ueberschrieben haben.
+                Marshal.SetLastPInvokeError(error);
+                return ok;
+            }
+        }
+    }
+
+    private void InjectPen(IReadOnlyList<PenFrame> frames)
+    {
+        foreach (var frame in frames)
+        {
+            InjectPen(frame);
+        }
+    }
+
+    private void InjectPen(PenFrame frame)
+    {
+        var (kind, x, y, state) = frame;
+        var flags = kind switch
+        {
+            PenFrameKind.Down => HeldFlags | PointerFlagDown,
+            PenFrameKind.Move => HeldFlags | PointerFlagUpdate,
+            PenFrameKind.Up => PointerFlagInRange | PointerFlagUp,
+            PenFrameKind.Hover => PointerFlagInRange | PointerFlagUpdate,
+            _ => PointerFlagUpdate, // ohne INRANGE: ausser Reichweite
+        };
         if (penDevice == IntPtr.Zero)
         {
             penDevice = CreateSyntheticPointerDevice(PointerTypePen, 1, PointerFeedbackDefault);
             if (penDevice == IntPtr.Zero)
             {
+                pen.Reset();
                 throw WindowsInputSender.LastWin32Failure("CreateSyntheticPointerDevice failed.");
             }
         }
@@ -327,13 +369,10 @@ public sealed class WindowsTouchService : ITouchService, IDisposable
             },
         };
 
-        var ok = false;
-        inputSender.ExecuteSynchronized(() => ok = InjectSyntheticPointerInput(penDevice, [info], 1));
-        lastInjectTicks = Environment.TickCount64;
-        if (!ok)
+        if (!InjectPaced(() => InjectSyntheticPointerInput(penDevice, [info], 1)))
         {
             // Wie bei den Fingern: nach einem Fehler beginnt der Stift neu.
-            pen = null;
+            pen.Reset();
             throw WindowsInputSender.LastWin32Failure("InjectSyntheticPointerInput failed.");
         }
     }

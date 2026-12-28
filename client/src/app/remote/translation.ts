@@ -1184,6 +1184,11 @@ export const TRANSLATIONS = {
   'screen.quality.quality': { de: 'Qualität', en: 'Quality' },
   'tablet.stageAriaLabel': { de: 'Zeichenfläche', en: 'Drawing area' },
   'tablet.quickActions': { de: 'Schnellaktionen', en: 'Quick actions' },
+  'tablet.quickButtons': { de: 'Zeichen-Tasten', en: 'Drawing buttons' },
+  'tablet.quickButtonsTitle': {
+    de: 'Rückgängig, Wiederholen und Radierer anzeigen',
+    en: 'Show undo, redo and eraser',
+  },
   'tablet.undo': { de: 'Rückgängig', en: 'Undo' },
   'tablet.redo': { de: 'Wiederholen', en: 'Redo' },
   'tablet.eraser': { de: 'Radierer', en: 'Eraser' },

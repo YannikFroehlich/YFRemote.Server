@@ -32,6 +32,7 @@ export const TABLET_SHOW_SCREEN_STORAGE_KEY = 'yfremote.tabletShowScreen';
 export const TABLET_PRESSURE_CURVE_STORAGE_KEY = 'yfremote.tabletPressureCurve';
 export const TABLET_BARREL_ERASER_STORAGE_KEY = 'yfremote.tabletBarrelEraser';
 export const TABLET_FINGER_TOUCH_STORAGE_KEY = 'yfremote.tabletFingerTouch';
+export const TABLET_QUICK_BUTTONS_STORAGE_KEY = 'yfremote.tabletQuickButtons';
 export type ScreenQuality = 'performance' | 'balanced' | 'quality';
 export const SCREEN_QUALITIES: readonly ScreenQuality[] = ['performance', 'balanced', 'quality'];
 export type PressureCurve = 'soft' | 'linear' | 'firm';

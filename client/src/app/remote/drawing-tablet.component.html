@@ -20,12 +20,65 @@
       <img src="/brand-mark.png" alt="" draggable="false" />
     </button>
 
-    <!-- Schnelle Zeichen-Tasten im Vollbild, ohne das Menue oeffnen zu muessen. -->
-    <div
-      class="drawing-tablet__quick"
-      role="toolbar"
-      [attr.aria-label]="i18n.t('tablet.quickActions')"
-    >
+    @if (quickButtons()) {
+      <!-- Schnelle Zeichen-Tasten im Vollbild, ohne das Menue oeffnen zu muessen. -->
+      <div
+        class="drawing-tablet__quick"
+        role="toolbar"
+        [attr.aria-label]="i18n.t('tablet.quickActions')"
+      >
+        <button
+          class="snap-switch"
+          type="button"
+          [attr.title]="i18n.t('tablet.undo')"
+          [attr.aria-label]="i18n.t('tablet.undo')"
+          (click)="undo()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8Z"
+            ></path>
+          </svg>
+        </button>
+        <button
+          class="snap-switch"
+          type="button"
+          [attr.title]="i18n.t('tablet.redo')"
+          [attr.aria-label]="i18n.t('tablet.redo')"
+          (click)="redo()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6Z"
+            ></path>
+          </svg>
+        </button>
+        <button
+          class="snap-switch"
+          type="button"
+          role="switch"
+          [attr.title]="i18n.t('tablet.eraserTitle')"
+          [attr.aria-label]="i18n.t('tablet.eraser')"
+          [attr.aria-checked]="eraserMode()"
+          (click)="toggleEraserMode()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="m15.14 3-9.9 9.9a2 2 0 0 0 0 2.83l2.12 2.12a2 2 0 0 0 1.42.59H19v-2h-5.17l6.97-6.97a2 2 0 0 0 0-2.83L17.97 3a2 2 0 0 0-2.83 0ZM6.65 14.31l5.66-5.66 4.24 4.24-4.24 4.24H8.77l-2.12-2.12a.5.5 0 0 1 0-.7Z"
+            ></path>
+          </svg>
+        </button>
+      </div>
+    }
+  }
+
+  <div
+    class="screen-view__toolbar"
+    [class.screen-view__toolbar--closed]="!menuOpen()"
+    [class.screen-view__toolbar--left]="handle().x < 0.5"
+    [class.screen-view__toolbar--up]="handle().y >= 0.5"
+  >
+    @if (quickButtons()) {
       <button
         class="snap-switch"
         type="button"
@@ -38,6 +91,7 @@
             d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8Z"
           ></path>
         </svg>
+        <span>{{ i18n.t('tablet.undo') }}</span>
       </button>
       <button
         class="snap-switch"
@@ -51,6 +105,7 @@
             d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6Z"
           ></path>
         </svg>
+        <span>{{ i18n.t('tablet.redo') }}</span>
       </button>
       <button
         class="snap-switch"
@@ -66,60 +121,9 @@
             d="m15.14 3-9.9 9.9a2 2 0 0 0 0 2.83l2.12 2.12a2 2 0 0 0 1.42.59H19v-2h-5.17l6.97-6.97a2 2 0 0 0 0-2.83L17.97 3a2 2 0 0 0-2.83 0ZM6.65 14.31l5.66-5.66 4.24 4.24-4.24 4.24H8.77l-2.12-2.12a.5.5 0 0 1 0-.7Z"
           ></path>
         </svg>
+        <span>{{ i18n.t('tablet.eraser') }}</span>
       </button>
-    </div>
-  }
-
-  <div
-    class="screen-view__toolbar"
-    [class.screen-view__toolbar--closed]="!menuOpen()"
-    [class.screen-view__toolbar--left]="handle().x < 0.5"
-    [class.screen-view__toolbar--up]="handle().y >= 0.5"
-  >
-    <button
-      class="snap-switch"
-      type="button"
-      [attr.title]="i18n.t('tablet.undo')"
-      [attr.aria-label]="i18n.t('tablet.undo')"
-      (click)="undo()"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path
-          d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8Z"
-        ></path>
-      </svg>
-      <span>{{ i18n.t('tablet.undo') }}</span>
-    </button>
-    <button
-      class="snap-switch"
-      type="button"
-      [attr.title]="i18n.t('tablet.redo')"
-      [attr.aria-label]="i18n.t('tablet.redo')"
-      (click)="redo()"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path
-          d="M18.4 10.6C16.55 9 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6Z"
-        ></path>
-      </svg>
-      <span>{{ i18n.t('tablet.redo') }}</span>
-    </button>
-    <button
-      class="snap-switch"
-      type="button"
-      role="switch"
-      [attr.title]="i18n.t('tablet.eraserTitle')"
-      [attr.aria-label]="i18n.t('tablet.eraser')"
-      [attr.aria-checked]="eraserMode()"
-      (click)="toggleEraserMode()"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path
-          d="m15.14 3-9.9 9.9a2 2 0 0 0 0 2.83l2.12 2.12a2 2 0 0 0 1.42.59H19v-2h-5.17l6.97-6.97a2 2 0 0 0 0-2.83L17.97 3a2 2 0 0 0-2.83 0ZM6.65 14.31l5.66-5.66 4.24 4.24-4.24 4.24H8.77l-2.12-2.12a.5.5 0 0 1 0-.7Z"
-        ></path>
-      </svg>
-      <span>{{ i18n.t('tablet.eraser') }}</span>
-    </button>
+    }
     @if (screenAvailable()) {
       <button
         class="snap-switch"
@@ -165,6 +169,22 @@
         ></path>
       </svg>
       <span>{{ i18n.t('tablet.fingerTouch') }}</span>
+    </button>
+    <button
+      class="snap-switch"
+      type="button"
+      role="switch"
+      [attr.title]="i18n.t('tablet.quickButtonsTitle')"
+      [attr.aria-label]="i18n.t('tablet.quickButtons')"
+      [attr.aria-checked]="quickButtons()"
+      (click)="toggleQuickButtons()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path
+          d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8Z"
+        ></path>
+      </svg>
+      <span>{{ i18n.t('tablet.quickButtons') }}</span>
     </button>
     <select
       #pressureCurveSelect

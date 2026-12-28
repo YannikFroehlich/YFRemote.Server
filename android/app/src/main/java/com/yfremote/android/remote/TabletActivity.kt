@@ -64,6 +64,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var root: FrameLayout
     private lateinit var surfaceView: SurfaceView
     private lateinit var statusView: TextView
+    private lateinit var quickBar: LinearLayout
     private lateinit var eraserButton: ImageButton
     private lateinit var handleButton: ImageButton
     private lateinit var menuCard: LinearLayout
@@ -73,6 +74,9 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var barrelRow: LinearLayout
     private lateinit var barrelIcon: ImageView
     private lateinit var barrelLabel: TextView
+    private lateinit var quickRow: LinearLayout
+    private lateinit var quickIcon: ImageView
+    private lateinit var quickLabel: TextView
     private lateinit var http: OkHttpClient
 
     private var themeBackground: Int = 0
@@ -126,6 +130,7 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
 
     private var eraserMode = false
     private var penInRange = false
+    private val penGone = Runnable { sendPenOutOfRange() }
     private var lastPenSentMs = 0L
 
     // Ein-Finger-Klick und Ziehen im nativen Zweitmonitor-Modus.
@@ -304,10 +309,11 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         )
 
         // Oben links: schnelle Zeichen-Symbole im YFRemote-.snap-switch-Stil (nur im Zeichentablett-Modus).
-        val quickBar = LinearLayout(this).apply {
+        // Erst nach dem Einschalten im Menue, weil jede Zeichen-App eigene Knoepfe und Kuerzel hat.
+        quickBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            visibility = if (isDisplayMode) View.GONE else View.VISIBLE
+            visibility = View.GONE
         }
         quickBar.addView(makeQuickIconButton(R.drawable.ic_tablet_undo, "Rueckgaengig") { sendHotkey("CTRL", "Z") })
         quickBar.addView(makeQuickIconButton(R.drawable.ic_tablet_redo, "Wiederholen") { sendRedo() })
@@ -379,6 +385,15 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         updateBarrelRow()
         if (isDisplayMode) barrelRow.visibility = View.GONE
         menuCard.addView(barrelRow)
+
+        val (qRow, qIcon, qLabel) = makeMenuRow(R.drawable.ic_tablet_undo, "Zeichen-Tasten") {
+            showQuickButtons(quickBar.visibility != View.VISIBLE)
+        }
+        quickRow = qRow
+        quickIcon = qIcon
+        quickLabel = qLabel
+        if (isDisplayMode) quickRow.visibility = View.GONE else showQuickButtons(prefs().getBoolean(PREF_QUICK_BUTTONS, false))
+        menuCard.addView(quickRow)
 
         val (closeRow, _, _) = makeMenuRow(R.drawable.ic_nav_close, "Vollbild beenden", isLast = true) {
             finish()
@@ -526,16 +541,30 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun updateBarrelRow() {
-        if (barrelEraser) {
-            barrelRow.background = cardDrawable(withAlpha(themeAccent, 60), themeAccent, 10)
-            barrelIcon.imageTintList = ColorStateList.valueOf(themeAccent)
-            barrelLabel.setTextColor(themeAccent)
-        } else {
-            barrelRow.background = cardDrawable(withAlpha(themeLine, 70), Color.TRANSPARENT, 10)
-            barrelIcon.imageTintList = ColorStateList.valueOf(themeText)
-            barrelLabel.setTextColor(themeText)
+    private fun updateBarrelRow() = markRow(barrelRow, barrelIcon, barrelLabel, barrelEraser)
+
+    private fun prefs() = getSharedPreferences("tablet", MODE_PRIVATE)
+
+    private fun showQuickButtons(show: Boolean) {
+        prefs().edit().putBoolean(PREF_QUICK_BUTTONS, show).apply()
+        quickBar.visibility = if (show) View.VISIBLE else View.GONE
+        markRow(quickRow, quickIcon, quickLabel, show)
+        if (!show) {
+            // Ohne den Knopf liesse sich der Radierer nicht mehr ausschalten.
+            eraserMode = false
+            updateEraserButton()
         }
+    }
+
+    private fun markRow(row: LinearLayout, icon: ImageView, label: TextView, on: Boolean) {
+        row.background = if (on) {
+            cardDrawable(withAlpha(themeAccent, 60), themeAccent, 10)
+        } else {
+            cardDrawable(withAlpha(themeLine, 70), Color.TRANSPARENT, 10)
+        }
+        val color = if (on) themeAccent else themeText
+        icon.imageTintList = ColorStateList.valueOf(color)
+        label.setTextColor(color)
     }
 
     private fun pressureCurveLabel(): String = when (pressureCurve) {
@@ -1021,6 +1050,10 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         }
         lastPenSentMs = now
         penInRange = true
+        // Hebt der Stift so schnell ab, dass Android kein HOVER_EXIT meldet, bliebe er am PC in der Luft
+        // haengen und die Finger waeren gesperrt.
+        view.removeCallbacks(penGone)
+        if (!contact) view.postDelayed(penGone, PEN_GONE_MS)
 
         val w = view.width.toFloat()
         val h = view.height.toFloat()
@@ -1243,6 +1276,8 @@ class TabletActivity : Activity(), SurfaceHolder.Callback {
         private const val DISPLAY_HEARTBEAT_MS = 10_000L
         private const val MAX_PEN_BATCH = 32
         private const val MIN_PEN_INTERVAL_MS = 4L
+        private const val PEN_GONE_MS = 1_500L
+        private const val PREF_QUICK_BUTTONS = "quickButtons"
         private const val MAX_PACKET_BYTES = 16 * 1024 * 1024
         private const val ZOOM_STEP = 1.15f
         private const val RAW_FLAG_CONFIG = 1L shl 62

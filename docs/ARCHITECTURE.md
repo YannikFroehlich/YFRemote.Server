@@ -285,14 +285,20 @@ feature.
   (`CreateSyntheticPointerDevice`/`InjectSyntheticPointerInput`, Windows 10 1809+): `INRANGE` plus
   `DOWN`/`UPDATE`/`UP` from the contact change, pressure 0-1024, tilt, `PEN_FLAG_BARREL`, and
   `PEN_FLAG_INVERTED`/`PEN_FLAG_ERASER` for the eraser; out of range is an `UPDATE` without
-  `INRANGE`. A held tip gets the same 100 ms keep-alive as the fingers (under PerMonitorV2 DPI
+  `INRANGE`. `PenStroke` turns the exact positions into whole pixels: with the tip down a point only
+  counts after 5 px, or after 2 px when it lies close to a pixel, because rounding 240 dense points a
+  second draws a slanted line as stairs; `UP` always repeats the position of the last `UPDATE`, which
+  Windows requires for touch. Two reports are at least 0.1 ms apart and `ERROR_NOT_READY` is retried;
+  on any other rejection the pen device is created anew and the point sent once more.
+  A held tip gets the same 100 ms keep-alive as the fingers (under PerMonitorV2 DPI
   awareness), and the `RemoteActionSession` takes the pen away when the connection ends. The `pen`
   action also accepts `penPoints` (up to 32 `PenState` entries per WebSocket message, applied in
   order via `ApplyPenBatch`) so the dedicated **Zeichentablett** tab (`DrawingTabletComponent`,
   shown when `/health` reports `touch: true`) can forward coalesced 120-240 Hz S-Pen samples in one
   frame without hitting the rate limit. The tab shows the live PC screen behind the drawing surface
   by default and lets the user toggle it off (`yfremote.tabletShowScreen`) for a zero-latency
-  aspect-locked dark drawing pad, alongside Undo/Redo/Eraser shortcuts, pressure curves
+  aspect-locked dark drawing pad, alongside Undo/Redo/Eraser shortcuts (only with
+  `yfremote.tabletQuickButtons`; the native activity keeps its own switch), pressure curves
   (`yfremote.tabletPressureCurve`), optional S-Pen side-button-as-eraser
   (`yfremote.tabletBarrelEraser`), and palm rejection with two-finger zoom/scroll
   (`yfremote.tabletFingerTouch`). In `RemoteWebActivity` on Android 14+, `isAutoHandwritingEnabled`

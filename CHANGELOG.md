@@ -21,6 +21,21 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Changed
+
+- "PC" tab: windows, alerts, processes and files now fold open and closed smoothly. The switch
+  "Animations" in the settings still turns this off.
+- Drawing tablet: undo, redo and eraser are hidden by default, since every drawing app has its own.
+  "Zeichen-Tasten" in the menu brings them back, in the browser and in the Android app.
+
+### Fixed
+
+- Drawing tablet: slow slanted lines no longer look like stairs. The PC only takes whole pixels, so
+  points closer together than that are now joined into longer, straighter steps.
+- Drawing tablet: a hovering pen could get stuck until you drew once. YFRemote now waits the short
+  time Windows needs between two pen reports and starts the pen afresh when Windows rejects one. The
+  Android app also takes the pen away when Android does not report that it left the display.
+
 ## [2.93.0] - 2026-12-27
 
 ### Added

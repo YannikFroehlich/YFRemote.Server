@@ -13,6 +13,7 @@ import {
   TABLET_BARREL_ERASER_STORAGE_KEY,
   TABLET_FINGER_TOUCH_STORAGE_KEY,
   TABLET_PRESSURE_CURVE_STORAGE_KEY,
+  TABLET_QUICK_BUTTONS_STORAGE_KEY,
   TABLET_SHOW_SCREEN_STORAGE_KEY,
   INVERT_SCROLL_STORAGE_KEY,
   LIVE_TYPING_STORAGE_KEY,
@@ -80,6 +81,9 @@ export abstract class RemotePreferences {
   protected readonly tabletFingerTouchSignal = signal(
     parseStoredFlag(this.readStorage(TABLET_FINGER_TOUCH_STORAGE_KEY), false),
   );
+  protected readonly tabletQuickButtonsSignal = signal(
+    parseStoredFlag(this.readStorage(TABLET_QUICK_BUTTONS_STORAGE_KEY), false),
+  );
   readonly mouseSensitivity = this.mouseSensitivitySignal.asReadonly();
   readonly scrollSpeed = this.scrollSpeedSignal.asReadonly();
   readonly invertScroll = this.invertScrollSignal.asReadonly();
@@ -102,6 +106,9 @@ export abstract class RemotePreferences {
   readonly tabletBarrelEraser = this.tabletBarrelEraserSignal.asReadonly();
   /** Finger im Zeichentablett als echte Touch-Eingabe durchlassen statt nur 2-Finger-Zoom/Scroll. */
   readonly tabletFingerTouch = this.tabletFingerTouchSignal.asReadonly();
+  /** Rueckgaengig, Wiederholen und Radierer im Zeichentablett zeigen. Aus, weil jede Zeichen-App
+   *  ihre eigenen Knoepfe und Kuerzel hat. */
+  readonly tabletQuickButtons = this.tabletQuickButtonsSignal.asReadonly();
   /** Reihenfolge und ausgeblendete Tabs aus den Einstellungen. */
   readonly viewTabs = this.viewTabsSignal.asReadonly();
 
@@ -174,6 +181,11 @@ export abstract class RemotePreferences {
   saveTabletFingerTouch(enabled: boolean): void {
     this.tabletFingerTouchSignal.set(enabled);
     this.storage?.setItem(TABLET_FINGER_TOUCH_STORAGE_KEY, String(enabled));
+  }
+
+  saveTabletQuickButtons(enabled: boolean): void {
+    this.tabletQuickButtonsSignal.set(enabled);
+    this.storage?.setItem(TABLET_QUICK_BUTTONS_STORAGE_KEY, String(enabled));
   }
 
   saveHaptics(enabled: boolean): void {

@@ -339,6 +339,28 @@ export interface PcUpdate {
   readonly failed: boolean;
 }
 
+export const MONITOR_MODES = ['primary', 'extend', 'clone', 'off'] as const;
+export type MonitorMode = (typeof MONITOR_MODES)[number];
+
+/** Ein angeschlossener Monitor aus `GET /monitors`; ohne Groesse, solange er aus ist. */
+export interface PcMonitor {
+  readonly id: string;
+  readonly name: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly state: MonitorMode;
+  /** `id` des Monitors, dessen Bild er zeigt; nur bei `clone`. */
+  readonly cloneOf?: string;
+}
+
+/** Stellt einen Monitor aus `GET /monitors` um (Tab "PC"); `monitor` ist das Vorbild bei `clone`. */
+export interface MonitorModeAction {
+  readonly type: 'monitorMode';
+  readonly id: string;
+  readonly mode: MonitorMode;
+  readonly monitor?: string;
+}
+
 /** Ein Bildschirm aus `GET /brightness`; `id` ist `internal` fuer das eingebaute Display. */
 export interface MonitorBrightness {
   readonly id: string;
@@ -674,6 +696,7 @@ export type RemoteAction =
   | FocusWindowAction
   | PowerModeAction
   | DisplayModeAction
+  | MonitorModeAction
   | KillProcessAction
   | MicMuteAction
   | DismissNotificationAction

@@ -1292,6 +1292,29 @@ public sealed class RemoteActionHandlerTests
     }
 
     [TestMethod]
+    public void Handle_MonitorMode_ChecksTheActionAndPassesReasonsOn()
+    {
+        var displays = new RecordingDisplayService();
+        var handler = CreateHandler(displays: displays);
+
+        Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "Extend" }).Success);
+        Assert.IsTrue(handler.Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "clone", Monitor = "0-1-1" }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "clone" }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "off", Monitor = "0-1-1" }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "mirror" }).Success);
+        Assert.IsFalse(handler.Handle(new RemoteActionRequest { Type = "monitorMode", Mode = "off" }).Success);
+        CollectionAssert.AreEqual(new[] { ("0-1-2", "extend", null), ("0-1-2", "clone", "0-1-1") }, displays.Calls);
+
+        displays.Refusal = "At least one monitor has to stay on.";
+        Assert.AreEqual(
+            displays.Refusal,
+            handler.Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "off" }).Error);
+        Assert.AreEqual(
+            "Setting up single monitors is not supported.",
+            CreateHandler().Handle(new RemoteActionRequest { Type = "monitorMode", Id = "0-1-2", Mode = "off" }).Error);
+    }
+
+    [TestMethod]
     public void Handle_KillProcess_NeedsNumericIdAndMatchingName()
     {
         var processes = new RecordingProcessService();
@@ -1505,7 +1528,8 @@ public sealed class RemoteActionHandlerTests
         IWindowService? windows = null,
         IPcNotifications? pcNotifications = null,
         IBrightnessService? brightness = null,
-        IProcessService? processes = null)
+        IProcessService? processes = null,
+        IDisplayService? displays = null)
     {
         return new RemoteActionHandler(
             inputService ?? new RecordingInputService(),
@@ -1521,7 +1545,8 @@ public sealed class RemoteActionHandlerTests
             windows: windows,
             pcNotifications: pcNotifications,
             brightness: brightness,
-            processes: processes);
+            processes: processes,
+            displays: displays);
     }
 
     private sealed class RecordingProcessService : IProcessService
@@ -1609,6 +1634,25 @@ public sealed class RemoteActionHandlerTests
         public void SetDisplayMode(string mode)
         {
             DisplayMode = mode;
+        }
+    }
+
+    private sealed class RecordingDisplayService : IDisplayService
+    {
+        public List<(string Id, string Mode, string? CloneOf)> Calls { get; } = [];
+
+        public string? Refusal { get; set; }
+
+        public IReadOnlyList<DisplayMonitor> List() => [];
+
+        public void Set(string id, string mode, string? cloneOf)
+        {
+            if (Refusal is not null)
+            {
+                throw new InvalidOperationException(Refusal);
+            }
+
+            Calls.Add((id, mode, cloneOf));
         }
     }
 

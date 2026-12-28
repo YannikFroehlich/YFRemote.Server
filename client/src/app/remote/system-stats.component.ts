@@ -13,7 +13,9 @@ import {
   DisplayMode,
   FolderFile,
   MonitorBrightness,
+  MonitorMode,
   OpenWindow,
+  PcMonitor,
   POWER_MODES,
   PowerMode,
   ProcessInfo,
@@ -22,6 +24,9 @@ import { PcWatchesComponent } from './pc-watches.component';
 import { RemoteService } from './remote.service';
 import { SettingSwitchComponent } from './setting-switch.component';
 import { TranslationService } from './translation.service';
+
+/** Windows braucht zum Umschalten ein bis zwei Sekunden, mit traegen Monitoren auch laenger. */
+const MONITORS_CHANGED_MS = [1500, 5000];
 
 interface StatsRow {
   readonly label: string;
@@ -145,12 +150,16 @@ export class SystemStatsComponent implements OnDestroy {
   protected readonly windows = signal<readonly OpenWindow[] | null | undefined>(undefined);
   // Leer, solange der PC keinen regelbaren Bildschirm meldet - dann gibt es keinen Regler.
   protected readonly brightness = signal<readonly MonitorBrightness[]>([]);
+  /** Leer bei nur einem Monitor: dann gibt es nichts einzustellen. */
+  protected readonly monitors = signal<readonly PcMonitor[]>([]);
+  private monitorTimers: ReturnType<typeof setTimeout>[] = [];
   protected readonly watchesAllowed = computed(
     () => this.remote.isAllowed('system') && this.remote.isAllowed('notifications'),
   );
   protected readonly hasControls = computed(
     () =>
       this.brightness().length > 0 ||
+      this.monitors().length > 0 ||
       this.micMuted() !== undefined ||
       this.displayMode() !== undefined ||
       this.powerMode() !== undefined,
@@ -161,6 +170,7 @@ export class SystemStatsComponent implements OnDestroy {
     if (this.windowsSupported()) {
       void this.refreshWindows();
       void this.remote.readBrightness().then((monitors) => this.brightness.set(monitors));
+      void this.refreshMonitors();
     }
     if (this.folderSupported()) {
       void this.refreshFolder();
@@ -186,6 +196,77 @@ export class SystemStatsComponent implements OnDestroy {
 
   protected selectDisplayMode(event: Event): void {
     this.remote.setDisplayMode((event.target as HTMLSelectElement).value as DisplayMode);
+    this.refreshMonitorsLater();
+  }
+
+  protected monitorNumber(id: string | undefined): number {
+    return this.monitors().findIndex((monitor) => monitor.id === id) + 1;
+  }
+
+  protected monitorDetail(monitor: PcMonitor): string {
+    return [monitor.name, ...(monitor.width ? [`${monitor.width} × ${monitor.height}`] : [])]
+      .filter((part) => part !== '')
+      .join(' · ');
+  }
+
+  /** Was Windows fuer diesen Monitor anbietet; `clone:<id>` nennt das Vorbild gleich mit. */
+  protected monitorOptions(monitor: PcMonitor): readonly { value: string; label: string }[] {
+    const on = this.monitors().filter((other) => other.state !== 'off');
+    const option = (mode: MonitorMode) => ({
+      value: mode as string,
+      label: this.i18n.t(`stats.monitor.${mode}`, { number: '' }),
+    });
+    return [
+      ...(monitor.state === 'primary' || monitor.state === 'extend' ? [option('primary')] : []),
+      // Hauptmonitor bleibt er, bis ein anderer es wird.
+      ...(monitor.state === 'primary' ? [] : [option('extend')]),
+      ...on
+        .filter((other) => other.id !== monitor.id && other.state !== 'clone')
+        .map((other) => ({
+          value: `clone:${other.id}`,
+          label: this.i18n.t('stats.monitor.clone', { number: this.monitorNumber(other.id) }),
+        })),
+      ...(monitor.state === 'off' || on.length > 1 ? [option('off')] : []),
+    ];
+  }
+
+  protected monitorValue(monitor: PcMonitor): string {
+    return monitor.state === 'clone' ? `clone:${monitor.cloneOf}` : monitor.state;
+  }
+
+  protected selectMonitorMode(monitor: PcMonitor, event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    const source = value.startsWith('clone:') ? value.slice('clone:'.length) : undefined;
+    const mode = source === undefined ? (value as MonitorMode) : 'clone';
+    this.remote.sendAction({
+      type: 'monitorMode',
+      id: monitor.id,
+      mode,
+      ...(source === undefined ? {} : { monitor: source }),
+    });
+    // Die Auswahl gilt sofort; lehnt Windows sie ab, stellt die naechste Liste sie zurueck.
+    this.monitors.update((current) =>
+      current.map((other) =>
+        other.id === monitor.id
+          ? { ...other, state: mode, cloneOf: source }
+          : mode === 'primary' && other.state === 'primary'
+            ? { ...other, state: 'extend' }
+            : other,
+      ),
+    );
+    this.refreshMonitorsLater();
+  }
+
+  private async refreshMonitors(): Promise<void> {
+    const monitors = await this.remote.readMonitors();
+    this.monitors.set(monitors.length > 1 ? monitors : []);
+  }
+
+  private refreshMonitorsLater(): void {
+    this.monitorTimers.forEach(clearTimeout);
+    this.monitorTimers = MONITORS_CHANGED_MS.map((delay) =>
+      setTimeout(() => void this.refreshMonitors(), delay),
+    );
   }
 
   protected toggleMic(): void {
@@ -288,6 +369,7 @@ export class SystemStatsComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.remote.watchSystemStats(false);
+    this.monitorTimers.forEach(clearTimeout);
   }
 
   // Unter Windows liefert erst ein laufendes LibreHardwareMonitor die CPU-Temperatur - der Hinweis

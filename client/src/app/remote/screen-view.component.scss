@@ -14,10 +14,6 @@
   gap: 12px;
 }
 
-.screen-view__keys {
-  order: 1;
-}
-
 .screen-view__toolbar {
   order: 2;
   gap: 8px;
@@ -264,8 +260,9 @@
   padding-inline: 4px;
 }
 
-// Unsichtbares Feld, nur damit die Handy-Tastatur aufgeht; was man tippt, landet live am PC.
-.screen-view__keyboard {
+// Zu nur ein unsichtbares Feld, damit die Handy-Tastatur aufgehen kann. Offen zeigt es, was man
+// gerade schreibt; am PC landet es live.
+.screen-view__typing {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -274,9 +271,59 @@
   pointer-events: none;
 }
 
+.screen-view__typing--open {
+  position: static;
+  display: grid;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  order: -1;
+  gap: 8px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.screen-view__keyboard {
+  display: flex;
+  gap: 6px;
+}
+
 .screen-view__keyboard input {
+  min-width: 0;
+  flex: 1;
+  min-height: 40px;
+  padding: 0 12px;
+  border: var(--border-width) solid var(--line);
+  border-radius: calc(12px * var(--radius-scale));
+  background: var(--surface-soft);
+  color: var(--text);
   // 16px, sonst zoomt iOS beim Fokus in die Seite.
   font-size: 16px;
+  outline-offset: -2px;
+}
+
+.screen-view--typing:not(.screen-view--immersive) .screen-view__stage {
+  min-height: 0;
+  flex: none;
+}
+
+// Neben der Handytastatur braucht das Bild den Platz; "Fertig" bringt die Schalter zurueck.
+@media (pointer: coarse) {
+  .screen-view--typing:not(.screen-view--immersive) .screen-view__toolbar {
+    display: none;
+  }
+}
+
+// Quer ist neben der Handytastatur kaum Hoehe uebrig: alles in eine Zeile.
+@media (min-width: 640px) and (max-height: 480px) {
+  .screen-view__typing--open {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .screen-view__typing--open .screen-view__keys {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+  }
 }
 
 // So gross wie das Bild, das gleich kommt, damit die Bedienung nicht springt.
@@ -480,11 +527,14 @@
   }
 }
 
-// Direkt ueber der Bildschirmtastatur, nicht am anderen Ende des Bildes.
-.screen-view--immersive .screen-view__keys {
-  order: 1;
-  justify-content: center;
+.screen-view--immersive .screen-view__typing--open {
   padding: 8px;
+}
+
+// Logo und Menue laegen sonst auf den Sondertasten.
+.screen-view--immersive.screen-view--typing .screen-view__handle,
+.screen-view--immersive.screen-view--typing .screen-view__toolbar {
+  display: none;
 }
 
 .screen-view--immersive .screen-view__placeholder {

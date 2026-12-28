@@ -11,6 +11,7 @@ import {
   OnDestroy,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
@@ -25,6 +26,7 @@ import { KeyboardAction, RemoteAction, ScreenMonitor } from './remote.models';
 import { RemoteService } from './remote.service';
 import { USB_BRIDGE_PORT } from './pairing.service';
 import { SCREEN_QUALITIES, ScreenQuality, SERVER_LOCATION } from './server-config';
+import { focusTransform } from './screen-focus';
 import { distance, Point } from './screen-gestures';
 import {
   playPcmStream,
@@ -101,6 +103,26 @@ const RESUME_REFRESH_MS = 3000;
 // naechsten Taste ein, auch einem getippten Buchstaben (Strg+C).
 const HELD_KEYS = ['CTRL', 'ALT', 'WIN'] as const;
 const EXTRA_KEYS = ['ESC', 'TAB', 'LEFT', 'UP', 'DOWN', 'RIGHT', 'DELETE'] as const;
+
+// Abstand zur Tastatur und die Hoehe, unter die das Bild beim Schreiben nicht schrumpft.
+const TYPING_MARGIN_PX = 8;
+const MIN_TYPING_HEIGHT_PX = 96;
+const KEYBOARD_MIN_HEIGHT_PX = 120;
+
+const visibleHeight = (window: Window | null): number =>
+  window?.visualViewport?.height ?? window?.innerHeight ?? 0;
+
+type PictureElement = HTMLCanvasElement | HTMLVideoElement | HTMLImageElement;
+
+function naturalSize(media: PictureElement): { width: number; height: number } {
+  if (media instanceof HTMLCanvasElement) {
+    return { width: media.width, height: media.height };
+  }
+
+  return media instanceof HTMLVideoElement
+    ? { width: media.videoWidth, height: media.videoHeight }
+    : { width: media.naturalWidth, height: media.naturalHeight };
+}
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -265,6 +287,8 @@ export class ScreenViewComponent implements OnDestroy {
   // Vollbild bekommt das innere div, nicht der Host: nur dort greifen die :fullscreen-Regeln.
   private readonly view = viewChild.required<ElementRef<HTMLElement>>('view');
   private readonly optionalView = viewChild<ElementRef<HTMLElement>>('view');
+  private readonly keyboardField =
+    viewChild.required<ElementRef<HTMLInputElement>>('keyboardInput');
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
   private readonly image = viewChild<ElementRef<HTMLImageElement>>('image');
@@ -343,6 +367,13 @@ export class ScreenViewComponent implements OnDestroy {
   private sound: { context: ScreenAudioContext; gain: GainNode; abort: AbortController } | null =
     null;
   private typedText = '';
+  // Zuletzt angetippte Stelle im Bild: beim Schreiben liegt dort das Textfeld.
+  private typingSpot: { x: number; y: number } | null = null;
+  protected readonly typingTransform = signal<string | null>(null);
+  protected readonly typingHeight = signal<number | null>(null);
+  private typingScale = 1;
+  private pictureAspect = 16 / 9;
+  private streamWidth = 0;
   private stopped = false;
   private requested = 0;
   private shown = 0;
@@ -355,6 +386,42 @@ export class ScreenViewComponent implements OnDestroy {
   private fpsWindowStart = Date.now();
   private activeStreamMode: 'webcodecs' | 'mse' | 'jpeg' = 'jpeg';
   private readonly stallTimer = setInterval(() => this.checkStall(), STALL_CHECK_MS);
+
+  // Solange die Handytastatur offen ist: Sondertasten und Eingabe oben, darunter der Ausschnitt mit
+  // dem Textfeld, so hoch wie Platz ist.
+  private readonly typingEffect = afterRenderEffect((onCleanup) => {
+    if (!this.keyboardOpen() || !this.hasPicture()) {
+      return;
+    }
+
+    const window = this.document.defaultView;
+    let [width, height] = [window?.innerWidth ?? 0, visibleHeight(window)];
+    const layout = () => {
+      const [nextWidth, nextHeight] = [window?.innerWidth ?? 0, visibleHeight(window)];
+      // Die Zurueck-Taste klappt die Tastatur zu, ohne dem Feld den Fokus zu nehmen.
+      if (nextWidth === width && nextHeight - height > KEYBOARD_MIN_HEIGHT_PX) {
+        this.keyboardField().nativeElement.blur();
+        return;
+      }
+
+      height = nextWidth === width ? Math.min(height, nextHeight) : nextHeight;
+      width = nextWidth;
+      this.layoutTyping();
+    };
+    untracked(() => this.layoutTyping());
+    window?.addEventListener('resize', layout);
+    window?.visualViewport?.addEventListener('resize', layout);
+    const observer = window && 'ResizeObserver' in window ? new ResizeObserver(layout) : null;
+    observer?.observe(this.stage().nativeElement);
+    onCleanup(() => {
+      observer?.disconnect();
+      window?.removeEventListener('resize', layout);
+      window?.visualViewport?.removeEventListener('resize', layout);
+      this.typingScale = 1;
+      this.typingTransform.set(null);
+      this.typingHeight.set(null);
+    });
+  });
 
   constructor() {
     keepScreenAwake();
@@ -452,7 +519,8 @@ export class ScreenViewComponent implements OnDestroy {
       const abort = new AbortController();
       this.videoAbort = abort;
       const profile = SCREEN_PROFILES[this.quality()];
-      const width = Math.min(this.maxVideoWidth, this.viewWidth() * profile.pixelRatio);
+      const width = Math.min(this.maxVideoWidth, this.pictureWidth() * profile.pixelRatio);
+      this.streamWidth = width;
       // Die Bitraten gelten fuer bis zu 1080p; mehr Pixel brauchen beim Scrollen mehr Bitrate. Bei
       // 4K sind das 64 Mbit/s, die Obergrenze des Servers (ScreenEndpoints.MaxBitrateKbps).
       const kbps = Math.round(
@@ -570,6 +638,55 @@ export class ScreenViewComponent implements OnDestroy {
     return this.optionalView()?.nativeElement.clientWidth || this.host.nativeElement.clientWidth;
   }
 
+  private pictureWidth(): number {
+    return this.viewWidth() * this.typingScale;
+  }
+
+  private layoutTyping(): void {
+    const stage = this.stage().nativeElement;
+    const media = this.pictureElement();
+    if (media === undefined || media.offsetWidth === 0 || media.offsetHeight === 0) {
+      return;
+    }
+
+    if (!this.fullscreen()) {
+      this.view().nativeElement.scrollIntoView?.({ block: 'start' });
+      const visible = this.document.defaultView?.visualViewport;
+      const bottom = visible ? visible.offsetTop + visible.height : 0;
+      const free = bottom - Math.max(0, stage.getBoundingClientRect().top) - TYPING_MARGIN_PX;
+      this.typingHeight.set(Math.max(MIN_TYPING_HEIGHT_PX, free));
+    }
+
+    if (this.typingSpot === null) {
+      return;
+    }
+
+    // Ein Standbild, das gerade neu laedt, hat keine Groesse.
+    const { width, height } = naturalSize(media);
+    this.pictureAspect = width > 0 && height > 0 ? width / height : this.pictureAspect;
+    const { scale, x, y } = focusTransform({
+      stage: {
+        width: stage.clientWidth,
+        height: Math.min(media.offsetHeight, this.typingHeight() ?? stage.clientHeight),
+      },
+      media: { width: media.offsetWidth, height: media.offsetHeight },
+      aspect: this.pictureAspect,
+      spot: this.typingSpot,
+    });
+    this.typingTransform.set(`translate(${x}px, ${y}px) scale(${scale})`);
+    this.typingScale = scale;
+    // Vergroessert waere das Bild sonst unscharf. Beim Schliessen bleibt der scharfe Strom einfach
+    // laufen, jeder Wechsel kostet einen kurzen Moment.
+    const wanted = Math.min(
+      this.maxVideoWidth,
+      this.pictureWidth() * SCREEN_PROFILES[this.quality()].pixelRatio,
+    );
+    if (wanted > this.streamWidth * 1.2) {
+      this.streamWidth = wanted;
+      this.videoAbort?.abort();
+    }
+  }
+
   private noteData(): void {
     this.lastDataAt = Date.now();
     this.stalled.set(false);
@@ -625,7 +742,7 @@ export class ScreenViewComponent implements OnDestroy {
       const profile = SCREEN_PROFILES[this.quality()];
       const sequence = ++this.requested;
       const result = await this.remote.readScreen(
-        this.viewWidth() * profile.pixelRatio,
+        Math.min(this.maxVideoWidth, this.pictureWidth() * profile.pixelRatio),
         profile.jpegQuality,
         this.currentMonitor(),
         this.jpegAbort.signal,
@@ -707,6 +824,7 @@ export class ScreenViewComponent implements OnDestroy {
       return;
     }
 
+    this.typingSpot = this.toScreenPosition(event.clientX, event.clientY) ?? this.typingSpot;
     const stage = event.currentTarget as HTMLElement;
     try {
       stage.setPointerCapture?.(event.pointerId);
@@ -1431,11 +1549,7 @@ export class ScreenViewComponent implements OnDestroy {
     clientY: number,
     clampToPicture = false,
   ): { x: number; y: number } | null {
-    const media = this.canvasShown()
-      ? this.canvas()?.nativeElement
-      : this.videoShown()
-        ? this.video().nativeElement
-        : this.image()?.nativeElement;
+    const media = this.pictureElement();
     if (media === undefined) {
       return null;
     }
@@ -1446,12 +1560,7 @@ export class ScreenViewComponent implements OnDestroy {
     }
 
     // Im Vollbild zeigt object-fit: contain das Bild mit Raendern; gemeint ist nur das Bild selbst.
-    const [naturalWidth, naturalHeight] =
-      media instanceof HTMLCanvasElement
-        ? [media.width, media.height]
-        : media instanceof HTMLVideoElement
-          ? [media.videoWidth, media.videoHeight]
-          : [media.naturalWidth, media.naturalHeight];
+    const { width: naturalWidth, height: naturalHeight } = naturalSize(media);
     const scale =
       naturalWidth > 0 && naturalHeight > 0
         ? Math.min(box.width / naturalWidth, box.height / naturalHeight)
@@ -1466,6 +1575,14 @@ export class ScreenViewComponent implements OnDestroy {
 
     const clamp = (value: number) => Math.min(1, Math.max(0, value));
     return { x: clamp(x), y: clamp(y) };
+  }
+
+  private pictureElement(): PictureElement | undefined {
+    return this.canvasShown()
+      ? this.canvas()?.nativeElement
+      : this.videoShown()
+        ? this.video().nativeElement
+        : this.image()?.nativeElement;
   }
 
   protected selectQuality(event: Event): void {
@@ -1646,6 +1763,7 @@ export class ScreenViewComponent implements OnDestroy {
     if (this.keyboardOpen()) {
       input.blur();
     } else {
+      this.menuOpen.set(false);
       input.focus();
     }
   }
@@ -1666,6 +1784,13 @@ export class ScreenViewComponent implements OnDestroy {
     this.held.update((keys) =>
       keys.includes(key) ? keys.filter((held) => held !== key) : [...keys, key],
     );
+  }
+
+  // Danach steht der Cursor am PC woanders: die Anzeige der Eingabe beginnt neu.
+  protected pressExtraKey(key: string, input: HTMLInputElement): void {
+    this.pressKey(key);
+    input.value = '';
+    this.typedText = '';
   }
 
   protected pressKey(key: string): void {

@@ -14,6 +14,8 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.media.Image
 import android.media.ImageReader
+import android.media.MediaCodec
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -21,9 +23,11 @@ import android.util.Base64
 import android.util.Range
 import android.util.Size
 import android.view.OrientationEventListener
+import android.view.Surface
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.hypot
@@ -41,10 +45,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Streamt die Handykamera als JPEG-Folge an `/camera/ws`. Jede Nachricht beginnt mit einem Byte:
- * so viele Vierteldrehungen im Uhrzeigersinn braucht das Bild, bis es aufrecht steht (+4: gespiegelt).
- * Alles nach [start] laeuft auf einem eigenen Thread. [onEvent] bekommt die Ereignisse fuer
- * client/src/app/remote/phone-camera.ts; "close" kommt hoechstens einmal.
+ * Streamt die Handykamera an `/camera/ws`, als Video, wenn PC und Handy eins der Formate in
+ * [CameraSettings.codecs] koennen, sonst als JPEG-Folge. Jede Nachricht beginnt mit [pictureHeader].
+ * Alles nach [start] laeuft auf einem eigenen Thread, nur die Vorschau auf einem zweiten. [onEvent]
+ * bekommt die Ereignisse fuer client/src/app/remote/phone-camera.ts; "close" kommt hoechstens einmal.
  */
 internal class NativeCameraStreamer(
     private val context: Context,
@@ -57,6 +61,15 @@ internal class NativeCameraStreamer(
     private val cameras = context.getSystemService(CameraManager::class.java)
     private val thread = HandlerThread("yfremote-camera").apply { start() }
     private val handler = Handler(thread.looper)
+    // Eine Vorschau darf kein Bild fuer den PC aufhalten.
+    private val previewThread = HandlerThread("yfremote-camera-preview").apply { start() }
+    private val previewHandler = Handler(previewThread.looper)
+    private val previewBusy = AtomicBoolean()
+
+    // Sonst schlaeft das WLAN des Handys zwischen den Bildern kurz ein.
+    private val wifiLock = context.applicationContext.getSystemService(WifiManager::class.java)
+        ?.createWifiLock(lowLatencyWifiMode(), "yfremote:camera")
+        ?.apply { setReferenceCounted(false) }
 
     @Volatile
     private var closed = false
@@ -64,8 +77,21 @@ internal class NativeCameraStreamer(
     @Volatile
     private var deviceDegrees = 0
 
+    /** Zaehlt die Verbindungen; eine abgeloeste darf den Strom nicht mehr beenden. */
+    @Volatile
+    private var connection = 0
+
     private var client: OkHttpClient? = null
     private var socket: WebSocket? = null
+
+    /** Mit dem PC vereinbart, gilt bis zum naechsten [connect]; [codec] `null`: JPEG. */
+    private var codec: String? = null
+    private var height = 720
+    private var jpegOnly = false
+    private var encoder: CameraVideoEncoder? = null
+    private var flow: CameraFlow? = null
+    private var preview: ImageReader? = null
+    private var opening = 0
     private var camera: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var request: CaptureRequest.Builder? = null
@@ -74,10 +100,17 @@ internal class NativeCameraStreamer(
     private var lenses = emptyList<CameraLens>()
     private var lens: CameraLens? = null
     private var maxFps = 30
+    private var fps = 30
+    private var frameSize = Size(0, 0)
     private var nextFrameAt = 0L
-    private var lastPreviewAt = 0L
     private var rateSince = 0L
     private var rateFrames = 0
+    private var encoding = false
+
+    @Volatile
+    private var lastPreviewAt = 0L
+
+    @Volatile
     private var rate = 0
 
     // Unabhaengig von der Drehsperre des Handys; flach auf dem Tisch bleibt die letzte Lage.
@@ -89,6 +122,8 @@ internal class NativeCameraStreamer(
 
     fun start() {
         orientation.enable()
+        // Fehlt die Berechtigung in einem abgewandelten Android, geht es ohne.
+        runCatching { wifiLock?.acquire() }
         run(::connect)
     }
 
@@ -96,10 +131,19 @@ internal class NativeCameraStreamer(
     fun configure(change: (CameraSettings) -> CameraSettings) = run {
         val previous = settings
         settings = change(previous)
+        if (jpegOnly) settings = settings.copy(codecs = emptyList())
         if (settings.lens != previous.lens) {
-            closeCamera()
-            openCamera()
+            val selected = chooseLens(lenses, settings.lens)
+            // Die neue Linse kann mehr oder weniger Aufloesung haben, und die gilt je Verbindung.
+            if (selected == null || agree(cameras.getCameraCharacteristics(selected.id)) == height to codec) {
+                openCamera()
+            } else {
+                closeCamera()
+                disconnect()
+                connect()
+            }
         } else {
+            if (settings.quality != previous.quality) resetFlow()
             applyRequest()
         }
     }
@@ -115,8 +159,9 @@ internal class NativeCameraStreamer(
         orientation.disable()
         handler.post {
             closeCamera()
-            socket?.close(1000, "Stopped")
-            client?.dispatcher?.executorService?.shutdown()
+            disconnect()
+            runCatching { wifiLock?.release() }
+            previewThread.quitSafely()
             thread.quitSafely()
         }
     }
@@ -139,8 +184,41 @@ internal class NativeCameraStreamer(
         onEvent(JSONObject().put("type", "close").put("reason", reason))
     }
 
+    private fun disconnect() {
+        connection++
+        socket?.close(1000, "Stopped")
+        client?.dispatcher?.executorService?.shutdown()
+        socket = null
+        client = null
+    }
+
+    /** Der Encoder oder der PC kommt mit dem Video nicht zurecht: noch einmal mit JPEG. */
+    private fun fallBackToJpeg() {
+        closeCamera()
+        disconnect()
+        jpegOnly = true
+        settings = settings.copy(codecs = emptyList())
+        connect()
+    }
+
+    /** Hoehe und Format, die der PC fuer diese Linse beim Verbinden bekommt. */
+    private fun agree(info: CameraCharacteristics): Pair<Int, String?> {
+        // Den gewaehlten Wert kann eine andere Linse oder ein anderes Handy hinterlassen haben.
+        val heights = heights(info)
+        val height = heights.lastOrNull { it <= settings.height } ?: heights.firstOrNull() ?: 720
+        return height to chooseVideo(info, height, settings.codecs)?.second
+    }
+
     private fun connect() {
-        val url = cameraUrl(origin, settings) ?: return close("no-connection")
+        if (lenses.isEmpty()) lenses = readLenses()
+        val selected = chooseLens(lenses, settings.lens) ?: return close("camera-not-found")
+        val info = cameras.getCameraCharacteristics(selected.id)
+        agree(info).let { (agreedHeight, agreedCodec) ->
+            height = agreedHeight
+            codec = agreedCodec
+        }
+        val url = cameraUrl(origin, height, settings.fps, codec) ?: return close("no-connection")
+        val attempt = ++connection
         val http = streamHttpClient(ca).also { client = it }
         socket = http.newWebSocket(
             Request.Builder()
@@ -149,57 +227,59 @@ internal class NativeCameraStreamer(
                 .header("Authorization", "Bearer $token")
                 .build(),
             object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) = run(::openCamera)
+                override fun onOpen(webSocket: WebSocket, response: Response) =
+                    run { if (attempt == connection) openCamera() }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     webSocket.close(1000, null)
-                    close("closed")
+                    if (attempt != connection) return
+                    if (code == UNREADABLE_DATA) {
+                        run { if (attempt == connection && codec != null) fallBackToJpeg() else close("closed") }
+                    } else {
+                        close("closed")
+                    }
                 }
 
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-                    close(if (response?.code == 503) "camera-busy" else "ws-failed")
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (attempt != connection) return
+                    if (response?.code != 503) return close("ws-failed")
+                    // Belegt oder der Decoder startet nicht; belegt ist die Kamera auch fuer JPEG.
+                    run { if (attempt == connection && codec != null) fallBackToJpeg() else close("camera-busy") }
+                }
             },
         )
     }
 
     @SuppressLint("MissingPermission") // RemoteWebActivity prueft vorher.
     private fun openCamera() {
+        closeCamera()
         // Jede Kamera kann ihre eigene Zeitbasis haben.
         nextFrameAt = 0
-        if (lenses.isEmpty()) lenses = readLenses()
         val selected = chooseLens(lenses, settings.lens) ?: return close("camera-not-found")
         val id = selected.id
         val info = cameras.getCameraCharacteristics(id)
         lens = selected
         characteristics = info
-        val streams = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val size = chooseCameraSize(cameraSizes(info), settings.height)
-            ?.let { Size(it.first, it.second) }
-            ?: return close("camera-failed")
-        // 0: das Handy nennt keine Dauer.
-        val frameNanos = streams?.getOutputMinFrameDuration(ImageFormat.YUV_420_888, size) ?: 0L
-        maxFps = if (fpsRanges().any { it.second >= 60 } && frameNanos <= 17_000_000L) 60 else 30
-
-        val images = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 3)
-        images.setOnImageAvailableListener({ source ->
+        val surfaces = codec?.let {
             try {
-                source.acquireLatestImage()?.use(::send)
-            } catch (_: IllegalStateException) {
-                // Reader beim Kamerawechsel gerade geschlossen.
+                openVideo(info, it)
+            } catch (_: Exception) {
+                return fallBackToJpeg()
             }
-        }, handler)
-        reader = images
+        } ?: openJpeg(info)
+        // Ein Linsenwechsel zaehlt weiter, waehrend diese Kamera noch oeffnet.
+        val attempt = ++opening
 
         cameras.openCamera(id, object : CameraDevice.StateCallback() {
             override fun onOpened(device: CameraDevice) {
                 // Inzwischen gestoppt oder gewechselt.
-                if (closed || reader !== images) {
+                if (closed || attempt != opening) {
                     device.close()
                     return
                 }
                 camera = device
                 // Dazwischen kann ein Linsenwechsel diese Kamera schon geschlossen haben.
-                run { if (camera === device) startCapture(device, images) }
+                run { if (camera === device) startCapture(device, surfaces) }
             }
 
             override fun onDisconnected(device: CameraDevice) {
@@ -209,34 +289,133 @@ internal class NativeCameraStreamer(
 
             override fun onError(device: CameraDevice, error: Int) {
                 device.close()
-                if (reader === images) {
+                if (attempt == opening) {
                     close(if (error == ERROR_CAMERA_IN_USE) "camera-in-use" else "camera-failed")
                 }
             }
         }, handler)
     }
 
+    /** Der Encoder bekommt das volle Bild direkt von der Kamera, die Vorschau ein kleines daneben. */
+    private fun openVideo(info: CameraCharacteristics, name: String): List<Surface> {
+        val size = chooseVideo(info, height, listOf(name))?.first ?: throw IllegalStateException("No size for $name")
+        frameSize = Size(size.first, size.second)
+        maxFps = if (fastEnough(info, MediaCodec::class.java) &&
+            CameraVideoEncoder.supports(name, size.first, size.second, 60)
+        ) {
+            60
+        } else {
+            30
+        }
+        fps = settings.fps.coerceAtMost(maxFps)
+        val cameraFps = chooseFpsRange(fpsRanges(), fps)?.second ?: fps
+        resetFlow()
+        val opened = CameraVideoEncoder.open(
+            name,
+            size.first,
+            size.second,
+            fps,
+            limitFps = cameraFps > fps,
+            bitrate = videoBitrate(name, size.first, size.second, fps, settings.quality),
+            handler,
+            ::sendVideo,
+            onError = { run(::fallBackToJpeg) },
+        )
+        encoder = opened
+
+        val small = chooseCameraSize(cameraSizes(info).filter { it.first <= 1280 }, PREVIEW_HEIGHT)
+            ?: return listOf(opened.surface)
+        val images = ImageReader.newInstance(small.first, small.second, ImageFormat.YUV_420_888, 2)
+        images.setOnImageAvailableListener({ source ->
+            try {
+                source.acquireLatestImage()?.use {
+                    if (previewDue()) sendPreview(encodeJpeg(it, PREVIEW_QUALITY, ByteArray(0)), turns())
+                }
+            } catch (_: IllegalStateException) {
+                // Reader beim Kamerawechsel gerade geschlossen.
+            }
+        }, previewHandler)
+        preview = images
+        return listOf(opened.surface, images.surface)
+    }
+
+    private fun openJpeg(info: CameraCharacteristics): List<Surface> {
+        val size = chooseCameraSize(cameraSizes(info), height)
+            ?: throw IllegalStateException("No camera size")
+        frameSize = Size(size.first, size.second)
+        maxFps = if (fastEnough(info, null)) 60 else 30
+        fps = settings.fps.coerceAtMost(maxFps)
+        val images = ImageReader.newInstance(size.first, size.second, ImageFormat.YUV_420_888, 3)
+        images.setOnImageAvailableListener({ source ->
+            try {
+                source.acquireLatestImage()?.use(::sendJpeg)
+            } catch (_: IllegalStateException) {
+                // Reader beim Kamerawechsel gerade geschlossen.
+            }
+        }, handler)
+        reader = images
+        return listOf(images.surface)
+    }
+
+    /** Schafft die Kamera [frameSize] mit 60 Bildern? [target]: wohin sie malt, `null` = [ImageReader] in YUV. */
+    private fun fastEnough(info: CameraCharacteristics, target: Class<*>?): Boolean {
+        val streams = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return false
+        // 0: das Handy nennt keine Dauer.
+        val frameNanos = if (target == null) {
+            streams.getOutputMinFrameDuration(ImageFormat.YUV_420_888, frameSize)
+        } else {
+            streams.getOutputMinFrameDuration(target, frameSize)
+        }
+        return fpsRanges().any { it.second >= 60 } && frameNanos <= 17_000_000L
+    }
+
+    private fun resetFlow() {
+        val name = codec ?: return
+        val bitrate = videoBitrate(name, frameSize.width, frameSize.height, fps, settings.quality)
+        flow = CameraFlow(bitrate)
+        encoder?.setBitrate(bitrate)
+    }
+
     @Suppress("DEPRECATION") // Der Nachfolger SessionConfiguration braucht API 28.
-    private fun startCapture(device: CameraDevice, images: ImageReader) {
-        device.createCaptureSession(listOf(images.surface), object : CameraCaptureSession.StateCallback() {
+    private fun startCapture(device: CameraDevice, surfaces: List<Surface>) {
+        device.createCaptureSession(surfaces, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(configured: CameraCaptureSession) {
                 if (closed || camera !== device) return
                 session = configured
                 run {
                     if (camera !== device) return@run
                     request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                        addTarget(images.surface)
-                        set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                        surfaces.forEach(::addTarget)
                     }
                     applyRequest()
                     onEvent(describe())
+                    encoder?.let(::watch)
                 }
             }
 
             override fun onConfigureFailed(configured: CameraCaptureSession) {
-                if (camera === device) close("camera-failed")
+                if (camera !== device) return
+                when {
+                    // Nicht jedes Handy kann neben einem grossen Video noch eine Vorschau.
+                    surfaces.size > 1 -> run {
+                        if (camera !== device) return@run
+                        preview?.close()
+                        preview = null
+                        startCapture(device, surfaces.take(1))
+                    }
+                    encoder != null -> run { if (camera === device) fallBackToJpeg() }
+                    else -> close("camera-failed")
+                }
             }
         }, handler)
+    }
+
+    /** Ein Encoder, der gar nichts liefert, meldet das nicht. */
+    private fun watch(started: CameraVideoEncoder) {
+        encoding = false
+        handler.postDelayed({
+            run { if (encoder === started && !encoding) fallBackToJpeg() }
+        }, ENCODER_TIMEOUT_MS)
     }
 
     /** Was die offene Kamera kann; danach richtet sich der Tab "Webcam". */
@@ -256,7 +435,34 @@ internal class NativeCameraStreamer(
             .put("whiteBalances", JSONArray(whiteBalances()))
             .put("lock", characteristics?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true)
             .put("maxHeight", characteristics?.let(::cameraSizes)?.maxOfOrNull { it.second } ?: 720)
+            .put("heights", JSONArray(characteristics?.let(::heights).orEmpty()))
             .put("maxFps", maxFps)
+            .put("manualFocus", nearestFocus() > 0f)
+            .put("stabilization", canStabilize())
+            .put("antiFlicker", JSONArray(antiFlickerModes()))
+            .put("adjust", true)
+    }
+
+    /** Alles bis 1080p rechnet der PC notfalls um; darueber zaehlt nur, was die Kamera wirklich liefert. */
+    private fun heights(info: CameraCharacteristics): List<Int> {
+        val offered = settings.codecs
+        val sizes = videoSizes(info).filter { chooseCodec(it, offered, CameraVideoEncoder::supports) != null }
+        if (sizes.isEmpty()) {
+            val max = cameraSizes(info).maxOfOrNull { it.second } ?: return emptyList()
+            return CAMERA_HEIGHTS.filter { it <= minOf(max, MAX_JPEG_HEIGHT) }
+        }
+        val max = sizes.maxOf { it.second }
+        return CAMERA_HEIGHTS.filter { it <= max && (it <= 1080 || sizes.contains(it * 16 / 9 to it)) }
+    }
+
+    private fun chooseVideo(
+        info: CameraCharacteristics,
+        height: Int,
+        offered: List<String>,
+    ): Pair<Pair<Int, Int>, String>? {
+        val sizes = videoSizes(info).filter { chooseCodec(it, offered, CameraVideoEncoder::supports) != null }
+        val size = chooseCameraSize(sizes, height) ?: return null
+        return chooseCodec(size, offered, CameraVideoEncoder::supports)?.let { size to it }
     }
 
     /** Alle Linsen, die Android einzeln freigibt; die erste je Seite ist die Hauptkamera. */
@@ -296,6 +502,31 @@ internal class NativeCameraStreamer(
             .orEmpty()
             .map { it.width to it.height }
 
+    private fun videoSizes(info: CameraCharacteristics): List<Pair<Int, Int>> =
+        info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(MediaCodec::class.java)
+            .orEmpty()
+            .map { it.width to it.height }
+
+    /** In Dioptrien; 0: Fixfokus oder von Android nicht freigegeben. */
+    private fun nearestFocus(): Float {
+        val info = characteristics ?: return 0f
+        val manual = info.availableCaptureRequestKeys.contains(CaptureRequest.LENS_FOCUS_DISTANCE) &&
+            info.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+                ?.contains(CaptureRequest.CONTROL_AF_MODE_OFF) == true
+        return if (manual) info.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f else 0f
+    }
+
+    private fun canStabilize(): Boolean =
+        characteristics?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+            ?.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true
+
+    private fun antiFlickerModes(): List<String> {
+        val modes = characteristics?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES)
+            ?: return emptyList()
+        return ANTI_FLICKER.filterValues(modes::contains).keys.toList()
+    }
+
     private fun fpsRanges(): List<Pair<Int, Int>> =
         characteristics?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
             .orEmpty()
@@ -333,7 +564,7 @@ internal class NativeCameraStreamer(
             CaptureRequest.FLASH_MODE,
             if (settings.torch) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
         )
-        chooseFpsRange(fpsRanges(), settings.fps)?.let {
+        chooseFpsRange(fpsRanges(), fps)?.let {
             builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(it.first, it.second))
         }
         val step = exposureStep()
@@ -345,6 +576,27 @@ internal class NativeCameraStreamer(
         builder.set(CaptureRequest.CONTROL_AWB_MODE, balance ?: CaptureRequest.CONTROL_AWB_MODE_AUTO)
         builder.set(CaptureRequest.CONTROL_AE_LOCK, settings.locked)
         builder.set(CaptureRequest.CONTROL_AWB_LOCK, settings.locked)
+        val nearest = nearestFocus()
+        if (settings.focus in 0..100 && nearest > 0f) {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, nearest * settings.focus / 100)
+        } else {
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+        }
+        if (canStabilize()) {
+            // Manche Handys schalten sie sonst von selbst ein, und sie haelt Bilder zurueck.
+            builder.set(
+                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                if (settings.stabilize) {
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                } else {
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                },
+            )
+        }
+        settings.antiFlicker.takeIf(antiFlickerModes()::contains)?.let(ANTI_FLICKER::get)?.let {
+            builder.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, it)
+        }
         applyZoom(builder)
         session?.setRepeatingRequest(builder.build(), null, handler)
     }
@@ -366,33 +618,52 @@ internal class NativeCameraStreamer(
         }
     }
 
-    private fun send(image: Image) {
+    private fun sendVideo(data: ByteArray, keyFrame: Boolean) {
+        encoding = true
+        val target = socket ?: return
+        val pacing = flow ?: return
+        if (closed) return
+        val before = pacing.bitrate
+        val step = pacing.next(target.queueSize(), keyFrame, System.nanoTime())
+        if (pacing.bitrate != before) encoder?.setBitrate(pacing.bitrate)
+        if (step == CameraFlow.Step.DROP_AND_REQUEST_KEY) encoder?.requestKeyFrame()
+        if (step != CameraFlow.Step.SEND) return
+        target.send((pictureHeader(turns(), settings, keyFrame) + data).toByteString())
+        countFrame()
+        // Ohne Vorschau erfaehrt die Seite wenigstens Groesse und Bildrate.
+        if (preview == null && previewDue()) sendPreview(null, turns())
+    }
+
+    private fun sendJpeg(image: Image) {
         val target = socket ?: return
         // Bei Rueckstau im Netz Bild verwerfen statt Verzoegerung aufzustauen.
-        if (closed || target.queueSize() > MAX_QUEUE_BYTES * settings.height / 720) return
+        if (closed || target.queueSize() > MAX_QUEUE_BYTES * image.height / 720) return
         // Nicht jede Kamera kann die gewaehlte Bildrate selbst, dann faellt hier jedes ueberzaehlige Bild weg.
         val interval = 1_000_000_000L / settings.fps
         if (image.timestamp < nextFrameAt - interval / 4) return
         nextFrameAt = maxOf(nextFrameAt + interval, image.timestamp + interval / 2)
 
-        val turns = cameraQuarterTurns(
-            characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0,
-            deviceDegrees,
-            characteristics?.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT,
-        )
-        val planes = image.planes
-        val nv21 = yuvToNv21(
-            image.width,
-            image.height,
-            planes.map { Yuv420Plane(it.buffer, it.rowStride, it.pixelStride) },
-        )
-        val message = ByteArrayOutputStream(nv21.size / 8)
-        message.write(if (settings.mirror) turns + 4 else turns)
-        YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
-            .compressToJpeg(Rect(0, 0, image.width, image.height), settings.quality, message)
-        val bytes = message.toByteArray()
+        val turns = turns()
+        val header = pictureHeader(turns, settings, keyFrame = false)
+        val bytes = encodeJpeg(image, settings.quality, header)
         target.send(bytes.toByteString())
+        countFrame()
+        if (previewDue() && previewBusy.compareAndSet(false, true)) {
+            val width = image.width
+            previewHandler.post {
+                sendPreview(shrink(bytes, header.size, width), turns)
+                previewBusy.set(false)
+            }
+        }
+    }
 
+    private fun turns(): Int = cameraQuarterTurns(
+        characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0,
+        deviceDegrees,
+        characteristics?.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT,
+    )
+
+    private fun countFrame() {
         val now = System.nanoTime()
         rateFrames++
         if (now - rateSince >= 1_000_000_000L) {
@@ -400,24 +671,44 @@ internal class NativeCameraStreamer(
             rateSince = now
             rateFrames = 0
         }
-        if (now - lastPreviewAt >= PREVIEW_INTERVAL_NS) {
-            lastPreviewAt = now
-            onEvent(
-                JSONObject()
-                    .put("type", "preview")
-                    .put("turns", turns)
-                    .put("width", image.width)
-                    .put("height", image.height)
-                    .put("fps", rate)
-                    .put("data", Base64.encodeToString(preview(bytes, image.width), Base64.NO_WRAP)),
-            )
-        }
     }
 
-    /** Verkleinert: ein Bild in 1080p waere als Text fuer das WebView mehrere hundert KB gross. */
-    private fun preview(message: ByteArray, width: Int): ByteArray {
+    private fun previewDue(): Boolean {
+        val now = System.nanoTime()
+        if (now - lastPreviewAt < PREVIEW_INTERVAL_NS) return false
+        lastPreviewAt = now
+        return true
+    }
+
+    private fun sendPreview(jpeg: ByteArray?, turns: Int) {
+        val event = JSONObject()
+            .put("type", "preview")
+            .put("turns", turns)
+            .put("width", frameSize.width)
+            .put("height", frameSize.height)
+            .put("fps", rate)
+            .put("codec", codec ?: "jpeg")
+        if (jpeg != null) event.put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+        onEvent(event)
+    }
+
+    private fun encodeJpeg(image: Image, quality: Int, header: ByteArray): ByteArray {
+        val nv21 = yuvToNv21(
+            image.width,
+            image.height,
+            image.planes.map { Yuv420Plane(it.buffer, it.rowStride, it.pixelStride) },
+        )
+        val message = ByteArrayOutputStream(nv21.size / 8)
+        message.write(header)
+        YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
+            .compressToJpeg(Rect(0, 0, image.width, image.height), quality, message)
+        return message.toByteArray()
+    }
+
+    /** Ein Bild in 1080p waere als Text fuer das WebView mehrere hundert KB gross. */
+    private fun shrink(message: ByteArray, offset: Int, width: Int): ByteArray? {
         val options = BitmapFactory.Options().apply { inSampleSize = (width / PREVIEW_WIDTH).coerceAtLeast(1) }
-        val bitmap = BitmapFactory.decodeByteArray(message, 1, message.size - 1, options) ?: return ByteArray(0)
+        val bitmap = BitmapFactory.decodeByteArray(message, offset, message.size - offset, options) ?: return null
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, PREVIEW_QUALITY, out)
         bitmap.recycle()
@@ -425,6 +716,7 @@ internal class NativeCameraStreamer(
     }
 
     private fun closeCamera() {
+        opening++
         val device = camera
         camera = null
         session = null
@@ -432,16 +724,43 @@ internal class NativeCameraStreamer(
         device?.close()
         reader?.close()
         reader = null
+        preview?.close()
+        preview = null
+        encoder?.release()
+        encoder = null
     }
 
     private companion object {
         const val MAX_QUEUE_BYTES = 300_000L
+        /** Mehr schafft das Handy in Einzelbildern nicht fluessig. */
+        const val MAX_JPEG_HEIGHT = 1080
+        /** WebSocket-Code des Servers fuer ein Bild, das er nicht dekodieren kann. */
+        const val UNREADABLE_DATA = 1007
+        const val ENCODER_TIMEOUT_MS = 4_000L
         const val MAX_ZOOM = 8f
-        const val PREVIEW_INTERVAL_NS = 200_000_000L
+        const val PREVIEW_INTERVAL_NS = 150_000_000L
         const val PREVIEW_WIDTH = 640
+        const val PREVIEW_HEIGHT = 360
         const val PREVIEW_QUALITY = 70
     }
 }
+
+/** Wie CAMERA_HEIGHTS in client/src/app/remote/phone-camera.ts. */
+private val CAMERA_HEIGHTS = listOf(540, 720, 1080, 1440, 2160, 4320)
+
+private val ANTI_FLICKER = linkedMapOf(
+    "auto" to CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO,
+    "50" to CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_50HZ,
+    "60" to CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ,
+)
+
+@Suppress("DEPRECATION") // Bis Android 9 gibt es nur den alten Modus.
+private fun lowLatencyWifiMode(): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+    } else {
+        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+    }
 
 internal const val LENS_FRONT = "front"
 internal const val LENS_BACK = "back"
@@ -468,6 +787,16 @@ internal data class CameraSettings(
     val whiteBalance: String = "auto",
     val locked: Boolean = false,
     val mirror: Boolean = false,
+    /** Von -100 bis 100; der PC regelt das fertige Bild nach. */
+    val brightness: Int = 0,
+    val contrast: Int = 0,
+    val saturation: Int = 0,
+    /** 0 = weit weg bis 100 = ganz nah, sonst Autofokus. */
+    val focus: Int = -1,
+    val stabilize: Boolean = false,
+    val antiFlicker: String = "auto",
+    /** Videoformate, die der PC dekodieren kann; aeltere PCs nennen keine. */
+    val codecs: List<String> = emptyList(),
 ) {
     companion object {
         /** Unbekanntes und Unbrauchbares faellt auf die Vorgabe zurueck. */
@@ -475,7 +804,7 @@ internal data class CameraSettings(
             val value = runCatching { JSONObject(json) }.getOrNull() ?: return CameraSettings()
             return CameraSettings(
                 lens = value.optString("lens").ifEmpty { LENS_FRONT },
-                height = value.optInt("height").takeIf { it in listOf(540, 720, 1080) } ?: 720,
+                height = value.optInt("height").takeIf { it in CAMERA_HEIGHTS } ?: 720,
                 fps = value.optInt("fps").takeIf { it in listOf(15, 24, 30, 60) } ?: 30,
                 quality = value.optInt("quality", 80).coerceIn(30, 95),
                 zoom = value.optDouble("zoom", 1.0).toFloat(),
@@ -484,6 +813,15 @@ internal data class CameraSettings(
                 whiteBalance = value.optString("whiteBalance"),
                 locked = value.optBoolean("locked"),
                 mirror = value.optBoolean("mirror"),
+                brightness = value.optInt("brightness").coerceIn(-100, 100),
+                contrast = value.optInt("contrast").coerceIn(-100, 100),
+                saturation = value.optInt("saturation").coerceIn(-100, 100),
+                focus = value.optInt("focus", -1),
+                stabilize = value.optBoolean("stabilize"),
+                antiFlicker = value.optString("antiFlicker", "auto"),
+                codecs = value.optJSONArray("codecs")
+                    ?.let { list -> List(list.length()) { list.optString(it) } }
+                    .orEmpty(),
             )
         }
     }
@@ -517,17 +855,27 @@ internal fun chooseFpsRange(ranges: List<Pair<Int, Int>>, wanted: Int): Pair<Int
 }
 
 /** OkHttp macht aus http(s) selbst ws(s). */
-internal fun cameraUrl(origin: String, settings: CameraSettings): HttpUrl? =
+internal fun cameraUrl(origin: String, height: Int, fps: Int, codec: String?): HttpUrl? =
     origin.toHttpUrlOrNull()?.newBuilder()
         ?.encodedPath("/camera/ws")
-        ?.query("height=${settings.height}&fps=${settings.fps}")
+        ?.query("height=$height&fps=$fps" + if (codec == null) "" else "&codec=$codec")
         ?.build()
 
-/** [wantedHeight] in 16:9 oder die naechstliegende 16:9-Groesse, sonst irgendeine nahe daran. */
+/**
+ * Kopf jeder Nachricht (CameraPicture.Read im Server): so viele Vierteldrehungen im Uhrzeigersinn braucht das
+ * Bild, bis es aufrecht steht, +4 gespiegelt, +8 es folgen drei Bytes mit den Reglern, +16 Schluesselbild.
+ */
+internal fun pictureHeader(turns: Int, settings: CameraSettings, keyFrame: Boolean): ByteArray {
+    val levels = listOf(settings.brightness, settings.contrast, settings.saturation)
+    val adjusted = levels.any { it != 0 }
+    val flags = turns + (if (settings.mirror) 4 else 0) + (if (adjusted) 8 else 0) + if (keyFrame) 16 else 0
+    return byteArrayOf(flags.toByte()) + if (adjusted) levels.map(Int::toByte) else emptyList()
+}
+
+/** [wantedHeight] in 16:9 oder die naechstliegende 16:9-Groesse; nur ohne eine solche irgendeine nahe daran. */
 internal fun chooseCameraSize(sizes: List<Pair<Int, Int>>, wantedHeight: Int): Pair<Int, Int>? =
-    sizes.minByOrNull { (width, height) ->
-        abs(width - wantedHeight * 16 / 9) + abs(height - wantedHeight) + if (width * 9 == height * 16) 0 else 400
-    }
+    sizes.filter { (width, height) -> width * 9 == height * 16 }.ifEmpty { sizes }
+        .minByOrNull { (width, height) -> abs(width - wantedHeight * 16 / 9) + abs(height - wantedHeight) }
 
 /** Wie im Beispiel zu CaptureRequest.JPEG_ORIENTATION. */
 internal fun cameraQuarterTurns(sensorDegrees: Int, deviceDegrees: Int, front: Boolean): Int =

@@ -4,11 +4,14 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import java.net.InetAddress
+import java.net.Socket
 import java.net.URLEncoder
 import java.security.cert.X509Certificate
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.SocketFactory
 import kotlin.math.min
 import kotlin.math.sqrt
 import okhttp3.OkHttpClient
@@ -304,6 +307,7 @@ internal fun streamHttpClient(ca: X509Certificate?): OkHttpClient = OkHttpClient
     .connectTimeout(5, TimeUnit.SECONDS)
     .readTimeout(0, TimeUnit.MILLISECONDS)
     .pingInterval(15, TimeUnit.SECONDS)
+    .socketFactory(StreamSocketFactory)
     .apply {
         ca?.let { pinned ->
             sslSocketFactory(
@@ -313,6 +317,29 @@ internal fun streamHttpClient(ca: X509Certificate?): OkHttpClient = OkHttpClient
         }
     }
     .build()
+
+/** Kleine Nachrichten gehen sofort raus, und im Betriebssystem staut sich wenig: dort zaehlt es niemand mit. */
+private object StreamSocketFactory : SocketFactory() {
+    private const val SEND_BUFFER_BYTES = 256 * 1024
+    private val sockets = SocketFactory.getDefault()
+
+    private fun Socket.tuned() = apply {
+        tcpNoDelay = true
+        sendBufferSize = SEND_BUFFER_BYTES
+    }
+
+    override fun createSocket(): Socket = sockets.createSocket().tuned()
+
+    override fun createSocket(host: String, port: Int): Socket = sockets.createSocket(host, port).tuned()
+
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        sockets.createSocket(host, port, localHost, localPort).tuned()
+
+    override fun createSocket(host: InetAddress, port: Int): Socket = sockets.createSocket(host, port).tuned()
+
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+        sockets.createSocket(address, port, localAddress, localPort).tuned()
+}
 
 internal fun microphoneCandidateRates(requested: Int): List<Int> {
     val clamped = requested.coerceIn(8000, 96000)

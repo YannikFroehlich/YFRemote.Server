@@ -1,7 +1,8 @@
 import { InjectionToken } from '@angular/core';
 
 /** Spielt den H.264-Strom von `GET /screen/video` in `video` ab, bis er endet oder `signal`
- *  abbricht; `onFrame` meldet jedes angekommene Bild. In Tests durch eine Attrappe ersetzt. */
+ *  abbricht; `onFrame` meldet jedes angekommene Bild. `live` zieht beim Zeichnen die geringste
+ *  Verzoegerung einem ruhigen Bild vor. In Tests durch eine Attrappe ersetzt. */
 export interface ScreenVideoPlayer {
   play(
     body: ReadableStream<Uint8Array<ArrayBuffer>>,
@@ -9,6 +10,7 @@ export interface ScreenVideoPlayer {
     codec: string,
     signal: AbortSignal,
     onFrame: () => void,
+    live?: boolean,
   ): Promise<void>;
 }
 
@@ -56,8 +58,8 @@ export const SCREEN_VIDEO_PLAYER = new InjectionToken<ScreenVideoPlayer | null>(
       const Source = findMediaSource(globalThis);
       return Source
         ? {
-            play: (body, video, codec, signal, onFrame) =>
-              playFmp4Stream(Source, body, video, codec, signal, onFrame),
+            play: (body, video, codec, signal, onFrame, live) =>
+              playFmp4Stream(Source, body, video, codec, signal, onFrame, live),
           }
         : null;
     },
@@ -85,11 +87,20 @@ export function findMediaSource(scope: object): MediaSourceConstructor | null {
 }
 
 // Der Server zaehlt jedes Bild als 1/60 s Videozeit, egal wie selten es kommt. Kommen Bilder
-// langsamer, wartet das Video am Pufferende und zeigt jedes sofort; liegt mehr vor (Stau),
-// holt es schnell auf und springt frueh ans Live-Ende fuer geringe Zeichenlatenz.
-const CATCH_UP_SECONDS = 0.035;
-const JUMP_SECONDS = 0.2;
-const LIVE_EDGE_SECONDS = 0.01;
+// langsamer, wartet das Video am Pufferende und zeigt jedes sofort; liegt mehr vor (Stau), holt es
+// auf und springt notfalls ans Live-Ende. Das WLAN liefert nie ganz gleichmaessig: `smooth` haelt
+// darum rund 0,1 s Reserve und holt kleine Rueckstaende unmerklich auf. `live` spart diese Reserve
+// fuer das Zeichnen und nimmt Ruckler in Kauf.
+interface Pacing {
+  /** Abstand zum Live-Ende nach einem Sprung. */
+  readonly edge: number;
+  readonly catchUp: number;
+  readonly fastCatchUp: number;
+  readonly jump: number;
+}
+const SMOOTH: Pacing = { edge: 0.1, catchUp: 0.1, fastCatchUp: 0.3, jump: 1 };
+const LIVE: Pacing = { edge: 0.01, catchUp: 0.035, fastCatchUp: 0.035, jump: 0.2 };
+const GENTLE_RATE = 1.1;
 // Alten Puffer verwerfen, sonst laeuft der Speicher des Browsers voll. Der Server setzt alle
 // 2 s Videozeit ein Schluesselbild, bis dahin darf der Browser loeschen.
 const KEEP_SECONDS = 10;
@@ -437,7 +448,9 @@ async function playFmp4Stream(
   codec: string,
   signal: AbortSignal,
   onFrame: () => void,
+  live = false,
 ): Promise<void> {
+  const pacing = live ? LIVE : SMOOTH;
   // ManagedMediaSource oeffnet sonst nicht: Safari verlangt dafuer eine AirPlay-Quelle oder diese
   // Absage. AirPlay ergibt fuer einen Live-Strom aus dem LAN ohnehin keinen Sinn.
   video.disableRemotePlayback = true;
@@ -466,16 +479,16 @@ async function playFmp4Stream(
       const end = buffer.buffered.end(buffer.buffered.length - 1);
       if (!started) {
         started = true;
-        video.currentTime = Math.max(start, end - LIVE_EDGE_SECONDS);
+        video.currentTime = Math.max(start, end - pacing.edge);
       }
 
       onFrame();
       // Auch negativ: ohne Darstellung (verdecktes Fenster) laeuft die Uhr dem Puffer davon.
       const lag = end - video.currentTime;
-      if (Math.abs(lag) > JUMP_SECONDS) {
-        video.currentTime = Math.max(start, end - LIVE_EDGE_SECONDS);
+      if (Math.abs(lag) > pacing.jump) {
+        video.currentTime = Math.max(start, end - pacing.edge);
       }
-      video.playbackRate = lag > CATCH_UP_SECONDS ? 2 : 1;
+      video.playbackRate = lag > pacing.fastCatchUp ? 2 : lag > pacing.catchUp ? GENTLE_RATE : 1;
       if (video.paused) {
         void video.play().catch(() => undefined);
       }

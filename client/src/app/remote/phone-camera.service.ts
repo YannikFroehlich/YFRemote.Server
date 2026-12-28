@@ -1,5 +1,6 @@
 import { inject, Injectable, InjectionToken, signal } from '@angular/core';
 import {
+  AUTO_FOCUS,
   parseStoredCameraSettings,
   PhoneCameraCapabilities,
   PhoneCameraRate,
@@ -27,6 +28,9 @@ const ERROR_CODES = new Set([
   'https-required',
 ]);
 
+/** Was nur zur Linse und zum Moment passt. */
+const MOMENTARY = { torch: false, zoom: 1, locked: false, focus: AUTO_FOCUS } as const;
+
 /** Handy als Webcam. Lebt ueber den Tab hinaus: man will nebenbei weiter steuern. */
 @Injectable({ providedIn: 'root' })
 export class PhoneCameraService {
@@ -35,6 +39,7 @@ export class PhoneCameraService {
   private readonly storage = inject(REMOTE_STORAGE);
   private session: PhoneCameraSession | null = null;
   private starting: AbortController | null = null;
+  private codecs: readonly string[] = [];
   /** Zaehlt Starts und Stopps, damit ein spaet fertiger Start nach "Stopp" nicht weiterlaeuft. */
   private run = 0;
 
@@ -64,6 +69,7 @@ export class PhoneCameraService {
       this.close(status.available ? 'camera-busy' : 'camera-missing');
       return;
     }
+    this.codecs = status?.codecs ?? [];
     await this.open();
   }
 
@@ -71,8 +77,8 @@ export class PhoneCameraService {
     const previous = this.settings();
     const next: PhoneCameraSettings = {
       ...previous,
-      // Licht und Zoom der alten Linse passen selten zur neuen.
-      ...(change.lens === undefined ? {} : { torch: false, zoom: 1, locked: false }),
+      // Licht, Zoom und Schaerfe der alten Linse passen selten zur neuen.
+      ...(change.lens === undefined ? {} : MOMENTARY),
       ...change,
     };
     this.settings.set(next);
@@ -127,6 +133,7 @@ export class PhoneCameraService {
           onClose: current((reason) => this.close(reason)),
         },
         starting.signal,
+        this.codecs,
       );
       if (run !== this.run) {
         session.stop();
@@ -166,6 +173,6 @@ export class PhoneCameraService {
     this.stream.set(null);
     this.preview.set(null);
     this.rate.set(null);
-    this.settings.update((settings) => ({ ...settings, torch: false, zoom: 1, locked: false }));
+    this.settings.update((settings) => ({ ...settings, ...MOMENTARY }));
   }
 }

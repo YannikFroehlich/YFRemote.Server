@@ -84,6 +84,7 @@ describe('DrawingTabletComponent', () => {
     const tabletPressureCurve = signal<PressureCurve>('linear');
     const tabletBarrelEraser = signal(false);
     const tabletFingerTouch = signal(false);
+    const tabletQuickButtons = signal(false);
     const screenAvailable = signal(options?.screenAvailable ?? true);
     const sendAction = vi.fn();
     const readScreen = vi.fn(
@@ -114,6 +115,8 @@ describe('DrawingTabletComponent', () => {
             saveTabletBarrelEraser: (enabled: boolean) => tabletBarrelEraser.set(enabled),
             tabletFingerTouch,
             saveTabletFingerTouch: (enabled: boolean) => tabletFingerTouch.set(enabled),
+            tabletQuickButtons,
+            saveTabletQuickButtons: (enabled: boolean) => tabletQuickButtons.set(enabled),
             scrollSpeed: signal(1),
             invertScroll: signal(false),
             readScreen,
@@ -373,8 +376,8 @@ describe('DrawingTabletComponent', () => {
     expect(call.pen.pressure).toBeCloseTo(Math.pow(0.5, 0.65), 4);
   });
 
-  it('ignores single-finger palm touch by default and sends undo/redo shortcuts', async () => {
-    const { element, stage, sendAction } = await setup({ showScreen: false });
+  it('ignores single-finger palm touch by default', async () => {
+    const { stage, sendAction } = await setup({ showScreen: false });
 
     stage.dispatchEvent(
       pointerEvent('pointerdown', {
@@ -404,10 +407,37 @@ describe('DrawingTabletComponent', () => {
       }),
     );
     expect(sendAction).not.toHaveBeenCalled();
+  });
 
+  it('shows undo, redo and eraser only when asked to', async () => {
+    const { fixture, element, stage, sendAction } = await setup({ showScreen: false });
+    const button = (label: string) =>
+      element.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+    const toggle = () => {
+      button('Zeichen-Tasten')!.click();
+      fixture.detectChanges();
+    };
+    expect(button('Rückgängig')).toBeNull();
+    expect(button('Radierer')).toBeNull();
+
+    toggle();
+    button('Radierer')!.click();
     (element.querySelector('[aria-label="Rückgängig"]') as HTMLButtonElement).click();
     (element.querySelector('[aria-label="Wiederholen"]') as HTMLButtonElement).click();
     expect(sendAction).toHaveBeenNthCalledWith(1, { type: 'hotkey', keys: ['CTRL', 'Z'] });
     expect(sendAction).toHaveBeenNthCalledWith(2, { type: 'redo' });
+
+    // Der Radierer darf nicht ohne sichtbaren Knopf an bleiben.
+    toggle();
+    stage.dispatchEvent(
+      pointerEvent('pointerdown', {
+        pointerType: 'pen',
+        clientX: 160,
+        clientY: 90,
+        buttons: 1,
+        pressure: 0.5,
+      }),
+    );
+    expect(sendAction.mock.calls.at(-1)?.[0].pen.eraser).toBe(false);
   });
 });

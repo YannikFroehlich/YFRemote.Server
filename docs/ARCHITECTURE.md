@@ -118,13 +118,17 @@ feature.
   permission check. The list also carries each last run and the paired devices for the trigger's select.
   `PUT` creates or replaces (64 KB, `413` above; `400` with `error` for an invalid one), `DELETE`
   answers `404` for an unknown id.
-- `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use);
-  `/camera/ws?height=&fps=` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
-  one byte with the clockwise quarter turns (plus 4 for mirrored), then a JPEG (at most 4 MB and 4096
-  pixels per side). `height` is 540, 720 or 1080, `fps` 15, 24, 30 or 60 (default 720 and 30, `400` for
-  anything else); they set the format other programs see and hold for the whole connection. Both
+- `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use), `codecs` (what
+  this PC decodes: `h264`, and `hevc` with the "HEVC Video Extensions" from the Store);
+  `/camera/ws?height=&fps=&codec=` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
+  a header (`CameraPicture.Read`), then the picture. The header is one byte: bits 0-1 clockwise quarter
+  turns, 4 mirrored, 8 three signed bytes follow (brightness, contrast, saturation, -100 to 100), 16 key
+  frame. The picture is a JPEG or, with `codec=h264|hevc`, one Annex B access unit; at most 24 MB and
+  8192 pixels per side. `height` is 540, 720, 1080, 1440, 2160 or 4320, `fps` 15, 24, 30 or 60 (default
+  720 and 30, `400` for anything else); they set the format other programs see and hold for the whole connection. Both
   need `Screen`, like `/microphone/*`, and exist where `/health` reports `camera: true` (Windows). `503`
-  with `camera-missing` or `camera-busy`; the socket closes with 1007 for anything that is not a JPEG.
+  with `camera-missing`, `camera-busy` or `codec-missing`; the socket closes with 1007 for a picture it
+  cannot decode.
 - `GET`/`PUT /layouts` (`LayoutEndpoints`, `LayoutStore`) → the button profiles that devices share,
   kept as the Client's export JSON in `layouts.json` next to `devices.json` (1 MB, `204` while there is
   none). Both need every permission: macros may contain passwords, and a restricted device could
@@ -166,6 +170,17 @@ feature.
   first sends a 0-pixel mouse move through `WindowsInputSender` (the PowerToys trick); minimized
   windows are restored. Listing and switching back and forth were checked on the dev PC on
   2026-10-24.
+- `GET /monitors` (`WindowEndpoints`, same gate and `no-store` as `GET /windows`) →
+  `{ monitors: [{id,name,width,height,state,cloneOf}] }`, every connected monitor for the "PC" tab, `501`
+  without an `IDisplayService` (Linux). `state` is `primary`, `extend`, `clone` (then `cloneOf` names the
+  other one) or `off` (no size). `monitorMode` (`id`, `mode` with the same values, `monitor` for `clone`)
+  changes one of them. `WindowsDisplayService` reads and sets it with `QueryDisplayConfig` and
+  `SetDisplayConfig`; `DisplayTopology` works out the paths after Microsoft's "CCD example code" and is
+  tested on every platform. Two monitors duplicate each other when their sources lie at the same place, the
+  main monitor lies at 0,0. For extending and turning off, Windows is first asked for the arrangement it
+  last had with these monitors, which brings back position and refresh rate. The last monitor cannot be
+  turned off. The Windows CI only checks that Windows accepts the arrangement as read
+  (`SDC_VALIDATE`); actually switching several monitors is unverified.
 - `GET /brightness` (`WindowEndpoints`, same gate and `no-store` as `GET /windows`) →
   `{ monitors: [{id,brightness}] }` for the "PC" tab's sliders, `501` without an
   `IBrightnessService` (Linux). `WindowsBrightnessService` reads the built-in laptop panel through
@@ -285,14 +300,20 @@ feature.
   (`CreateSyntheticPointerDevice`/`InjectSyntheticPointerInput`, Windows 10 1809+): `INRANGE` plus
   `DOWN`/`UPDATE`/`UP` from the contact change, pressure 0-1024, tilt, `PEN_FLAG_BARREL`, and
   `PEN_FLAG_INVERTED`/`PEN_FLAG_ERASER` for the eraser; out of range is an `UPDATE` without
-  `INRANGE`. A held tip gets the same 100 ms keep-alive as the fingers (under PerMonitorV2 DPI
+  `INRANGE`. `PenStroke` turns the exact positions into whole pixels: with the tip down a point only
+  counts after 5 px, or after 2 px when it lies close to a pixel, because rounding 240 dense points a
+  second draws a slanted line as stairs; `UP` always repeats the position of the last `UPDATE`, which
+  Windows requires for touch. Two reports are at least 0.1 ms apart and `ERROR_NOT_READY` is retried;
+  on any other rejection the pen device is created anew and the point sent once more.
+  A held tip gets the same 100 ms keep-alive as the fingers (under PerMonitorV2 DPI
   awareness), and the `RemoteActionSession` takes the pen away when the connection ends. The `pen`
   action also accepts `penPoints` (up to 32 `PenState` entries per WebSocket message, applied in
   order via `ApplyPenBatch`) so the dedicated **Zeichentablett** tab (`DrawingTabletComponent`,
   shown when `/health` reports `touch: true`) can forward coalesced 120-240 Hz S-Pen samples in one
   frame without hitting the rate limit. The tab shows the live PC screen behind the drawing surface
   by default and lets the user toggle it off (`yfremote.tabletShowScreen`) for a zero-latency
-  aspect-locked dark drawing pad, alongside Undo/Redo/Eraser shortcuts, pressure curves
+  aspect-locked dark drawing pad, alongside Undo/Redo/Eraser shortcuts (only with
+  `yfremote.tabletQuickButtons`; the native activity keeps its own switch), pressure curves
   (`yfremote.tabletPressureCurve`), optional S-Pen side-button-as-eraser
   (`yfremote.tabletBarrelEraser`), and palm rejection with two-finger zoom/scroll
   (`yfremote.tabletFingerTouch`). In `RemoteWebActivity` on Android 14+, `isAutoHandwritingEnabled`
@@ -319,6 +340,14 @@ feature.
   retried as video. iPhone Safari has no MediaSource, only `ManagedMediaSource` (iOS 17.1+), which
   `findMediaSource` takes as the fallback; it only opens with `video.disableRemotePlayback = true`.
   That path is unverified on a real iPhone.
+  `playFmp4Stream` has two pacings: `SMOOTH` (screen tab) keeps about 0.1 s in the buffer, catches up
+  at 1.1x and jumps only after 1 s; `LIVE` (drawing tablet) stays at the live edge and accepts
+  stutter. Measured on 2026-12-28 in Chromium with simulated Wi-Fi stalls of 20-200 ms: 5 to 70
+  freezes over 45 ms per minute with `SMOOTH` against 115 to 171 with the live values, for about
+  0.07-0.1 s more delay. Over a real Wi-Fi it is unverified.
+  While the soft keyboard is open (`keyboardOpen`), special keys and the typed text stand above the
+  picture, and `focusTransform` (`screen-focus.ts`) zooms the picture to the last tapped spot; the
+  stream is fetched again in the matching width.
   `WindowsScreenCapture.Video.cs` runs on the duplication's own D3D11 device: copy of `Latest` into a
   GDI-compatible texture, cursor via `DrawCursor`, `ID3D11VideoProcessor` (BGRA to NV12 and scaling),
   hardware H.264 MFT of the same adapter (`Vortice.MediaFoundation`; async, event-driven; `ICodecAPI`
@@ -469,8 +498,14 @@ driver of its own. The layout (`OBSVirtualCamVideo`: 96-byte header, three NV12 
 frame header each) follows `shared/obs-shared-memory-queue` in obsproject/obs-studio. The picture
 keeps the 16:9 format chosen at the start (`VirtualCameraFormat`) with black bars, so a rotating phone
 never changes it. The filter shows its placeholder after ten identical reads, so the last picture is
-written again once 100 ms pass without a new one. Receiving and drawing run separately with room for one
-picture in between, so a slow PC skips pictures instead of falling behind. The memory exists only once per session: if OBS itself or another device uses it,
+written again once 100 ms pass without a new one. Receiving and drawing run separately. For JPEG there is
+room for one picture in between, so a slow PC skips pictures instead of falling behind. A video needs every
+picture decoded: eight may wait, only the newest is shown, and beyond that the phone feels the backlog.
+`WindowsVideoDecoder` uses the Media Foundation decoders in low-latency mode, on the CPU up to 1080p and
+above that on the graphics card, with the CPU as fallback. `Nv12Painter` turns, mirrors, fits and adjusts
+the decoded NV12 picture and converts BT.709 to the BT.601 that programs expect from a webcam; upright 4K
+took 12 to 15 ms on four cloud cores (2026-12-28). `WindowsVideoDecoderTests` decodes a short H.264 clip
+in the Windows CI; HEVC, the graphics card path and a real phone are unverified. The memory exists only once per session: if OBS itself or another device uses it,
 `OpenAsync` waits up to two seconds (a reader releases it late after a stop) and then answers
 `camera-busy`. The Client side is `PhoneCameraService` with `phone-camera.ts`; the stream goes on while
 the user switches tabs.

@@ -5,6 +5,7 @@ import {
   parseStoredCameraSettings,
   PhoneCameraCallbacks,
   PhoneCameraSettings,
+  pictureHeader,
   startPhoneCamera,
 } from './phone-camera';
 import { PHONE_CAMERA_STARTER, PhoneCameraService } from './phone-camera.service';
@@ -12,13 +13,19 @@ import { RemoteService } from './remote.service';
 import { REMOTE_STORAGE } from './remote-tokens';
 
 describe('PhoneCameraService', () => {
-  function setup(status: { available: boolean; active: boolean } | null) {
+  function setup(status: { available: boolean; active: boolean; codecs?: string[] } | null) {
     const session = { configure: vi.fn(), stop: vi.fn() };
     const stored = new Map<string, string>();
     let callbacks: PhoneCameraCallbacks | undefined;
     let resolve: () => void = () => undefined;
     const start = vi.fn(
-      (_url: string, _settings: PhoneCameraSettings, given: PhoneCameraCallbacks) => {
+      (
+        _url: string,
+        _settings: PhoneCameraSettings,
+        given: PhoneCameraCallbacks,
+        _cancel: AbortSignal,
+        _codecs?: readonly string[],
+      ) => {
         callbacks = given;
         return new Promise<typeof session>((done) => (resolve = () => done(session)));
       },
@@ -90,6 +97,7 @@ describe('PhoneCameraService', () => {
     const { camera, session, start, stored, callbacks, finish } = setup({
       available: true,
       active: false,
+      codecs: ['h264'],
     });
     camera.update({ mirror: true });
     expect(session.configure).not.toHaveBeenCalled();
@@ -124,6 +132,7 @@ describe('PhoneCameraService', () => {
     camera.update({ zoom: 2 });
     await camera.toggle();
     expect(camera.settings()).toMatchObject({ lens: '2', height: 1080, exposure: 1, zoom: 1 });
+    expect(start.mock.lastCall?.[4]).toEqual(['h264']);
     expect(parseStoredCameraSettings([...stored.values()][0])).toMatchObject({
       lens: '2',
       height: 1080,
@@ -166,11 +175,27 @@ describe('PhoneCameraService', () => {
     }
   });
 
+  it('tells the PC how to adjust the picture', () => {
+    expect([...pictureHeader(DEFAULT_CAMERA_SETTINGS)]).toEqual([0]);
+    expect([...pictureHeader({ ...DEFAULT_CAMERA_SETTINGS, mirror: true })]).toEqual([4]);
+    // Negative Werte als Zweierkomplement in einem Byte.
+    expect([
+      ...pictureHeader({
+        ...DEFAULT_CAMERA_SETTINGS,
+        mirror: true,
+        brightness: 100,
+        contrast: -50,
+      }),
+    ]).toEqual([12, 100, 206, 0]);
+  });
+
   it('drops unusable stored settings', () => {
     expect(parseStoredCameraSettings(null)).toEqual(DEFAULT_CAMERA_SETTINGS);
     expect(parseStoredCameraSettings('{kaputt')).toEqual(DEFAULT_CAMERA_SETTINGS);
     expect(
-      parseStoredCameraSettings('{"lens":7,"height":4320,"fps":"60","quality":1,"exposure":"x"}'),
+      parseStoredCameraSettings(
+        '{"lens":7,"height":4000,"fps":"60","quality":1,"exposure":"x","brightness":101,"focus":3}',
+      ),
     ).toEqual(DEFAULT_CAMERA_SETTINGS);
   });
 
@@ -201,19 +226,57 @@ describe('PhoneCameraService', () => {
         settings,
         callbacks,
         new AbortController().signal,
+        ['h264'],
       );
-      expect(bridge.startWith).toHaveBeenCalledWith('abc', JSON.stringify(settings));
+      expect(bridge.startWith).toHaveBeenCalledWith(
+        'abc',
+        JSON.stringify({ ...settings, codecs: ['h264'] }),
+      );
       expect(bridge.start).not.toHaveBeenCalled();
       const wide = { id: '2', front: false, kind: 'wide', degrees: 120 };
-      send({ type: 'started', lens: '2', lenses: [wide], minZoom: 0.5, maxZoom: 8, maxFps: 60 });
+      send({
+        type: 'started',
+        lens: '2',
+        lenses: [wide],
+        minZoom: 0.5,
+        maxZoom: 8,
+        maxFps: 60,
+        heights: [720, 1080, 2160],
+        adjust: true,
+        manualFocus: true,
+      });
       const session = await starting;
       expect(callbacks.onCapabilities).toHaveBeenCalledWith(
-        expect.objectContaining({ lens: '2', lenses: [wide], minZoom: 0.5, outdatedApp: false }),
+        expect.objectContaining({
+          lens: '2',
+          lenses: [wide],
+          minZoom: 0.5,
+          heights: [720, 1080, 2160],
+          adjust: true,
+          manualFocus: true,
+          outdatedApp: false,
+        }),
       );
       send({ type: 'preview', data: 'AAAA', turns: 1, width: 1920, height: 1080, fps: 29 });
-      expect(callbacks.onRate).toHaveBeenCalledWith({ width: 1920, height: 1080, fps: 29 });
+      expect(callbacks.onRate).toHaveBeenCalledWith({
+        width: 1920,
+        height: 1080,
+        fps: 29,
+        codec: 'jpeg',
+      });
+      // Ohne Vorschau kommt nur die Bildrate.
+      send({ type: 'preview', turns: 0, width: 7680, height: 4320, fps: 24, codec: 'hevc' });
+      expect(callbacks.onPreview).toHaveBeenCalledOnce();
+      expect(callbacks.onRate).toHaveBeenLastCalledWith({
+        width: 7680,
+        height: 4320,
+        fps: 24,
+        codec: 'hevc',
+      });
       session.configure({ ...settings, exposure: 1 });
-      expect(bridge.configure).toHaveBeenCalledWith(JSON.stringify({ ...settings, exposure: 1 }));
+      expect(bridge.configure).toHaveBeenCalledWith(
+        JSON.stringify({ ...settings, exposure: 1, codecs: ['h264'] }),
+      );
     } finally {
       vi.unstubAllGlobals();
     }

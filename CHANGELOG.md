@@ -21,6 +21,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+## [2.94.0] - 2026-12-28
+
 ### Added
 
 - "PC" tab: with two or more monitors, "Controls" lists each one with its name and resolution, like the

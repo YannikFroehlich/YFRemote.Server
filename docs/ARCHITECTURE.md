@@ -118,13 +118,17 @@ feature.
   permission check. The list also carries each last run and the paired devices for the trigger's select.
   `PUT` creates or replaces (64 KB, `413` above; `400` with `error` for an invalid one), `DELETE`
   answers `404` for an unknown id.
-- `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use);
-  `/camera/ws?height=&fps=` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
-  one byte with the clockwise quarter turns (plus 4 for mirrored), then a JPEG (at most 4 MB and 4096
-  pixels per side). `height` is 540, 720 or 1080, `fps` 15, 24, 30 or 60 (default 720 and 30, `400` for
-  anything else); they set the format other programs see and hold for the whole connection. Both
+- `GET /camera/status` → `available` (OBS Virtual Camera installed), `active` (in use), `codecs` (what
+  this PC decodes: `h264`, and `hevc` with the "HEVC Video Extensions" from the Store);
+  `/camera/ws?height=&fps=&codec=` (`CameraEndpoints`, token in `?token=` or, from the Android app, as `Bearer`) takes the phone's camera pictures, one binary message each:
+  a header (`CameraPicture.Read`), then the picture. The header is one byte: bits 0-1 clockwise quarter
+  turns, 4 mirrored, 8 three signed bytes follow (brightness, contrast, saturation, -100 to 100), 16 key
+  frame. The picture is a JPEG or, with `codec=h264|hevc`, one Annex B access unit; at most 24 MB and
+  8192 pixels per side. `height` is 540, 720, 1080, 1440, 2160 or 4320, `fps` 15, 24, 30 or 60 (default
+  720 and 30, `400` for anything else); they set the format other programs see and hold for the whole connection. Both
   need `Screen`, like `/microphone/*`, and exist where `/health` reports `camera: true` (Windows). `503`
-  with `camera-missing` or `camera-busy`; the socket closes with 1007 for anything that is not a JPEG.
+  with `camera-missing`, `camera-busy` or `codec-missing`; the socket closes with 1007 for a picture it
+  cannot decode.
 - `GET`/`PUT /layouts` (`LayoutEndpoints`, `LayoutStore`) → the button profiles that devices share,
   kept as the Client's export JSON in `layouts.json` next to `devices.json` (1 MB, `204` while there is
   none). Both need every permission: macros may contain passwords, and a restricted device could
@@ -483,8 +487,14 @@ driver of its own. The layout (`OBSVirtualCamVideo`: 96-byte header, three NV12 
 frame header each) follows `shared/obs-shared-memory-queue` in obsproject/obs-studio. The picture
 keeps the 16:9 format chosen at the start (`VirtualCameraFormat`) with black bars, so a rotating phone
 never changes it. The filter shows its placeholder after ten identical reads, so the last picture is
-written again once 100 ms pass without a new one. Receiving and drawing run separately with room for one
-picture in between, so a slow PC skips pictures instead of falling behind. The memory exists only once per session: if OBS itself or another device uses it,
+written again once 100 ms pass without a new one. Receiving and drawing run separately. For JPEG there is
+room for one picture in between, so a slow PC skips pictures instead of falling behind. A video needs every
+picture decoded: eight may wait, only the newest is shown, and beyond that the phone feels the backlog.
+`WindowsVideoDecoder` uses the Media Foundation decoders in low-latency mode, on the CPU up to 1080p and
+above that on the graphics card, with the CPU as fallback. `Nv12Painter` turns, mirrors, fits and adjusts
+the decoded NV12 picture and converts BT.709 to the BT.601 that programs expect from a webcam; upright 4K
+took 12 to 15 ms on four cloud cores (2026-12-28). `WindowsVideoDecoderTests` decodes a short H.264 clip
+in the Windows CI; HEVC, the graphics card path and a real phone are unverified. The memory exists only once per session: if OBS itself or another device uses it,
 `OpenAsync` waits up to two seconds (a reader releases it late after a stop) and then answers
 `camera-busy`. The Client side is `PhoneCameraService` with `phone-camera.ts`; the stream goes on while
 the user switches tabs.

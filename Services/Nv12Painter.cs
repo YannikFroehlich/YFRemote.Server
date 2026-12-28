@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace YFRemote.Server.Services;
 
 // Ein Bild in NV12: erst die Helligkeit, ab Zeile Rows die Farbe in halber Aufloesung (U, V, U, V, ...).
@@ -49,6 +52,10 @@ internal sealed class Nv12Painter(int width, int height)
         var chromaY = new Axis(contentHeight / 2, uprightHeight / 2, flipY, sideways ? 2 : stride);
         var exact = contentWidth == uprightWidth && contentHeight == uprightHeight;
         var chromaStart = stride * source.Rows;
+        // Exact liest ohne Grenzpruefung.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(source.Width, stride);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(source.Height, source.Rows);
+        ArgumentOutOfRangeException.ThrowIfLessThan(source.Data.Length, chromaStart / 2 * 3);
 
         Parallel.For(0, height / 2, pair =>
         {
@@ -68,22 +75,95 @@ internal sealed class Nv12Painter(int width, int height)
             Bar(left + contentWidth, width, upper, lower, chroma);
             var luma = source.Data.AsSpan();
             var colors = luma[chromaStart..];
+            if (exact)
+            {
+                Exact(
+                    ref Unsafe.Add(ref MemoryMarshal.GetReference(luma), lumaX.Low[0] + lumaY.Low[row]),
+                    ref Unsafe.Add(ref MemoryMarshal.GetReference(colors), chromaX.Low[0] + chromaY.Low[row / 2]),
+                    acrossLuma: lumaX.Low[1] - lumaX.Low[0],
+                    downLuma: lumaY.Low[row + 1] - lumaY.Low[row],
+                    acrossChroma: contentWidth > 2 ? chromaX.Low[1] - chromaX.Low[0] : 0,
+                    upper.Slice(left, contentWidth),
+                    lower.Slice(left, contentWidth),
+                    chroma.Slice(left, contentWidth),
+                    source.FullRange);
+                return;
+            }
+
             for (var x = 0; x < contentWidth; x += 2)
             {
-                var u = range[Sample(colors, chromaX, x / 2, chromaY, row / 2, 0, exact)];
-                var v = range[Sample(colors, chromaX, x / 2, chromaY, row / 2, 1, exact)];
+                var u = range[Sample(colors, chromaX, x / 2, chromaY, row / 2, 0)];
+                var v = range[Sample(colors, chromaX, x / 2, chromaY, row / 2, 1)];
                 var shift = lumaFromBlue[u] + lumaFromRed[v];
-                upper[left + x] = Tone(Sample(luma, lumaX, x, lumaY, row, 0, exact), shift);
-                upper[left + x + 1] = Tone(Sample(luma, lumaX, x + 1, lumaY, row, 0, exact), shift);
-                lower[left + x] = Tone(Sample(luma, lumaX, x, lumaY, row + 1, 0, exact), shift);
-                lower[left + x + 1] = Tone(Sample(luma, lumaX, x + 1, lumaY, row + 1, 0, exact), shift);
+                upper[left + x] = Tone(Sample(luma, lumaX, x, lumaY, row, 0), shift);
+                upper[left + x + 1] = Tone(Sample(luma, lumaX, x + 1, lumaY, row, 0), shift);
+                lower[left + x] = Tone(Sample(luma, lumaX, x, lumaY, row + 1, 0), shift);
+                lower[left + x + 1] = Tone(Sample(luma, lumaX, x + 1, lumaY, row + 1, 0), shift);
                 chroma[left + x] = Clamp(128 + ((blueFromBlue[u] + blueFromRed[v] + 128) >> 8));
                 chroma[left + x + 1] = Clamp(128 + ((redFromBlue[u] + redFromRed[v] + 128) >> 8));
             }
         });
 
-        byte Tone(int luma, int shift) => tone[Clamp((source.FullRange ? Black + luma * 219 / 255 : luma) + shift)];
+        byte Tone(int luma, int shift) => this.Tone(luma, shift, source.FullRange);
     }
+
+    // Kein Umrechnen der Groesse, der uebliche Fall: 4K hat acht Millionen Pixel je Bild. Ohne Regler
+    // ist die Kurve die Gerade und faellt weg.
+    private void Exact(
+        ref byte luma,
+        ref byte color,
+        int acrossLuma,
+        int downLuma,
+        int acrossChroma,
+        Span<byte> upper,
+        Span<byte> lower,
+        Span<byte> chroma,
+        bool fullRange)
+    {
+        lower = lower[..upper.Length];
+        chroma = chroma[..upper.Length];
+        var plain = !fullRange && prepared is { Brightness: 0, Contrast: 0 };
+        if (plain && prepared is { Bt709: false, Saturation: 0 } && acrossLuma == 1)
+        {
+            MemoryMarshal.CreateReadOnlySpan(ref luma, upper.Length).CopyTo(upper);
+            MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref luma, downLuma), lower.Length).CopyTo(lower);
+            MemoryMarshal.CreateReadOnlySpan(ref color, chroma.Length).CopyTo(chroma);
+            return;
+        }
+
+        for (var x = 0; x + 1 < upper.Length; x += 2)
+        {
+            var u = range[color];
+            var v = range[Unsafe.Add(ref color, 1)];
+            var shift = lumaFromBlue[u] + lumaFromRed[v];
+            int first = luma;
+            int second = Unsafe.Add(ref luma, acrossLuma);
+            int third = Unsafe.Add(ref luma, downLuma);
+            int fourth = Unsafe.Add(ref luma, acrossLuma + downLuma);
+            if (plain)
+            {
+                upper[x] = Clamp(first + shift);
+                upper[x + 1] = Clamp(second + shift);
+                lower[x] = Clamp(third + shift);
+                lower[x + 1] = Clamp(fourth + shift);
+            }
+            else
+            {
+                upper[x] = Tone(first, shift, fullRange);
+                upper[x + 1] = Tone(second, shift, fullRange);
+                lower[x] = Tone(third, shift, fullRange);
+                lower[x + 1] = Tone(fourth, shift, fullRange);
+            }
+
+            chroma[x] = Clamp(128 + ((blueFromBlue[u] + blueFromRed[v] + 128) >> 8));
+            chroma[x + 1] = Clamp(128 + ((redFromBlue[u] + redFromRed[v] + 128) >> 8));
+            luma = ref Unsafe.Add(ref luma, 2 * acrossLuma);
+            color = ref Unsafe.Add(ref color, acrossChroma);
+        }
+    }
+
+    private byte Tone(int luma, int shift, bool fullRange) =>
+        tone[Clamp((fullRange ? Black + luma * 219 / 255 : luma) + shift)];
 
     private static void Bar(int from, int to, Span<byte> upper, Span<byte> lower, Span<byte> chroma)
     {
@@ -92,14 +172,9 @@ internal sealed class Nv12Painter(int width, int height)
         chroma[from..to].Fill(128);
     }
 
-    private static int Sample(ReadOnlySpan<byte> plane, in Axis x, int column, in Axis y, int row, int offset, bool exact)
+    private static int Sample(ReadOnlySpan<byte> plane, in Axis x, int column, in Axis y, int row, int offset)
     {
         var near = offset + x.Low[column] + y.Low[row];
-        if (exact)
-        {
-            return plane[near];
-        }
-
         var (wx, wy) = (x.Weight[column], y.Weight[row]);
         var above = plane[near] * (256 - wx) + plane[offset + x.High[column] + y.Low[row]] * wx;
         var below = plane[offset + x.Low[column] + y.High[row]] * (256 - wx) + plane[offset + x.High[column] + y.High[row]] * wx;

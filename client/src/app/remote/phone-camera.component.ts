@@ -1,8 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import {
+  AUTO_FOCUS,
   CAMERA_HEIGHTS,
   CAMERA_QUALITIES,
   CAMERA_RATES,
+  PICTURE_ADJUSTMENTS,
+  PictureAdjustment,
   PhoneCameraLens,
   PhoneCameraSettings,
 } from './phone-camera';
@@ -22,6 +25,8 @@ export class PhoneCameraComponent {
   protected readonly camera = inject(PhoneCameraService);
   protected readonly i18n = inject(TranslationService);
   protected readonly qualities = CAMERA_QUALITIES;
+  protected readonly adjustments = PICTURE_ADJUSTMENTS;
+  protected readonly autoFocus = AUTO_FOCUS;
   protected readonly settings = this.camera.settings;
   protected readonly starting = computed(() => this.camera.state() === 'starting');
   protected readonly hint = computed(() =>
@@ -37,7 +42,7 @@ export class PhoneCameraComponent {
   protected readonly heights = computed(() =>
     CAMERA_HEIGHTS.filter(
       (height) =>
-        height <= (this.camera.capabilities()?.maxHeight ?? Infinity) ||
+        (this.camera.capabilities()?.heights.includes(height) ?? true) ||
         height === this.settings().height,
     ),
   );
@@ -55,6 +60,20 @@ export class PhoneCameraComponent {
     const { minExposure = 0, maxExposure = 0 } = this.camera.capabilities() ?? {};
     return Math.min(Math.max(this.settings().exposure, minExposure), maxExposure);
   });
+  protected readonly adjusted = computed(() =>
+    PICTURE_ADJUSTMENTS.some((key) => this.settings()[key] !== 0),
+  );
+  /** Dieselben Kurven wie `Nv12Painter` im Server, damit die Vorschau stimmt. */
+  protected readonly look = computed(() => {
+    const { brightness, contrast, saturation } = this.settings();
+    const slope = 2 ** (contrast / 100);
+    return {
+      exponent: 2 ** (-brightness / 100),
+      slope,
+      intercept: 0.5 - 0.5 * slope,
+      saturation: 1 + saturation / 100,
+    };
+  });
   // Erst drehen, dann spiegeln - wie am PC.
   protected readonly previewTransform = computed(
     () =>
@@ -70,7 +89,19 @@ export class PhoneCameraComponent {
     return `${side}${kind}${lens.degrees > 0 ? ` (${lens.degrees}°)` : ''}`;
   }
 
-  protected select(key: 'lens' | 'whiteBalance', event: Event): void {
+  protected codecName(codec: string): string {
+    return codec === 'h264' ? 'H.264' : codec.toUpperCase();
+  }
+
+  protected resolutionName(height: number): string {
+    return `${height}p${height === 2160 ? ' (4K)' : height === 4320 ? ' (8K)' : ''}`;
+  }
+
+  protected resetAdjustments(): void {
+    this.camera.update({ brightness: 0, contrast: 0, saturation: 0 });
+  }
+
+  protected select(key: 'lens' | 'whiteBalance' | 'antiFlicker', event: Event): void {
     this.camera.update({ [key]: (event.target as HTMLSelectElement).value });
   }
 
@@ -78,11 +109,15 @@ export class PhoneCameraComponent {
     this.camera.update({ [key]: Number((event.target as HTMLSelectElement).value) });
   }
 
-  protected slide(key: 'zoom' | 'exposure', event: Event): void {
+  protected slide(key: 'zoom' | 'exposure' | 'focus' | PictureAdjustment, event: Event): void {
     this.camera.update({ [key]: (event.target as HTMLInputElement).valueAsNumber });
   }
 
-  protected flip(key: 'torch' | 'locked' | 'mirror'): void {
+  protected toggleFocus(): void {
+    this.camera.update({ focus: this.settings().focus === AUTO_FOCUS ? 0 : AUTO_FOCUS });
+  }
+
+  protected flip(key: 'torch' | 'locked' | 'mirror' | 'stabilize'): void {
     this.camera.update({ [key]: !this.settings()[key] } as Partial<PhoneCameraSettings>);
   }
 }

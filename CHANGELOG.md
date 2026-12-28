@@ -21,8 +21,22 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- "Webcam" tab: resolutions above 1080p, up to what the phone's camera gives to apps: 1440p, 4K and,
+  with the "HEVC Video Extensions" from the Microsoft Store on the PC, 8K. New sliders for brightness,
+  contrast and saturation work on the finished picture, so they need no held exposure and also work in
+  the browser. The Android app adds manual focus, image stabilization and anti-flicker (50/60 Hz).
+  Needs the new version of the Android app.
+
 ### Changed
 
+- Phone as webcam: the Android app now sends real video (H.264 from the phone's encoder chip) instead
+  of single JPEGs. That needs a fraction of the Wi-Fi bandwidth at the same quality, so the picture
+  drops out less and lags less. When the Wi-Fi gets tight, the quality goes down for a moment before
+  pictures get lost. With an older app, an older PC or no decoder it still uses JPEG.
+- "Webcam" tab: the former slider "Brightness" is now called "Exposure", because it sets the camera
+  itself. Some phones only follow it while the exposure is held.
 - "Screen" tab: with the phone keyboard open, the special keys (Ctrl, Alt, Win, Esc, …) and a field
   with what you typed now stand above the picture instead of behind the keyboard. The picture zooms
   in on the spot you tapped last, so the text field stays visible and readable while typing.
@@ -33,6 +47,8 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
+- Phone as webcam: the preview in the app no longer holds up the pictures for the PC, the phone's Wi-Fi
+  no longer naps between pictures, and less data waits unseen in the phone's network buffer.
 - "Screen" tab: less stutter over Wi-Fi. A change for the drawing tablet in early December had cut the
   reserve of pictures for this tab as well, so every short Wi-Fi hiccup froze the picture. The reserve
   is back (about 0.1 s) and small delays are caught up without a visible jump.

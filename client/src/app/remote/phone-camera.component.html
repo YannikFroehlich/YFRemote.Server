@@ -7,7 +7,34 @@
       (toggled)="camera.toggle()"
     />
     @if (camera.state() !== 'off') {
-      <div class="phone-camera">
+      <div class="phone-camera" [class.phone-camera--adjusted]="adjusted()">
+        <svg width="0" height="0" aria-hidden="true">
+          <filter id="phone-camera-look" color-interpolation-filters="sRGB">
+            <feComponentTransfer>
+              <feFuncR type="gamma" [attr.exponent]="look().exponent" />
+              <feFuncG type="gamma" [attr.exponent]="look().exponent" />
+              <feFuncB type="gamma" [attr.exponent]="look().exponent" />
+            </feComponentTransfer>
+            <feComponentTransfer>
+              <feFuncR
+                type="linear"
+                [attr.slope]="look().slope"
+                [attr.intercept]="look().intercept"
+              />
+              <feFuncG
+                type="linear"
+                [attr.slope]="look().slope"
+                [attr.intercept]="look().intercept"
+              />
+              <feFuncB
+                type="linear"
+                [attr.slope]="look().slope"
+                [attr.intercept]="look().intercept"
+              />
+            </feComponentTransfer>
+            <feColorMatrix type="saturate" [attr.values]="look().saturation" />
+          </filter>
+        </svg>
         @if (camera.stream(); as stream) {
           <video
             [srcObject]="stream"
@@ -27,7 +54,8 @@
         }
         @if (camera.rate(); as rate) {
           <span class="phone-camera__rate"
-            >{{ rate.width }}×{{ rate.height }} · {{ rate.fps }} FPS</span
+            >{{ rate.width }}×{{ rate.height }} · {{ rate.fps }} FPS ·
+            {{ codecName(rate.codec) }}</span
           >
         }
       </div>
@@ -76,6 +104,38 @@
           />
         </label>
       }
+      @if (capabilities.manualFocus) {
+        <app-setting-switch
+          [label]="i18n.t('camera.autoFocus')"
+          [checked]="settings().focus === autoFocus"
+          (toggled)="toggleFocus()"
+        />
+        @if (settings().focus !== autoFocus) {
+          <label class="setting-row setting-row--range">
+            <span class="setting-row__text">
+              {{ i18n.t('camera.focus') }}
+              <small>{{ i18n.t('camera.focus.hint') }}</small>
+            </span>
+            <output>{{ settings().focus }} %</output>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              [value]="settings().focus"
+              (input)="slide('focus', $event)"
+            />
+          </label>
+        }
+      }
+      @if (capabilities.stabilization) {
+        <app-setting-switch
+          [label]="i18n.t('camera.stabilize')"
+          [hint]="i18n.t('camera.stabilize.hint')"
+          [checked]="settings().stabilize"
+          (toggled)="flip('stabilize')"
+        />
+      }
     </div>
   </section>
 
@@ -89,9 +149,37 @@
           (toggled)="flip('torch')"
         />
       }
+      @if (capabilities.adjust) {
+        @for (key of adjustments; track key) {
+          <label class="setting-row setting-row--range">
+            <span>{{ i18n.t('camera.' + key) }}</span>
+            <output>{{ settings()[key] > 0 ? '+' : '' }}{{ settings()[key] }}</output>
+            <input
+              type="range"
+              min="-100"
+              max="100"
+              step="1"
+              [value]="settings()[key]"
+              (input)="slide(key, $event)"
+            />
+          </label>
+        }
+        @if (adjusted()) {
+          <button
+            class="setting-row phone-camera__reset"
+            type="button"
+            (click)="resetAdjustments()"
+          >
+            {{ i18n.t('camera.adjust.reset') }}
+          </button>
+        }
+      }
       @if (capabilities.maxExposure > capabilities.minExposure) {
         <label class="setting-row setting-row--range">
-          <span>{{ i18n.t('camera.exposure') }}</span>
+          <span class="setting-row__text">
+            {{ i18n.t('camera.exposure') }}
+            <small>{{ i18n.t('camera.exposure.hint') }}</small>
+          </span>
           <output>{{ exposure() > 0 ? '+' : '' }}{{ i18n.number(exposure(), 1) }}</output>
           <input
             type="range"
@@ -115,6 +203,21 @@
           </select>
         </label>
       }
+      @if (capabilities.antiFlicker.length > 1) {
+        <label class="setting-row">
+          <span class="setting-row__text">
+            {{ i18n.t('camera.antiFlicker') }}
+            <small>{{ i18n.t('camera.antiFlicker.hint') }}</small>
+          </span>
+          <select (change)="select('antiFlicker', $event)">
+            @for (mode of capabilities.antiFlicker; track mode) {
+              <option [value]="mode" [selected]="mode === settings().antiFlicker">
+                {{ mode === 'auto' ? i18n.t('camera.whiteBalance.auto') : mode + ' Hz' }}
+              </option>
+            }
+          </select>
+        </label>
+      }
       @if (capabilities.lock) {
         <app-setting-switch
           [label]="i18n.t('camera.lock')"
@@ -131,10 +234,17 @@
   <h3>{{ i18n.t('camera.group.picture') }}</h3>
   <div class="setting-group__card">
     <label class="setting-row">
-      <span>{{ i18n.t('camera.resolution') }}</span>
+      <span class="setting-row__text">
+        {{ i18n.t('camera.resolution') }}
+        @if (settings().height > 1080) {
+          <small>{{ i18n.t('camera.resolution.hint') }}</small>
+        }
+      </span>
       <select [disabled]="starting()" (change)="selectNumber('height', $event)">
         @for (height of heights(); track height) {
-          <option [value]="height" [selected]="height === settings().height">{{ height }}p</option>
+          <option [value]="height" [selected]="height === settings().height">
+            {{ resolutionName(height) }}
+          </option>
         }
       </select>
     </label>

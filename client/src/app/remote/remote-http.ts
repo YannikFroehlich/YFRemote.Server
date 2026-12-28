@@ -401,12 +401,21 @@ export abstract class RemoteHttp extends RemotePreferences {
       : `${getServerHttpBaseUrl(this.serverLocation).replace(/^http/i, 'ws')}/camera/ws?${new URLSearchParams({ token, height: String(height), fps: String(fps) })}`;
   }
 
-  /** `available`: virtuelle Kamera installiert, `active`: gerade belegt. */
-  async readCameraStatus(): Promise<{ available: boolean; active: boolean } | null> {
+  /** `available`: virtuelle Kamera installiert, `active`: gerade belegt, `codecs`: Videoformate, die
+   *  der PC dekodieren kann. */
+  async readCameraStatus(): Promise<{
+    available: boolean;
+    active: boolean;
+    codecs: readonly string[];
+  } | null> {
     const data = await this.readJson('/camera/status');
     return data === null || typeof data['available'] !== 'boolean'
       ? null
-      : { available: data['available'], active: data['active'] === true };
+      : {
+          available: data['available'],
+          active: data['active'] === true,
+          codecs: Array.isArray(data['codecs']) ? data['codecs'] : [],
+        };
   }
 
   /** Die Makros, die der PC selbst startet; `null` bei einem Server ohne sie. */

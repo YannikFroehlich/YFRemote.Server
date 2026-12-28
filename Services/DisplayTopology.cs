@@ -13,13 +13,14 @@ internal struct DisplayPath
     public uint SourceAdapterLow;
     public int SourceAdapterHigh;
     public uint SourceId;
-    // Mit VirtualMode zwei Haelften: unten die Klongruppe, oben der Index in die Modusliste.
+    // Zwei Haelften, weil die Abfrage QDC_VIRTUAL_MODE_AWARE nennt, auch ohne VirtualMode in Flags: unten
+    // die Klongruppe, oben der Index in die Modusliste.
     public uint SourceMode;
     public uint SourceStatus;
     public uint TargetAdapterLow;
     public int TargetAdapterHigh;
     public uint TargetId;
-    // Mit VirtualMode unten der Index des Desktopbilds, oben der des Signals.
+    // Ebenso: unten der Index des Desktopbilds, oben der des Signals.
     public uint TargetMode;
     public uint OutputTechnology;
     public uint Rotation;
@@ -35,7 +36,7 @@ internal struct DisplayPath
     public readonly bool IsVirtual => (Flags & VirtualMode) != 0;
     public readonly (uint, int, uint) Source => (SourceAdapterLow, SourceAdapterHigh, SourceId);
     public readonly string Monitor => $"{TargetAdapterHigh:x}-{TargetAdapterLow:x}-{TargetId}";
-    public readonly int SourceModeIndex => (int)(IsVirtual ? SourceMode >> 16 : SourceMode);
+    public readonly int SourceModeIndex => (int)(SourceMode >> 16);
 }
 
 // DISPLAYCONFIG_MODE_INFO; die Felder ab Width gelten nur fuer einen Desktop-Ausschnitt (InfoType 1).
@@ -160,7 +161,14 @@ internal static class DisplayTopology
                     return null;
                 }
 
-                active.Add(Clone(TakeSource(paths, active, id, index), leader, picture, changed));
+                var clone = Clone(TakeSource(paths, active, id, index), leader, picture, changed);
+                if (clone.Source == leader.Source)
+                {
+                    // Ein Signal, das beide Monitore koennen, sucht Windows neu aus.
+                    active[active.FindIndex(path => path.Monitor == cloneOf)] = leader with { TargetMode = DisplayPath.NoMode };
+                }
+
+                active.Add(clone);
                 break;
         }
 
@@ -235,6 +243,7 @@ internal static class DisplayTopology
 
     private static DisplayPath WithoutModes(DisplayPath path, ushort cloneGroup = ushort.MaxValue) => path with
     {
+        // Eine Klongruppe kennen nur Wege mit VirtualMode.
         SourceMode = path.IsVirtual ? 0xFFFF0000 | cloneGroup : DisplayPath.NoMode,
         TargetMode = DisplayPath.NoMode,
     };

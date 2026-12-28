@@ -34,6 +34,18 @@ public sealed class DisplayTopologyTests
             monitors);
     }
 
+    // So meldet es der Windows-Rechner der CI: ein Treiber ohne VirtualMode, der Modus des Ziels zuerst.
+    [TestMethod]
+    public void Describe_ReadsAVirtualMachine()
+    {
+        DisplayPath path = new() { TargetId = 5, SourceMode = 0x1FFFF, TargetMode = 0xFFFF, TargetAvailable = 1, Flags = 1 };
+        DisplayModeInfo[] modes = [new() { InfoType = 2, Id = 5 }, new() { InfoType = 1, Width = 1024, Height = 768 }];
+
+        Assert.AreSequenceEqual(
+            [new DisplayMonitor("0-0-5", "HyperVMonitor", 1024, 768, "primary")],
+            DisplayTopology.Describe([path], modes, _ => "HyperVMonitor"));
+    }
+
     [TestMethod]
     public void Extend_TurnsOnWithAFreeSourceAndKeepsTheOthers()
     {
@@ -105,6 +117,9 @@ public sealed class DisplayTopologyTests
 
         Assert.AreEqual(1u, change.Paths[^1].SourceId);
         Assert.AreEqual(uint.MaxValue, change.Paths[^1].SourceMode);
+        Assert.AreEqual(B, change.Paths[1].Monitor);
+        Assert.AreEqual(uint.MaxValue, change.Paths[1].TargetMode);
+        Assert.AreEqual(paths[0], change.Paths[0]);
 
         paths = [.. paths.Select(path => path.TargetId == 30 ? path with { SourceAdapterLow = 8, TargetAdapterLow = 8 } : path)];
         Assert.ThrowsExactly<NotSupportedException>(() => DisplayTopology.Change(paths, modes, "0-8-30", "clone", B));
@@ -172,8 +187,8 @@ public sealed class DisplayTopologyTests
         };
         DisplayPath On(uint source, uint target, uint sourceMode, uint targetMode) => Path(source, target) with
         {
-            SourceMode = virtualMode ? sourceMode << 16 | 0xFFFF : sourceMode,
-            TargetMode = virtualMode ? targetMode << 16 | 0xFFFF : targetMode,
+            SourceMode = sourceMode << 16 | 0xFFFF,
+            TargetMode = targetMode << 16 | 0xFFFF,
             Flags = flags | DisplayPath.Active,
         };
 

@@ -23,6 +23,16 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Added
 
+- Phone as webcam: the Android app keeps sending the camera picture when you turn the phone's screen off or switch to another app. A notification shows that the camera is running and can stop it. With the screen off the app skips the preview, which saves more battery. Needs the new version of the Android app.
+
+### Fixed
+
+- Phone as webcam: a camera error while the picture was starting could crash the Android app instead of ending the webcam with a message, because parts of the start ran on the wrong thread.
+
+## [2.94.0] - 2026-12-28
+
+### Added
+
 - "PC" tab: with two or more monitors, "Controls" lists each one with its name and resolution, like the
   Windows display settings. Each can be the main monitor, extend the desktop, duplicate one particular
   other monitor or be turned off. The select for the display mode of all monitors stays (Windows only).

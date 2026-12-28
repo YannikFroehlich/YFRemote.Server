@@ -9,10 +9,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Im Hintergrund erreichbar" (RingListenerService) nach einem Neustart wieder einschalten. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- WLAN ohne Schlafpausen, solange das Handy die Webcam ist (NativeCameraStreamer). -->
+    <!-- WLAN und Prozessor ohne Schlafpausen, solange das Handy die Webcam ist (NativeCameraStreamer). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Haptik des Web-Clients (navigator.vibrate) im WebView von RemoteWebActivity. -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -244,6 +245,12 @@
         <service
             android:name=".remote.RemoteMediaService"
             android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
+        <!-- Nur solange das Handy die Webcam ist: Kamera auch bei ausgeschaltetem Display. -->
+        <service
+            android:name=".remote.CameraService"
+            android:foregroundServiceType="camera"
             android:exported="false" />
 
         <!-- Nur mit "Im Hintergrund erreichbar": wartet auf "Gerät klingeln lassen" der PCs. -->

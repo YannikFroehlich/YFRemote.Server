@@ -87,6 +87,7 @@ internal class NativeCameraStreamer(
     /** Mit dem PC vereinbart, gilt bis zum naechsten [connect]; [codec] `null`: JPEG. */
     private var codec: String? = null
     private var height = 720
+    private var jpegOnly = false
     private var encoder: CameraVideoEncoder? = null
     private var flow: CameraFlow? = null
     private var preview: ImageReader? = null
@@ -130,8 +131,17 @@ internal class NativeCameraStreamer(
     fun configure(change: (CameraSettings) -> CameraSettings) = run {
         val previous = settings
         settings = change(previous)
+        if (jpegOnly) settings = settings.copy(codecs = emptyList())
         if (settings.lens != previous.lens) {
-            openCamera()
+            val selected = chooseLens(lenses, settings.lens)
+            // Die neue Linse kann mehr oder weniger Aufloesung haben, und die gilt je Verbindung.
+            if (selected == null || agree(cameras.getCameraCharacteristics(selected.id)) == height to codec) {
+                openCamera()
+            } else {
+                closeCamera()
+                disconnect()
+                connect()
+            }
         } else {
             if (settings.quality != previous.quality) resetFlow()
             applyRequest()
@@ -186,18 +196,27 @@ internal class NativeCameraStreamer(
     private fun fallBackToJpeg() {
         closeCamera()
         disconnect()
+        jpegOnly = true
         settings = settings.copy(codecs = emptyList())
         connect()
+    }
+
+    /** Hoehe und Format, die der PC fuer diese Linse beim Verbinden bekommt. */
+    private fun agree(info: CameraCharacteristics): Pair<Int, String?> {
+        // Den gewaehlten Wert kann eine andere Linse oder ein anderes Handy hinterlassen haben.
+        val heights = heights(info)
+        val height = heights.lastOrNull { it <= settings.height } ?: heights.firstOrNull() ?: 720
+        return height to chooseVideo(info, height, settings.codecs)?.second
     }
 
     private fun connect() {
         if (lenses.isEmpty()) lenses = readLenses()
         val selected = chooseLens(lenses, settings.lens) ?: return close("camera-not-found")
         val info = cameras.getCameraCharacteristics(selected.id)
-        // Den gewaehlten Wert kann eine andere Linse oder ein anderes Handy hinterlassen haben.
-        val heights = heights(info)
-        height = heights.lastOrNull { it <= settings.height } ?: heights.firstOrNull() ?: 720
-        codec = chooseVideo(info, settings.codecs)?.second
+        agree(info).let { (agreedHeight, agreedCodec) ->
+            height = agreedHeight
+            codec = agreedCodec
+        }
         val url = cameraUrl(origin, height, settings.fps, codec) ?: return close("no-connection")
         val attempt = ++connection
         val http = streamHttpClient(ca).also { client = it }
@@ -222,7 +241,10 @@ internal class NativeCameraStreamer(
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (attempt == connection) close(if (response?.code == 503) "camera-busy" else "ws-failed")
+                    if (attempt != connection) return
+                    if (response?.code != 503) return close("ws-failed")
+                    // Belegt oder der Decoder startet nicht; belegt ist die Kamera auch fuer JPEG.
+                    run { if (attempt == connection && codec != null) fallBackToJpeg() else close("camera-busy") }
                 }
             },
         )
@@ -276,7 +298,7 @@ internal class NativeCameraStreamer(
 
     /** Der Encoder bekommt das volle Bild direkt von der Kamera, die Vorschau ein kleines daneben. */
     private fun openVideo(info: CameraCharacteristics, name: String): List<Surface> {
-        val size = chooseVideo(info, listOf(name))?.first ?: throw IllegalStateException("No size for $name")
+        val size = chooseVideo(info, height, listOf(name))?.first ?: throw IllegalStateException("No size for $name")
         frameSize = Size(size.first, size.second)
         maxFps = if (fastEnough(info, MediaCodec::class.java) &&
             CameraVideoEncoder.supports(name, size.first, size.second, 60)
@@ -433,7 +455,11 @@ internal class NativeCameraStreamer(
         return CAMERA_HEIGHTS.filter { it <= max && (it <= 1080 || sizes.contains(it * 16 / 9 to it)) }
     }
 
-    private fun chooseVideo(info: CameraCharacteristics, offered: List<String>): Pair<Pair<Int, Int>, String>? {
+    private fun chooseVideo(
+        info: CameraCharacteristics,
+        height: Int,
+        offered: List<String>,
+    ): Pair<Pair<Int, Int>, String>? {
         val sizes = videoSizes(info).filter { chooseCodec(it, offered, CameraVideoEncoder::supports) != null }
         val size = chooseCameraSize(sizes, height) ?: return null
         return chooseCodec(size, offered, CameraVideoEncoder::supports)?.let { size to it }

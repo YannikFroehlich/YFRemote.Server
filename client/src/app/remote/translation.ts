@@ -1178,6 +1178,8 @@ export const TRANSLATIONS = {
     de: 'Monitor {{number}} ({{width}}×{{height}})',
     en: 'Monitor {{number}} ({{width}}×{{height}})',
   },
+  'screen.typed': { de: 'Deine Eingabe', en: 'What you type' },
+  'screen.typed.done': { de: 'Fertig', en: 'Done' },
   'screen.quality': { de: 'Bildqualität', en: 'Picture quality' },
   'screen.quality.performance': { de: 'Leistung', en: 'Performance' },
   'screen.quality.balanced': { de: 'Ausgeglichen', en: 'Balanced' },

@@ -1539,7 +1539,7 @@ describe('ScreenViewComponent', () => {
     fixture.destroy();
   });
 
-  it('types live into the PC from the hidden keyboard field', async () => {
+  it('types live into the PC from the keyboard field', async () => {
     const { fixture, sendAction, element } = await setup(new Blob(['jpeg']));
     const keyboard = Array.from(element.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Tastatur'),
@@ -1566,6 +1566,56 @@ describe('ScreenViewComponent', () => {
     keyboard.click();
     fixture.detectChanges();
     expect(keyboard.getAttribute('aria-checked')).toBe('false');
+    fixture.destroy();
+  });
+
+  it('shows keys, typed text and the tapped text field above the soft keyboard', async () => {
+    const { fixture, sendAction, element } = await setup(new Blob(['jpeg']));
+    const stage = element.querySelector<HTMLElement>('.screen-view__stage')!;
+    const image = element.querySelector<HTMLImageElement>('img.screen-view__image')!;
+    Object.defineProperty(stage, 'clientWidth', { value: 400 });
+    Object.defineProperties(image, {
+      offsetWidth: { value: 400 },
+      offsetHeight: { value: 225 },
+      naturalWidth: { value: 1920 },
+      naturalHeight: { value: 1080 },
+    });
+    vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 225));
+    const toggle = () => {
+      Array.from(element.querySelectorAll('button'))
+        .find((button) => button.textContent?.includes('Tastatur'))!
+        .click();
+      fixture.detectChanges();
+      TestBed.tick();
+      fixture.detectChanges();
+    };
+    const typing = element.querySelector('.screen-view__typing')!;
+    expect(typing.classList).not.toContain('screen-view__typing--open');
+
+    stage.dispatchEvent(
+      new MouseEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 180 }),
+    );
+    toggle();
+
+    expect(typing.classList).toContain('screen-view__typing--open');
+    // Tasten und Eingabe stehen vor dem Bild.
+    expect(typing.compareDocumentPosition(stage)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(image.style.transform).toContain('scale(2.2)');
+
+    // Nach Tab ist am PC ein anderes Feld dran.
+    const input = element.querySelector<HTMLInputElement>('.screen-view__keyboard input')!;
+    input.value = 'Name';
+    input.dispatchEvent(new Event('input'));
+    Array.from(element.querySelectorAll<HTMLButtonElement>('.screen-view__keys button'))
+      .find((button) => button.textContent?.trim() === 'Tab')!
+      .click();
+    expect(input.value).toBe('');
+    input.value = 'Ort';
+    input.dispatchEvent(new Event('input'));
+    expect(sendAction.mock.calls.at(-1)).toEqual([{ type: 'text', text: 'Ort' }]);
+
+    toggle();
+    expect(image.style.transform).toBe('');
     fixture.destroy();
   });
 

@@ -325,6 +325,14 @@ feature.
   retried as video. iPhone Safari has no MediaSource, only `ManagedMediaSource` (iOS 17.1+), which
   `findMediaSource` takes as the fallback; it only opens with `video.disableRemotePlayback = true`.
   That path is unverified on a real iPhone.
+  `playFmp4Stream` has two pacings: `SMOOTH` (screen tab) keeps about 0.1 s in the buffer, catches up
+  at 1.1x and jumps only after 1 s; `LIVE` (drawing tablet) stays at the live edge and accepts
+  stutter. Measured on 2026-12-28 in Chromium with simulated Wi-Fi stalls of 20-200 ms: 5 to 70
+  freezes over 45 ms per minute with `SMOOTH` against 115 to 171 with the live values, for about
+  0.07-0.1 s more delay. Over a real Wi-Fi it is unverified.
+  While the soft keyboard is open (`keyboardOpen`), special keys and the typed text stand above the
+  picture, and `focusTransform` (`screen-focus.ts`) zooms the picture to the last tapped spot; the
+  stream is fetched again in the matching width.
   `WindowsScreenCapture.Video.cs` runs on the duplication's own D3D11 device: copy of `Latest` into a
   GDI-compatible texture, cursor via `DrawCursor`, `ID3D11VideoProcessor` (BGRA to NV12 and scaling),
   hardware H.264 MFT of the same adapter (`Vortice.MediaFoundation`; async, event-driven; `ICodecAPI`

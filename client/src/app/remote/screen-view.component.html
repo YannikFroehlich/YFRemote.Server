@@ -4,6 +4,7 @@
   [class.screen-view--immersive]="fullscreen()"
   [class.screen-view--fullscreen]="fullscreen() && !fullscreenSupported"
   [class.screen-view--dropping]="dropping()"
+  [class.screen-view--typing]="keyboardOpen()"
   [style.--handle-x]="handle().x"
   [style.--handle-y]="handle().y"
   (dragover)="onDragOver($event)"
@@ -277,30 +278,54 @@
       </button>
     }
   </div>
-  @if (keyboardOpen()) {
-    <!-- mousedown abgefangen: sonst verliert das Tastaturfeld den Fokus und die Tastatur geht zu. -->
-    <div
-      class="screen-view__keys"
-      role="group"
-      [attr.aria-label]="i18n.t('screen.keys')"
-      (mousedown)="$event.preventDefault()"
-    >
-      @for (key of heldKeys; track key) {
-        <button
-          class="key-chip"
-          type="button"
-          [class.key-chip--active]="held().includes(key)"
-          [attr.aria-pressed]="held().includes(key)"
-          (click)="toggleHeld(key)"
-        >
-          {{ keyText(key) }}
-        </button>
-      }
-      @for (key of extraKeys; track key) {
-        <button class="key-chip" type="button" (click)="pressKey(key)">{{ keyText(key) }}</button>
-      }
-    </div>
-  }
+  <!-- Ueber dem Bild, sonst laege beides hinter der Handytastatur. -->
+  <div class="screen-view__typing" [class.screen-view__typing--open]="keyboardOpen()">
+    @if (keyboardOpen()) {
+      <!-- mousedown abgefangen: sonst verliert das Tastaturfeld den Fokus und die Tastatur geht zu. -->
+      <div
+        class="screen-view__keys"
+        role="group"
+        [attr.aria-label]="i18n.t('screen.keys')"
+        (mousedown)="$event.preventDefault()"
+      >
+        @for (key of heldKeys; track key) {
+          <button
+            class="key-chip"
+            type="button"
+            [class.key-chip--active]="held().includes(key)"
+            [attr.aria-pressed]="held().includes(key)"
+            (click)="toggleHeld(key)"
+          >
+            {{ keyText(key) }}
+          </button>
+        }
+        @for (key of extraKeys; track key) {
+          <button class="key-chip" type="button" (click)="pressExtraKey(key, keyboardInput)">
+            {{ keyText(key) }}
+          </button>
+        }
+      </div>
+    }
+    <!-- Bleibt immer im DOM: die Handy-Tastatur geht nur auf, wenn der Fokus noch im Klick kommt. -->
+    <form class="screen-view__keyboard" (submit)="submitKeyboard($event, keyboardInput)">
+      <input
+        #keyboardInput
+        type="text"
+        tabindex="-1"
+        autocomplete="off"
+        [attr.placeholder]="i18n.t('screen.typed')"
+        enterkeyhint="enter"
+        [attr.aria-label]="i18n.t(keyboardTitleKey())"
+        (focus)="keyboardOpen.set(true)"
+        (blur)="closeKeyboard(keyboardInput)"
+        (input)="onKeyboardInput(keyboardInput)"
+        (keydown)="onKeyboardKeydown($event, keyboardInput)"
+      />
+      <button class="key-chip" type="button" tabindex="-1" (click)="keyboardInput.blur()">
+        {{ i18n.t('screen.typed.done') }}
+      </button>
+    </form>
+  </div>
   <!-- Ein Finger klickt und zieht am PC, zwei zoomen und verschieben das Bild. Eine Maus steuert
        den Zeiger direkt; nach einem Klick hinein gehen Tasten der echten Tastatur an den PC. -->
   <div
@@ -309,6 +334,7 @@
     tabindex="0"
     [hidden]="!hasPicture()"
     [style.cursor]="screenCursor()"
+    [style.max-height.px]="typingHeight()"
     (keydown)="onStageKeydown($event)"
     (keyup)="onStageKeyup($event)"
     (wheel)="onWheel($event)"
@@ -324,12 +350,14 @@
     <canvas
       #canvas
       class="screen-view__image"
+      [style.transform]="typingTransform()"
       [hidden]="!canvasShown()"
       [attr.aria-label]="i18n.t(altKey())"
     ></canvas>
     <video
       #video
       class="screen-view__image"
+      [style.transform]="typingTransform()"
       autoplay
       playsinline
       disablepictureinpicture
@@ -341,27 +369,13 @@
       <img
         #image
         class="screen-view__image"
+        [style.transform]="typingTransform()"
         [src]="src"
         [attr.alt]="i18n.t(altKey())"
         draggable="false"
       />
     }
   </div>
-  <!-- Bleibt immer im DOM: die Handy-Tastatur geht nur auf, wenn der Fokus noch im Klick kommt. -->
-  <form class="screen-view__keyboard" (submit)="submitKeyboard($event, keyboardInput)">
-    <input
-      #keyboardInput
-      type="text"
-      tabindex="-1"
-      autocomplete="off"
-      enterkeyhint="enter"
-      [attr.aria-label]="i18n.t(keyboardTitleKey())"
-      (focus)="keyboardOpen.set(true)"
-      (blur)="closeKeyboard(keyboardInput)"
-      (input)="onKeyboardInput(keyboardInput)"
-      (keydown)="onKeyboardKeydown($event, keyboardInput)"
-    />
-  </form>
   @if (!hasPicture()) {
     <div class="screen-view__placeholder" [class.is-loading]="!blocked()" role="status">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

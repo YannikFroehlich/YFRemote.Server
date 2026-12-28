@@ -23,6 +23,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Changed
 
+- "Screen" tab: with the phone keyboard open, the special keys (Ctrl, Alt, Win, Esc, …) and a field
+  with what you typed now stand above the picture instead of behind the keyboard. The picture zooms
+  in on the spot you tapped last, so the text field stays visible and readable while typing.
 - "PC" tab: windows, alerts, processes and files now fold open and closed smoothly. The switch
   "Animations" in the settings still turns this off.
 - Drawing tablet: undo, redo and eraser are hidden by default, since every drawing app has its own.
@@ -30,6 +33,9 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ### Fixed
 
+- "Screen" tab: less stutter over Wi-Fi. A change for the drawing tablet in early December had cut the
+  reserve of pictures for this tab as well, so every short Wi-Fi hiccup froze the picture. The reserve
+  is back (about 0.1 s) and small delays are caught up without a visible jump.
 - Drawing tablet: slow slanted lines no longer look like stairs. The PC only takes whole pixels, so
   points closer together than that are now joined into longer, straighter steps.
 - Drawing tablet: a hovering pen could get stuck until you drew once. YFRemote now waits the short

@@ -19,6 +19,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.util.Base64
 import android.util.Range
 import android.util.Size
@@ -67,8 +68,15 @@ internal class NativeCameraStreamer(
     private val previewBusy = AtomicBoolean()
 
     // Sonst schlaeft das WLAN des Handys zwischen den Bildern kurz ein.
-    private val wifiLock = context.applicationContext.getSystemService(WifiManager::class.java)
-        ?.createWifiLock(lowLatencyWifiMode(), "yfremote:camera")
+    private val wifiLocks = wifiModes().mapNotNull { mode ->
+        context.applicationContext.getSystemService(WifiManager::class.java)
+            ?.createWifiLock(mode, "yfremote:camera")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    // Bei ausgeschaltetem Display schliefe sonst auch der Prozessor.
+    private val wakeLock = context.getSystemService(PowerManager::class.java)
+        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "yfremote:camera")
         ?.apply { setReferenceCounted(false) }
 
     @Volatile
@@ -111,6 +119,9 @@ internal class NativeCameraStreamer(
     private var lastPreviewAt = 0L
 
     @Volatile
+    private var previewShown = true
+
+    @Volatile
     private var rate = 0
 
     // Unabhaengig von der Drehsperre des Handys; flach auf dem Tisch bleibt die letzte Lage.
@@ -123,7 +134,8 @@ internal class NativeCameraStreamer(
     fun start() {
         orientation.enable()
         // Fehlt die Berechtigung in einem abgewandelten Android, geht es ohne.
-        runCatching { wifiLock?.acquire() }
+        runCatching { wakeLock?.acquire() }
+        wifiLocks.forEach { runCatching { it.acquire() } }
         onCameraThread(::connect)
     }
 
@@ -153,6 +165,12 @@ internal class NativeCameraStreamer(
         it.copy(lens = if (lens?.front == true) LENS_BACK else LENS_FRONT, torch = false, zoom = 1f)
     }
 
+    /** Ohne Zuschauer kostet die Vorschau nur Akku. */
+    fun showPreview(shown: Boolean) {
+        previewShown = shown
+        onCameraThread(::applyRequest)
+    }
+
     fun stop() {
         if (closed) return
         closed = true
@@ -160,7 +178,8 @@ internal class NativeCameraStreamer(
         handler.post {
             closeCamera()
             disconnect()
-            runCatching { wifiLock?.release() }
+            wifiLocks.forEach { runCatching { it.release() } }
+            runCatching { wakeLock?.release() }
             previewThread.quitSafely()
             thread.quitSafely()
         }
@@ -599,6 +618,7 @@ internal class NativeCameraStreamer(
             builder.set(CaptureRequest.CONTROL_AE_ANTIBANDING_MODE, it)
         }
         applyZoom(builder)
+        preview?.surface?.let { if (previewShown) builder.addTarget(it) else builder.removeTarget(it) }
         session?.setRepeatingRequest(builder.build(), null, handler)
     }
 
@@ -675,6 +695,7 @@ internal class NativeCameraStreamer(
     }
 
     private fun previewDue(): Boolean {
+        if (!previewShown) return false
         val now = System.nanoTime()
         if (now - lastPreviewAt < PREVIEW_INTERVAL_NS) return false
         lastPreviewAt = now
@@ -755,13 +776,12 @@ private val ANTI_FLICKER = linkedMapOf(
     "60" to CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_60HZ,
 )
 
-@Suppress("DEPRECATION") // Bis Android 9 gibt es nur den alten Modus.
-private fun lowLatencyWifiMode(): Int =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-    } else {
-        WifiManager.WIFI_MODE_FULL_HIGH_PERF
-    }
+/** Der schnellere Modus (ab Android 10) wirkt nur bei eingeschaltetem Display. */
+@Suppress("DEPRECATION")
+private fun wifiModes(): List<Int> = buildList {
+    add(WifiManager.WIFI_MODE_FULL_HIGH_PERF)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) add(WifiManager.WIFI_MODE_FULL_LOW_LATENCY)
+}
 
 internal const val LENS_FRONT = "front"
 internal const val LENS_BACK = "back"

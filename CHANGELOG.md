@@ -21,6 +21,10 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- Phone as webcam: the Android app keeps sending the camera picture when you turn the phone's screen off or switch to another app. A notification shows that the camera is running and can stop it. With the screen off the app skips the preview, which saves more battery. Needs the new version of the Android app.
+
 ### Fixed
 
 - Phone as webcam: a camera error while the picture was starting could crash the Android app instead of ending the webcam with a message, because parts of the start ran on the wrong thread.

@@ -3070,11 +3070,32 @@ app-setting-switch {
   border-width: 0 2px 2px 0;
   content: '';
   transform: rotate(45deg);
-  transition: transform 160ms ease;
+  transition: transform 0.3s ease-in-out;
 }
 
 .setting-details[open] > summary::after {
   transform: rotate(-135deg);
+}
+
+// Weich auf- und zuklappen. Browser ohne ::details-content oder interpolate-size klappen wie bisher
+// sofort um.
+.setting-details {
+  interpolate-size: allow-keywords;
+}
+
+.setting-details::details-content {
+  height: 0;
+  overflow-y: clip;
+  opacity: 0;
+  transition:
+    height 0.3s ease-in-out,
+    opacity 0.3s ease-in-out,
+    content-visibility 0.3s allow-discrete;
+}
+
+.setting-details[open]::details-content {
+  height: auto;
+  opacity: 1;
 }
 
 .connection-state {
@@ -3948,6 +3969,11 @@ app-setting-switch {
   *::after {
     @include no-motion;
   }
+
+  // Eigene Regel: ein Browser, der ::details-content nicht kennt, verwirft sonst die ganze Liste.
+  *::details-content {
+    @include no-motion;
+  }
 }
 
 // Schalter "Animationen" in den Einstellungen aus.
@@ -3956,6 +3982,10 @@ app-setting-switch {
   *::before,
   *::after,
   ::backdrop {
+    @include no-motion;
+  }
+
+  *::details-content {
     @include no-motion;
   }
 }

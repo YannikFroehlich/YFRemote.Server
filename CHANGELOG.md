@@ -21,6 +21,10 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Fixed
+
+- Phone as webcam: a camera error while the picture was starting could crash the Android app instead of ending the webcam with a message, because parts of the start ran on the wrong thread.
+
 ## [2.94.0] - 2026-12-28
 
 ### Added

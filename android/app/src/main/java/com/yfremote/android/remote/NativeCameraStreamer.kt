@@ -124,11 +124,11 @@ internal class NativeCameraStreamer(
         orientation.enable()
         // Fehlt die Berechtigung in einem abgewandelten Android, geht es ohne.
         runCatching { wifiLock?.acquire() }
-        run(::connect)
+        onCameraThread(::connect)
     }
 
     /** Aufloesung und Bildrate gelten erst nach einem Neustart: der PC legt sie beim Verbinden fest. */
-    fun configure(change: (CameraSettings) -> CameraSettings) = run {
+    fun configure(change: (CameraSettings) -> CameraSettings) = onCameraThread {
         val previous = settings
         settings = change(previous)
         if (jpegOnly) settings = settings.copy(codecs = emptyList())
@@ -166,7 +166,8 @@ internal class NativeCameraStreamer(
         }
     }
 
-    private fun run(action: () -> Unit) {
+    // Nicht "run": in den Rueckruf-Objekten waere das die Funktion aus der Standardbibliothek.
+    private fun onCameraThread(action: () -> Unit) {
         handler.post {
             if (closed) return@post
             try {
@@ -228,13 +229,13 @@ internal class NativeCameraStreamer(
                 .build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) =
-                    run { if (attempt == connection) openCamera() }
+                    onCameraThread { if (attempt == connection) openCamera() }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     webSocket.close(1000, null)
                     if (attempt != connection) return
                     if (code == UNREADABLE_DATA) {
-                        run { if (attempt == connection && codec != null) fallBackToJpeg() else close("closed") }
+                        onCameraThread { if (attempt == connection && codec != null) fallBackToJpeg() else close("closed") }
                     } else {
                         close("closed")
                     }
@@ -244,7 +245,7 @@ internal class NativeCameraStreamer(
                     if (attempt != connection) return
                     if (response?.code != 503) return close("ws-failed")
                     // Belegt oder der Decoder startet nicht; belegt ist die Kamera auch fuer JPEG.
-                    run { if (attempt == connection && codec != null) fallBackToJpeg() else close("camera-busy") }
+                    onCameraThread { if (attempt == connection && codec != null) fallBackToJpeg() else close("camera-busy") }
                 }
             },
         )
@@ -279,7 +280,7 @@ internal class NativeCameraStreamer(
                 }
                 camera = device
                 // Dazwischen kann ein Linsenwechsel diese Kamera schon geschlossen haben.
-                run { if (camera === device) startCapture(device, surfaces) }
+                onCameraThread { if (camera === device) startCapture(device, surfaces) }
             }
 
             override fun onDisconnected(device: CameraDevice) {
@@ -319,7 +320,7 @@ internal class NativeCameraStreamer(
             bitrate = videoBitrate(name, size.first, size.second, fps, settings.quality),
             handler,
             ::sendVideo,
-            onError = { run(::fallBackToJpeg) },
+            onError = { onCameraThread(::fallBackToJpeg) },
         )
         encoder = opened
 
@@ -382,8 +383,8 @@ internal class NativeCameraStreamer(
             override fun onConfigured(configured: CameraCaptureSession) {
                 if (closed || camera !== device) return
                 session = configured
-                run {
-                    if (camera !== device) return@run
+                onCameraThread {
+                    if (camera !== device) return@onCameraThread
                     request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                         surfaces.forEach(::addTarget)
                     }
@@ -397,13 +398,13 @@ internal class NativeCameraStreamer(
                 if (camera !== device) return
                 when {
                     // Nicht jedes Handy kann neben einem grossen Video noch eine Vorschau.
-                    surfaces.size > 1 -> run {
-                        if (camera !== device) return@run
+                    surfaces.size > 1 -> onCameraThread {
+                        if (camera !== device) return@onCameraThread
                         preview?.close()
                         preview = null
                         startCapture(device, surfaces.take(1))
                     }
-                    encoder != null -> run { if (camera === device) fallBackToJpeg() }
+                    encoder != null -> onCameraThread { if (camera === device) fallBackToJpeg() }
                     else -> close("camera-failed")
                 }
             }
@@ -414,7 +415,7 @@ internal class NativeCameraStreamer(
     private fun watch(started: CameraVideoEncoder) {
         encoding = false
         handler.postDelayed({
-            run { if (encoder === started && !encoding) fallBackToJpeg() }
+            onCameraThread { if (encoder === started && !encoding) fallBackToJpeg() }
         }, ENCODER_TIMEOUT_MS)
     }
 

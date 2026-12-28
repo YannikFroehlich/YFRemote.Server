@@ -4,6 +4,7 @@ using System.Drawing.Imaging;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using SharpGen.Runtime;
 
 namespace YFRemote.Server.Services;
 
@@ -19,7 +20,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
     // laeuft sonst in "belegt".
     private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(2);
 
-    public VirtualCameraStatus GetStatus() => new(IsInstalled(), IsInUse(QueueName));
+    public VirtualCameraStatus GetStatus() => new(IsInstalled(), IsInUse(QueueName), WindowsVideoDecoder.SupportedCodecs);
 
     public async Task<IVirtualCameraSession> OpenAsync(VirtualCameraFormat format, CancellationToken cancellationToken)
     {
@@ -34,6 +35,10 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
             try
             {
                 return new Session(QueueName, format);
+            }
+            catch (Exception exception) when (exception is SharpGenException or NotSupportedException)
+            {
+                throw new CameraUnavailableException("codec-missing");
             }
             // Gibt es den Speicher schon, sendet OBS selbst oder ein anderes Geraet.
             catch (IOException) when (Environment.TickCount64 < deadline)
@@ -73,7 +78,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
         private const int StateStarting = 1;
         private const int StateReady = 2;
         private const int StateStopping = 3;
-        private const int MaxSourceSize = 4096;
+        private const int MaxSourceSize = 8192;
 
         // Nach zehn gleichen Bildern zeigt der Filter sein Platzhalterbild. Stockt das WLAN, steht so
         // stattdessen das letzte Bild. Bei 60 Bildern pro Sekunde sind zehn Bilder 167 ms.
@@ -86,8 +91,11 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
         private readonly int width;
         private readonly int height;
         private readonly int slotSize;
-        private readonly Bitmap canvas;
-        private readonly byte[] pixels;
+        // Nur fuer JPEG.
+        private readonly Bitmap? canvas;
+        private readonly byte[] pixels = [];
+        private readonly WindowsVideoDecoder? decoder;
+        private readonly Nv12Painter painter;
         private readonly byte[] frame;
         private readonly System.Threading.Timer repeat;
         private uint index;
@@ -96,13 +104,30 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
 
         public Session(string name, VirtualCameraFormat format)
         {
-            (width, height, _) = format;
+            (width, height, _, _) = format;
             var frameSize = width * height * 3 / 2;
             slotSize = frameSize + FrameHeaderSize;
             // Zuerst: wirft, wenn die Kamera belegt ist.
             file = MemoryMappedFile.CreateNew(name, HeaderSize + slotSize * 3);
-            canvas = new Bitmap(width, height, PixelFormat.Format32bppRgb);
-            pixels = new byte[width * height * 4];
+            try
+            {
+                if (format.Codec == CameraCodec.Jpeg)
+                {
+                    canvas = new Bitmap(width, height, PixelFormat.Format32bppRgb);
+                    pixels = new byte[width * height * 4];
+                }
+                else
+                {
+                    decoder = new WindowsVideoDecoder(format);
+                }
+            }
+            catch
+            {
+                file.Dispose();
+                throw;
+            }
+
+            painter = new Nv12Painter(width, height);
             frame = new byte[frameSize];
             view = file.CreateViewAccessor();
             for (var slot = 0; slot < 3; slot++)
@@ -117,7 +142,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
             repeat = new System.Threading.Timer(_ => Repeat(), null, RepeatInterval, RepeatInterval);
         }
 
-        public void Write(ReadOnlyMemory<byte> jpeg, int orientation)
+        public void Write(ReadOnlyMemory<byte> data, CameraPicture picture, bool show)
         {
             lock (gate)
             {
@@ -126,13 +151,29 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
                     return;
                 }
 
-                Decode(jpeg, orientation);
-                ToNv12(pixels, frame, width, height);
+                if (decoder is null)
+                {
+                    DecodeJpeg(data, picture.Orientation);
+                    ToNv12(pixels, frame, width, height);
+                    if (picture is not { Brightness: 0, Contrast: 0, Saturation: 0 })
+                    {
+                        painter.Draw(new Nv12Image(frame, width, height, width, height), picture with { Orientation = 0 }, frame);
+                    }
+                }
+                else if (!decoder.Decode(data, picture.KeyFrame, out var image) || !show)
+                {
+                    return;
+                }
+                else
+                {
+                    painter.Draw(image, picture, frame);
+                }
+
                 Publish();
             }
         }
 
-        private void Decode(ReadOnlyMemory<byte> jpeg, int orientation)
+        private void DecodeJpeg(ReadOnlyMemory<byte> jpeg, int orientation)
         {
             if (jpeg.Length < 3 || jpeg.Span[0] != 0xFF || jpeg.Span[1] != 0xD8)
             {
@@ -161,7 +202,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
                 else
                 {
                     Draw(image);
-                    CopyPixels(canvas);
+                    CopyPixels(canvas!);
                 }
             }
             // GDI+ meldet kaputte Bilder als eine dieser drei.
@@ -174,7 +215,7 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
         // Ganzes Bild mit schwarzem Rand: hochkant gehalten bleibt der Kopf im Bild.
         private void Draw(Image image)
         {
-            using var graphics = Graphics.FromImage(canvas);
+            using var graphics = Graphics.FromImage(canvas!);
             graphics.CompositingMode = CompositingMode.SourceCopy;
             graphics.InterpolationMode = InterpolationMode.Bilinear;
             graphics.PixelOffsetMode = PixelOffsetMode.Half;
@@ -246,7 +287,8 @@ public sealed class WindowsVirtualCamera : IVirtualCamera
             repeat.Dispose();
             view.Dispose();
             file.Dispose();
-            canvas.Dispose();
+            canvas?.Dispose();
+            decoder?.Dispose();
         }
     }
 

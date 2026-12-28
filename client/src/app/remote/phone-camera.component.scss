@@ -26,6 +26,15 @@
   translate: -50% -50%;
 }
 
+.phone-camera svg {
+  position: absolute;
+}
+
+.phone-camera--adjusted video,
+.phone-camera--adjusted img {
+  filter: url('#phone-camera-look');
+}
+
 .phone-camera .phone-camera__sideways {
   width: 100cqh;
   height: 100cqw;

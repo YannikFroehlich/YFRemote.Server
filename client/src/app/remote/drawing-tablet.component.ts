@@ -114,6 +114,7 @@ export class DrawingTabletComponent implements OnDestroy {
   protected readonly pressureCurve = this.remote.tabletPressureCurve;
   protected readonly barrelEraser = this.remote.tabletBarrelEraser;
   protected readonly fingerTouch = this.remote.tabletFingerTouch;
+  protected readonly quickButtons = this.remote.tabletQuickButtons;
   protected readonly eraserMode = signal(false);
 
   protected readonly qualities = SCREEN_QUALITIES;
@@ -323,6 +324,12 @@ export class DrawingTabletComponent implements OnDestroy {
     this.pinchStart = null;
     this.gestureMode = null;
     this.remote.saveTabletFingerTouch(!this.remote.tabletFingerTouch());
+  }
+
+  protected toggleQuickButtons(): void {
+    this.remote.saveTabletQuickButtons(!this.remote.tabletQuickButtons());
+    // Ohne den Knopf liesse sich der Radierer nicht mehr ausschalten.
+    this.eraserMode.set(false);
   }
 
   protected undo(): void {
@@ -1097,6 +1104,7 @@ export class DrawingTabletComponent implements OnDestroy {
                 this.show(null);
                 this.noteData();
               },
+              true,
             );
           }
         } catch {

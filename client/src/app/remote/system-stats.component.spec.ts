@@ -7,6 +7,7 @@ import {
   MonitorBrightness,
   ProcessInfo,
   OpenWindow,
+  PcMonitor,
   ServerPlatform,
   SystemStatsMessage,
 } from './remote.models';
@@ -22,6 +23,7 @@ describe('SystemStatsComponent', () => {
     brightness: readonly MonitorBrightness[] = [],
     folder: readonly FolderFile[] | null = null,
     processes: readonly ProcessInfo[] | null = null,
+    monitors: readonly PcMonitor[] = [],
   ) {
     const remote = {
       systemStats: signal(stats),
@@ -31,6 +33,7 @@ describe('SystemStatsComponent', () => {
       watchSystemStats: vi.fn(),
       readWindows: vi.fn(() => Promise.resolve(windows)),
       readBrightness: vi.fn(() => Promise.resolve(brightness)),
+      readMonitors: vi.fn(() => Promise.resolve(monitors)),
       sendAction: vi.fn(() => true),
       setPowerMode: vi.fn(),
       setDisplayMode: vi.fn(),
@@ -156,6 +159,85 @@ describe('SystemStatsComponent', () => {
       micMuted: false,
     });
     expect(mediaOnly.element.querySelector('.mic-switch, .power-mode')).toBeNull();
+  });
+
+  it('sets up every monitor on its own', async () => {
+    const list: readonly PcMonitor[] = [
+      { id: 'a', name: 'DELL U2720Q', width: 3840, height: 2160, state: 'primary' },
+      { id: 'b', name: '', width: 1920, height: 1080, state: 'extend' },
+      { id: 'c', name: 'LG TV', state: 'off' },
+    ];
+    const { remote, fixture, element } = await setup(
+      'windows',
+      [],
+      false,
+      stats,
+      [],
+      null,
+      null,
+      list,
+    );
+    const rows = () => [...element.querySelectorAll<HTMLElement>('.pc-monitor')];
+    const options = (row: HTMLElement) =>
+      [...row.querySelectorAll('option')].map((option) => option.textContent?.trim());
+    const choose = (row: HTMLElement, value: string) => {
+      const select = row.querySelector('select')!;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    expect(rows().map((row) => row.querySelector('small')?.textContent)).toEqual([
+      'DELL U2720Q · 3840 × 2160',
+      '1920 × 1080',
+      'LG TV',
+    ]);
+    expect(rows().map((row) => row.querySelector('select')?.value)).toEqual([
+      'primary',
+      'extend',
+      'off',
+    ]);
+    expect(options(rows()[0])).toEqual(['Hauptmonitor', 'Duplizieren von Monitor 2', 'Aus']);
+    expect(options(rows()[2])).toEqual([
+      'Erweitern',
+      'Duplizieren von Monitor 1',
+      'Duplizieren von Monitor 2',
+      'Aus',
+    ]);
+
+    vi.useFakeTimers();
+    choose(rows()[2], 'clone:b');
+    expect(remote.sendAction).toHaveBeenLastCalledWith({
+      type: 'monitorMode',
+      id: 'c',
+      mode: 'clone',
+      monitor: 'b',
+    });
+    choose(rows()[1], 'primary');
+    expect(remote.sendAction).toHaveBeenLastCalledWith({
+      type: 'monitorMode',
+      id: 'b',
+      mode: 'primary',
+    });
+    expect(rows().map((row) => row.querySelector('select')?.value)).toEqual([
+      'extend',
+      'primary',
+      'clone:b',
+    ]);
+
+    // Windows hat abgelehnt: die Liste vom PC gilt wieder.
+    await vi.advanceTimersByTimeAsync(1500);
+    fixture.detectChanges();
+    vi.useRealTimers();
+    expect(rows().map((row) => row.querySelector('select')?.value)).toEqual([
+      'primary',
+      'extend',
+      'off',
+    ]);
+
+    TestBed.resetTestingModule();
+    const single = await setup('windows', [], false, stats, [], null, null, list.slice(0, 1));
+    expect(single.element.querySelector('.pc-monitor')).toBeNull();
   });
 
   it('lists the files of the PC folder and downloads one', async () => {

@@ -8,7 +8,9 @@ namespace YFRemote.Server.Endpoints;
 
 internal static class CameraEndpoints
 {
-    private const int MaxFrameBytes = 4 * 1024 * 1024;
+    // Ein JPEG in 8K mit bester Qualitaet.
+    private const int MaxFrameBytes = 24 * 1024 * 1024;
+    private const int MaxQueuedVideoFrames = 8;
 
     // Dasselbe Recht wie das Handy-Mikrofon.
     private const DevicePermissions Permission = DevicePermissions.Screen;
@@ -33,7 +35,8 @@ internal static class CameraEndpoints
         });
 
         // Map statt MapGet: ueber HTTP/2 (HTTPS im Browser) kommt ein WebSocket als CONNECT.
-        // Jede Nachricht ist ein Byte Lage (0-3 Vierteldrehungen, +4 gespiegelt) und dahinter ein JPEG.
+        // Jede Nachricht ist ein kurzer Kopf (CameraPicture.Read) und dahinter ein JPEG oder ein Bild
+        // des Videos (?codec=).
         app.Map("/camera/ws", async (HttpContext context) =>
         {
             // Die Android-App schickt das Token im Header, damit es in keiner Adresse steht; ein
@@ -57,7 +60,7 @@ internal static class CameraEndpoints
             }
 
             var query = context.Request.Query;
-            if (VirtualCameraFormat.TryCreate(query["height"], query["fps"]) is not { } format)
+            if (VirtualCameraFormat.TryCreate(query["height"], query["fps"], query["codec"]) is not { } format)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return;
@@ -96,7 +99,7 @@ internal static class CameraEndpoints
                 var status = WebSocketCloseStatus.NormalClosure;
                 try
                 {
-                    status = await ReceiveAsync(socket, session, streamCts.Token);
+                    status = await ReceiveAsync(socket, session, format.Codec != CameraCodec.Jpeg, streamCts.Token);
                 }
                 catch (Exception exception) when (exception is OperationCanceledException or WebSocketException)
                 {
@@ -118,24 +121,34 @@ internal static class CameraEndpoints
     }
 
     private static async Task<WebSocketCloseStatus> ReceiveAsync(
-        WebSocket socket, IVirtualCameraSession session, CancellationToken cancellationToken)
+        WebSocket socket, IVirtualCameraSession session, bool video, CancellationToken cancellationToken)
     {
-        // Kommt der PC nicht nach, zaehlt nur das neueste Bild; sonst wuechse die Verzoegerung.
-        var frames = Channel.CreateBounded<byte[]>(
-            new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        // Kommt der PC nicht nach, zaehlt bei JPEG nur das neueste Bild; sonst wuechse die Verzoegerung.
+        // Einem Video darf keins fehlen, da staut es sich bis zum Handy zurueck, das dann weniger schickt.
+        var frames = Channel.CreateBounded<byte[]>(video
+            ? new BoundedChannelOptions(MaxQueuedVideoFrames)
+            : new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
         var writing = Task.Run(
             async () =>
             {
-                await foreach (var frame in frames.Reader.ReadAllAsync(cancellationToken))
+                try
                 {
-                    session.Write(frame.AsMemory(1), frame[0]);
+                    await foreach (var frame in frames.Reader.ReadAllAsync(cancellationToken))
+                    {
+                        var picture = CameraPicture.Read(frame, out var data);
+                        session.Write(data, picture, show: frames.Reader.Count == 0);
+                    }
+                }
+                finally
+                {
+                    frames.Writer.TryComplete();
                 }
             },
             cancellationToken);
         try
         {
             var status = await ReadFramesAsync(socket, frames.Writer, writing, cancellationToken);
-            frames.Writer.Complete();
+            frames.Writer.TryComplete();
             await writing;
             return status;
         }
@@ -155,7 +168,7 @@ internal static class CameraEndpoints
     {
         var buffer = new byte[256 * 1024];
         var length = 0;
-        while (!writing.IsFaulted)
+        while (!writing.IsCompleted)
         {
             var result = await socket.ReceiveAsync(buffer.AsMemory(length), cancellationToken);
             if (result.MessageType == WebSocketMessageType.Close)
@@ -181,7 +194,14 @@ internal static class CameraEndpoints
 
             if (length > 1)
             {
-                frames.TryWrite(buffer[..length]);
+                try
+                {
+                    await frames.WriteAsync(buffer[..length], cancellationToken);
+                }
+                catch (ChannelClosedException)
+                {
+                    break;
+                }
             }
 
             length = 0;

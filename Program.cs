@@ -485,6 +485,7 @@ internal static class Program
         builder.Services.AddSingleton<IMouseService, WindowsMouseService>();
         builder.Services.AddSingleton<ITouchService, WindowsTouchService>();
         builder.Services.AddSingleton<IPowerService, WindowsPowerService>();
+        builder.Services.AddSingleton<IDisplayService, WindowsDisplayService>();
         builder.Services.AddSingleton<IAppLauncher, WindowsAppLauncher>();
         builder.Services.AddSingleton<IWindowService, WindowsWindowService>();
         builder.Services.AddSingleton<IBrightnessService, WindowsBrightnessService>();

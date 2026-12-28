@@ -73,7 +73,7 @@ public sealed class CameraEndpointTests
         await socket.ConnectAsync(new Uri($"{StreamUri(token)}&height=1080&fps=60"), CancellationToken.None);
         Assert.AreEqual(new VirtualCameraFormat(1920, 1080, 60), camera.Format);
 
-        foreach (var query in new[] { "height=99999", "fps=0", "height=720&height=1080" })
+        foreach (var query in new[] { "height=99999", "fps=0", "height=720&height=1080", "codec=vp9" })
         {
             using var rejected = new ClientWebSocket();
             rejected.Options.CollectHttpResponseDetails = true;
@@ -81,6 +81,26 @@ public sealed class CameraEndpointTests
                 () => rejected.ConnectAsync(new Uri($"{StreamUri(token)}&{query}"), CancellationToken.None));
             Assert.AreEqual(HttpStatusCode.BadRequest, rejected.HttpStatusCode, query);
         }
+    }
+
+    // Einem Video darf kein Bild fehlen, auch wenn sie schneller kommen, als der PC sie dekodiert.
+    [TestMethod]
+    public async Task Video_KeepsEveryPictureAndItsAdjustments()
+    {
+        using var socket = new ClientWebSocket();
+        await socket.ConnectAsync(
+            new Uri($"{StreamUri(Pair(DevicePermissions.Screen))}&height=4320&fps=30&codec=hevc"), CancellationToken.None);
+        for (var i = 0; i < 50; i++)
+        {
+            await socket.SendAsync(new byte[] { 1 + 4 + 8 + 16, 100, 0xCE, 7, 42 }, WebSocketMessageType.Binary, true, CancellationToken.None);
+        }
+
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await WaitForDisposeAsync();
+        Assert.AreEqual(new VirtualCameraFormat(7680, 4320, 30, CameraCodec.Hevc), camera.Format);
+        Assert.AreEqual(50, camera.Frames);
+        Assert.AreEqual(new CameraPicture(5, 100, -50, 7, KeyFrame: true), camera.Picture);
+        CollectionAssert.AreEqual(new byte[] { 42 }, camera.Jpeg);
     }
 
     [TestMethod]
@@ -145,7 +165,11 @@ public sealed class CameraEndpointTests
     {
         public byte[] Jpeg { get; private set; } = [];
 
-        public int Orientation { get; private set; }
+        public int Orientation => Picture.Orientation;
+
+        public CameraPicture Picture { get; private set; }
+
+        public int Frames { get; private set; }
 
         public VirtualCameraFormat? Format { get; private set; }
 
@@ -153,7 +177,7 @@ public sealed class CameraEndpointTests
 
         public volatile bool Disposed;
 
-        public VirtualCameraStatus GetStatus() => new(true, false);
+        public VirtualCameraStatus GetStatus() => new(true, false, ["h264"]);
 
         public Task<IVirtualCameraSession> OpenAsync(VirtualCameraFormat format, CancellationToken cancellationToken)
         {
@@ -161,14 +185,14 @@ public sealed class CameraEndpointTests
             return Task.FromResult<IVirtualCameraSession>(this);
         }
 
-        public void Write(ReadOnlyMemory<byte> jpeg, int orientation)
+        public void Write(ReadOnlyMemory<byte> data, CameraPicture picture, bool show)
         {
             if (Broken)
             {
                 throw new InvalidDataException();
             }
 
-            (Jpeg, Orientation) = (jpeg.ToArray(), orientation);
+            (Jpeg, Picture, Frames) = (data.ToArray(), picture, Frames + 1);
         }
 
         public void Dispose() => Disposed = true;

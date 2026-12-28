@@ -35,7 +35,8 @@ public sealed partial class RemoteActionHandler(
     PhoneReplies? phoneReplies = null,
     IClipboardService? clipboard = null,
     TimeProvider? timeProvider = null,
-    HomeAssistantService? homeAssistant = null)
+    HomeAssistantService? homeAssistant = null,
+    IDisplayService? displays = null)
 {
     private readonly HeldKeys heldKeys = new(inputService, timeProvider ?? TimeProvider.System, logger);
 
@@ -129,6 +130,7 @@ public sealed partial class RemoteActionHandler(
                 "killprocess" => HandleKillProcess(request),
                 "micmute" => HandleMicMute(request),
                 "displaymode" => HandleDisplayMode(request),
+                "monitormode" => HandleMonitorMode(request),
                 "dismissnotification" => HandleDismissNotification(request),
                 "notifydevices" => HandleNotifyDevices(request),
                 "powermode" => HandlePowerMode(request),
@@ -212,7 +214,7 @@ public sealed partial class RemoteActionHandler(
                 => DevicePermissions.Notifications,
             "shutdown" or "restart" or "sleep" or "lock" or "displayoff" or "shutdowntimer" or "launch" or "focuswindow"
                 or "minimizewindow" or "closewindow" or "killwindow" or "killprocess" or "micmute" or "displaymode"
-                or "powermode" or "brightness" or "obs" or "obsscene" or "obsstream" or "obsrecord" or "obsreplay"
+                or "monitormode" or "powermode" or "brightness" or "obs" or "obsscene" or "obsstream" or "obsrecord" or "obsreplay"
                 or "obsvirtualcam" or "obsvolume" or "obssource" or "obsmute" or "homeassistant"
                 => DevicePermissions.System,
             _ => DevicePermissions.All

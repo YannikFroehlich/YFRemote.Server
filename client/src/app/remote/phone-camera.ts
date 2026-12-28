@@ -1,10 +1,12 @@
-/** Handykamera zum PC ueber `/camera/ws`: je Nachricht ein Byte Lage und ein JPEG. In der
- *  Android-App liefert die native Bruecke die Bilder, weil `getUserMedia` HTTPS braucht. */
+/** Handykamera zum PC ueber `/camera/ws`: je Nachricht ein kurzer Kopf und ein Bild. Der Browser
+ *  schickt JPEGs; in der Android-App liefert die native Bruecke die Bilder, weil `getUserMedia`
+ *  HTTPS braucht, und zwar als Video, wenn der PC es versteht. */
 
-export const CAMERA_HEIGHTS = [540, 720, 1080] as const;
+export const CAMERA_HEIGHTS = [540, 720, 1080, 1440, 2160, 4320] as const;
 export const CAMERA_RATES = [15, 24, 30, 60] as const;
-/** JPEG-Qualitaet in Prozent. */
+/** JPEG-Qualitaet in Prozent; beim Video richtet sich die Bitrate danach. */
 export const CAMERA_QUALITIES = [60, 80, 92] as const;
+export const AUTO_FOCUS = -1;
 
 export interface PhoneCameraSettings {
   /** Kennung aus `lenses` oder `front`/`back` fuer die Hauptkamera einer Seite. */
@@ -20,7 +22,23 @@ export interface PhoneCameraSettings {
   /** Belichtung und Weissabgleich bleiben, wie sie gerade sind. */
   readonly locked: boolean;
   readonly mirror: boolean;
+  /** Regler von -100 bis 100, die der PC auf das fertige Bild anwendet. */
+  readonly brightness: number;
+  readonly contrast: number;
+  readonly saturation: number;
+  /** 0 = weit weg bis 100 = ganz nah, oder `AUTO_FOCUS`. */
+  readonly focus: number;
+  readonly stabilize: boolean;
+  /** Netzfrequenz der Lampen: `auto`, `50` oder `60`. */
+  readonly antiFlicker: string;
 }
+
+export type PictureAdjustment = 'brightness' | 'contrast' | 'saturation';
+export const PICTURE_ADJUSTMENTS: readonly PictureAdjustment[] = [
+  'brightness',
+  'contrast',
+  'saturation',
+];
 
 export const DEFAULT_CAMERA_SETTINGS: PhoneCameraSettings = {
   lens: 'front',
@@ -33,6 +51,12 @@ export const DEFAULT_CAMERA_SETTINGS: PhoneCameraSettings = {
   whiteBalance: 'auto',
   locked: false,
   mirror: false,
+  brightness: 0,
+  contrast: 0,
+  saturation: 0,
+  focus: AUTO_FOCUS,
+  stabilize: false,
+  antiFlicker: 'auto',
 };
 
 export interface PhoneCameraLens {
@@ -56,9 +80,15 @@ export interface PhoneCameraCapabilities {
   readonly maxExposure: number;
   readonly whiteBalances: readonly string[];
   readonly lock: boolean;
-  readonly maxHeight: number;
+  /** Aufloesungen, die Kamera, Handy und PC zusammen schaffen. */
+  readonly heights: readonly number[];
   readonly maxFps: number;
-  /** Android-App bis v2.92: kennt nur vorn/hinten, Zoom und Licht. */
+  readonly manualFocus: boolean;
+  readonly stabilization: boolean;
+  readonly antiFlicker: readonly string[];
+  /** Helligkeit, Kontrast und Saettigung am fertigen Bild. */
+  readonly adjust: boolean;
+  /** Android-App bis v2.93: schickt noch Einzelbilder und kennt nicht alle Einstellungen. */
   readonly outdatedApp: boolean;
 }
 
@@ -66,6 +96,7 @@ export interface PhoneCameraRate {
   readonly width: number;
   readonly height: number;
   readonly fps: number;
+  readonly codec: string;
 }
 
 export interface PhoneCameraCallbacks {
@@ -96,6 +127,7 @@ interface NativeCameraBridge {
 }
 
 interface NativeCameraEvent extends Partial<PhoneCameraCapabilities> {
+  readonly maxHeight?: number;
   readonly type?: string;
   readonly reason?: string;
   readonly front?: boolean;
@@ -104,6 +136,7 @@ interface NativeCameraEvent extends Partial<PhoneCameraCapabilities> {
   readonly width?: number;
   readonly height?: number;
   readonly fps?: number;
+  readonly codec?: string;
 }
 
 /** Diese Felder fehlen in den DOM-Typen, Chrome auf Android kennt sie. */
@@ -116,16 +149,29 @@ interface CameraTrackCapabilities extends MediaTrackCapabilities {
 /** Bei Rueckstau im Netz Bild verwerfen statt Verzoegerung aufzustauen; bei 720p. */
 const MAX_BUFFERED_BYTES = 300_000;
 const MAX_ZOOM = 8;
-/** `+4` im ersten Byte jeder Nachricht: der PC vertauscht links und rechts. */
+/** Im ersten Byte jeder Nachricht: der PC vertauscht links und rechts. */
 const MIRROR_FLAG = 4;
+/** Im ersten Byte jeder Nachricht: es folgen drei Bytes Helligkeit, Kontrast und Saettigung. */
+const ADJUSTED_FLAG = 8;
+
+/** Kopf einer Nachricht (`CameraPicture.Read` im Server); der Browser dreht das Bild selbst. */
+export function pictureHeader(settings: PhoneCameraSettings): Uint8Array<ArrayBuffer> {
+  const flags = settings.mirror ? MIRROR_FLAG : 0;
+  const levels = PICTURE_ADJUSTMENTS.map((key) => settings[key]);
+  return levels.every((level) => level === 0)
+    ? new Uint8Array([flags])
+    : new Uint8Array([flags | ADJUSTED_FLAG, ...levels]);
+}
 
 /** Wirft einen `Error` mit einem der Codes, fuer die `PhoneCameraService` Texte hat. `cancel` bricht
- *  einen Start ab, der noch laeuft; danach gilt `stop()` der Sitzung. */
+ *  einen Start ab, der noch laeuft; danach gilt `stop()` der Sitzung. `codecs`: Videoformate, die
+ *  der PC dekodieren kann. */
 export function startPhoneCamera(
   wsUrl: string,
   settings: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
   cancel: AbortSignal,
+  codecs: readonly string[] = [],
 ): Promise<PhoneCameraSession> {
   const bridge = (window as unknown as { YFRemoteCamera?: NativeCameraBridge }).YFRemoteCamera;
   return bridge?.isAvailable() === true
@@ -135,6 +181,7 @@ export function startPhoneCamera(
         settings,
         callbacks,
         cancel,
+        codecs,
       )
     : startBrowserCamera(wsUrl, settings, callbacks);
 }
@@ -145,7 +192,9 @@ function startNativeCamera(
   initial: PhoneCameraSettings,
   callbacks: PhoneCameraCallbacks,
   cancel: AbortSignal,
+  codecs: readonly string[],
 ): Promise<PhoneCameraSession> {
+  const payload = (value: PhoneCameraSettings): string => JSON.stringify({ ...value, codecs });
   return new Promise((resolve, reject) => {
     let started = false;
     let settings = initial;
@@ -155,10 +204,18 @@ function startNativeCamera(
         started = true;
         resolve(session);
         callbacks.onCapabilities(nativeCapabilities(detail));
-      } else if (detail.type === 'preview' && typeof detail.data === 'string') {
-        callbacks.onPreview(`data:image/jpeg;base64,${detail.data}`, detail.turns ?? 0);
+      } else if (detail.type === 'preview') {
+        // Nicht jedes Handy schafft neben dem Video noch eine Vorschau.
+        if (typeof detail.data === 'string') {
+          callbacks.onPreview(`data:image/jpeg;base64,${detail.data}`, detail.turns ?? 0);
+        }
         if (detail.width && detail.height && detail.fps) {
-          callbacks.onRate({ width: detail.width, height: detail.height, fps: detail.fps });
+          callbacks.onRate({
+            width: detail.width,
+            height: detail.height,
+            fps: detail.fps,
+            codec: detail.codec ?? 'jpeg',
+          });
         }
       } else if (detail.type === 'close') {
         window.removeEventListener('yfremote-camera', onEvent);
@@ -175,7 +232,7 @@ function startNativeCamera(
         const previous = settings;
         settings = next;
         if (bridge.configure !== undefined) {
-          bridge.configure(JSON.stringify(next));
+          bridge.configure(payload(next));
         } else if (next.lens !== previous.lens) {
           bridge.switchCamera();
         } else if (next.torch !== previous.torch) {
@@ -202,7 +259,7 @@ function startNativeCamera(
     const accepted =
       bridge.startWith === undefined
         ? bridge.start(token, initial.lens !== 'back')
-        : bridge.startWith(token, JSON.stringify(initial));
+        : bridge.startWith(token, payload(initial));
     if (!accepted) {
       window.removeEventListener('yfremote-camera', onEvent);
       reject(new Error('camera-failed'));
@@ -211,7 +268,7 @@ function startNativeCamera(
 }
 
 function nativeCapabilities(detail: NativeCameraEvent): PhoneCameraCapabilities {
-  const outdatedApp = detail.lenses === undefined;
+  const maxHeight = detail.maxHeight ?? 720;
   return {
     lens: detail.lens ?? (detail.front === true ? 'front' : 'back'),
     lenses: detail.lenses ?? [
@@ -225,9 +282,13 @@ function nativeCapabilities(detail: NativeCameraEvent): PhoneCameraCapabilities 
     maxExposure: detail.maxExposure ?? 0,
     whiteBalances: detail.whiteBalances ?? [],
     lock: detail.lock === true,
-    maxHeight: detail.maxHeight ?? 720,
+    heights: detail.heights ?? CAMERA_HEIGHTS.filter((height) => height <= maxHeight),
     maxFps: detail.maxFps ?? 30,
-    outdatedApp,
+    manualFocus: detail.manualFocus === true,
+    stabilization: detail.stabilization === true,
+    antiFlicker: detail.antiFlicker ?? [],
+    adjust: detail.adjust === true,
+    outdatedApp: detail.adjust === undefined,
   };
 }
 
@@ -321,6 +382,11 @@ async function startBrowserCamera(
     const capabilities = (current.getCapabilities?.() ?? {}) as CameraTrackCapabilities;
     applyTrackSettings(current, settings);
     callbacks.onStream(stream);
+    // Hochkant gehalten meldet der Browser Breite und Hoehe vertauscht.
+    const maxHeight = Math.min(
+      capabilities.height?.max ?? settings.height,
+      capabilities.width?.max ?? settings.height,
+    );
     const lenses = await readBrowserLenses();
     if (stopped || current !== track()) {
       return;
@@ -335,12 +401,12 @@ async function startBrowserCamera(
       maxExposure: capabilities.exposureCompensation?.max ?? 0,
       whiteBalances: [],
       lock: false,
-      // Hochkant gehalten meldet der Browser Breite und Hoehe vertauscht.
-      maxHeight: Math.min(
-        capabilities.height?.max ?? settings.height,
-        capabilities.width?.max ?? settings.height,
-      ),
+      heights: CAMERA_HEIGHTS.filter((height) => height <= maxHeight),
       maxFps: Math.round(capabilities.frameRate?.max ?? 30),
+      manualFocus: false,
+      stabilization: false,
+      antiFlicker: [],
+      adjust: true,
       outdatedApp: false,
     });
   };
@@ -365,8 +431,7 @@ async function startBrowserCamera(
       (blob) => {
         encoding = false;
         if (blob !== null && socket.readyState === WebSocket.OPEN) {
-          // Der Browser dreht das Videobild schon selbst aufrecht.
-          socket.send(new Blob([new Uint8Array([settings.mirror ? MIRROR_FLAG : 0]), blob]));
+          socket.send(new Blob([pictureHeader(settings), blob]));
           frames++;
         }
       },
@@ -379,6 +444,7 @@ async function startBrowserCamera(
         width: canvas.width,
         height: canvas.height,
         fps: Math.round((frames * 1000) / (now - ratedAt)),
+        codec: 'jpeg',
       });
       frames = 0;
       ratedAt = now;
@@ -454,7 +520,7 @@ function applyTrackSettings(
   }
 }
 
-/** Gespeicherte Einstellungen; Licht, Zoom und Festhalten beginnen immer neu. */
+/** Gespeicherte Einstellungen; Licht, Zoom, Schaerfe und Festhalten beginnen immer neu. */
 export function parseStoredCameraSettings(rawValue: string | null): PhoneCameraSettings {
   let value: Partial<Record<keyof PhoneCameraSettings, unknown>> | null;
   try {
@@ -464,6 +530,8 @@ export function parseStoredCameraSettings(rawValue: string | null): PhoneCameraS
   }
   const pick = (options: readonly number[], candidate: unknown, fallback: number): number =>
     options.find((option) => option === candidate) ?? fallback;
+  const level = (candidate: unknown): number =>
+    Number.isInteger(candidate) && Math.abs(candidate as number) <= 100 ? (candidate as number) : 0;
   const defaults = DEFAULT_CAMERA_SETTINGS;
   return {
     ...defaults,
@@ -475,5 +543,10 @@ export function parseStoredCameraSettings(rawValue: string | null): PhoneCameraS
     whiteBalance:
       typeof value?.whiteBalance === 'string' ? value.whiteBalance : defaults.whiteBalance,
     mirror: value?.mirror === true,
+    brightness: level(value?.brightness),
+    contrast: level(value?.contrast),
+    saturation: level(value?.saturation),
+    stabilize: value?.stabilize === true,
+    antiFlicker: typeof value?.antiFlicker === 'string' ? value.antiFlicker : defaults.antiFlicker,
   };
 }

@@ -21,6 +21,46 @@ date and starts a fresh empty `[Unreleased]` above it; it merges itself once its
 
 ## [Unreleased]
 
+### Added
+
+- "PC" tab: with two or more monitors, "Controls" lists each one with its name and resolution, like the
+  Windows display settings. Each can be the main monitor, extend the desktop, duplicate one particular
+  other monitor or be turned off. The select for the display mode of all monitors stays (Windows only).
+- "Webcam" tab: resolutions above 1080p, up to what the phone's camera gives to apps: 1440p, 4K and,
+  with the "HEVC Video Extensions" from the Microsoft Store on the PC, 8K. New sliders for brightness,
+  contrast and saturation work on the finished picture, so they need no held exposure and also work in
+  the browser. The Android app adds manual focus, image stabilization and anti-flicker (50/60 Hz).
+  Needs the new version of the Android app.
+
+### Changed
+
+- Phone as webcam: the Android app now sends real video (H.264 from the phone's encoder chip) instead
+  of single JPEGs. That needs a fraction of the Wi-Fi bandwidth at the same quality, so the picture
+  drops out less and lags less. When the Wi-Fi gets tight, the quality goes down for a moment before
+  pictures get lost. With an older app, an older PC or no decoder it still uses JPEG.
+- "Webcam" tab: the former slider "Brightness" is now called "Exposure", because it sets the camera
+  itself. Some phones only follow it while the exposure is held.
+- "Screen" tab: with the phone keyboard open, the special keys (Ctrl, Alt, Win, Esc, …) and a field
+  with what you typed now stand above the picture instead of behind the keyboard. The picture zooms
+  in on the spot you tapped last, so the text field stays visible and readable while typing.
+- "PC" tab: windows, alerts, processes and files now fold open and closed smoothly. The switch
+  "Animations" in the settings still turns this off.
+- Drawing tablet: undo, redo and eraser are hidden by default, since every drawing app has its own.
+  "Zeichen-Tasten" in the menu brings them back, in the browser and in the Android app.
+
+### Fixed
+
+- Phone as webcam: the preview in the app no longer holds up the pictures for the PC, the phone's Wi-Fi
+  no longer naps between pictures, and less data waits unseen in the phone's network buffer.
+- "Screen" tab: less stutter over Wi-Fi. A change for the drawing tablet in early December had cut the
+  reserve of pictures for this tab as well, so every short Wi-Fi hiccup froze the picture. The reserve
+  is back (about 0.1 s) and small delays are caught up without a visible jump.
+- Drawing tablet: slow slanted lines no longer look like stairs. The PC only takes whole pixels, so
+  points closer together than that are now joined into longer, straighter steps.
+- Drawing tablet: a hovering pen could get stuck until you drew once. YFRemote now waits the short
+  time Windows needs between two pen reports and starts the pen afresh when Windows rejects one. The
+  Android app also takes the pen away when Android does not report that it left the display.
+
 ## [2.93.0] - 2026-12-27
 
 ### Added

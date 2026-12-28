@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.ComponentModel;
+using System.Text.RegularExpressions;
 using YFRemote.Server.Models;
 using YFRemote.Server.WebSockets;
 
@@ -103,6 +104,36 @@ public sealed partial class RemoteActionHandler
         }
 
         powerService.SetDisplayMode(mode);
+        return RemoteActionResponse.Ok();
+    }
+
+    // id und monitor (das Vorbild beim Duplizieren) aus GET /monitors.
+    private RemoteActionResponse HandleMonitorMode(RemoteActionRequest request)
+    {
+        if (displays is null)
+        {
+            return Fail("Setting up single monitors is not supported.");
+        }
+
+        var mode = request.Mode?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(request.Id)
+            || mode is not ("primary" or "extend" or "clone" or "off")
+            || (mode == "clone") == string.IsNullOrEmpty(request.Monitor))
+        {
+            return Fail("Action 'monitorMode' requires id, mode 'primary', 'extend', 'clone' or 'off' and monitor only for 'clone'.");
+        }
+
+        try
+        {
+            displays.Set(request.Id, mode, request.Monitor);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            logger.LogWarning(ex, "Setting monitor {Id} to {Mode} failed.", request.Id, mode);
+            return Fail(ex.Message);
+        }
+
+        logger.LogInformation("Monitor {Id} set to {Mode}.", request.Id, mode);
         return RemoteActionResponse.Ok();
     }
 

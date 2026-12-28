@@ -37,7 +37,7 @@ public sealed partial class WindowsScreenCapture
     private static readonly Guid EnumAdapterLuid = new("1d39518c-e220-4da8-a07f-ba172552d6b1");
     private static readonly Guid H264 = VideoFormatGuids.FromFourCC(new FourCC("H264"));
     private static readonly Guid Nv12 = VideoFormatGuids.FromFourCC(new FourCC("NV12"));
-    private static readonly Lazy<bool> MediaFoundationStarted = new(() =>
+    internal static readonly Lazy<bool> MediaFoundationStarted = new(() =>
     {
         MediaFactory.MFStartup(false).CheckError();
         return true;
@@ -62,9 +62,10 @@ public sealed partial class WindowsScreenCapture
         int fps)
     {
         var targetFps = Math.Clamp(fps, MinFps, MaxFps);
-        // Rueckstau: kommt die Verbindung nicht nach, wartet die Aufnahme - hoechstens 1 Bild im
-        // Puffer, damit beim Zeichnen keine zusaetzliche Verzoegerung entsteht.
-        var fragments = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1) { SingleReader = true, SingleWriter = true });
+        // Rueckstau: kommt die Verbindung nicht nach, wartet die Aufnahme. Drei Bilder Puffer, sonst
+        // fehlen bei jedem kurzen WLAN-Aussetzer Bilder; das native Zeichentablett (StreamRawVideoAsync)
+        // nimmt fuer die geringste Verzoegerung nur eins.
+        var fragments = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(3) { SingleReader = true, SingleWriter = true });
         var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var bitrate = new VideoBitrateControl(bitrateKbps);

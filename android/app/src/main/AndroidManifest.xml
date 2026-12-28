@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Im Hintergrund erreichbar" (RingListenerService) nach einem Neustart wieder einschalten. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- WLAN ohne Schlafpausen, solange das Handy die Webcam ist (NativeCameraStreamer). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Haptik des Web-Clients (navigator.vibrate) im WebView von RemoteWebActivity. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Selbst-Update aus dem GitHub-Release (update/AppUpdate.kt). -->

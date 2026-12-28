@@ -47,7 +47,7 @@ public sealed class WindowsVirtualCameraTests
         Assert.AreEqual(10_000_000 / 60, view.ReadInt64(40));
 
         // Links weiss, rechts schwarz; eine Vierteldrehung macht daraus oben weiss, unten schwarz.
-        session.Write(Jpeg(640, 360), 1);
+        session.Write(Jpeg(640, 360), new CameraPicture(1), show: true);
 
         Assert.AreEqual(2, view.ReadInt32(8));
         var frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
@@ -57,16 +57,20 @@ public sealed class WindowsVirtualCameraTests
         Assert.IsLessThan(40, Luma(10, 100), "Hochkant braucht schwarze Raender.");
 
         // Passende Groesse nimmt den kurzen Weg ohne Zeichnen; 4 = nur gespiegelt.
-        session.Write(Jpeg(Width, Height), 0);
+        session.Write(Jpeg(Width, Height), default, show: true);
         frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
         Assert.IsGreaterThan(200, Luma(10, 100));
-        session.Write(Jpeg(Width, Height), 4);
+        session.Write(Jpeg(Width, Height), new CameraPicture(4), show: true);
         frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
         Assert.IsLessThan(40, Luma(10, 100));
         Assert.IsGreaterThan(200, Luma(Width - 10, 100));
+        // Schwarz bleibt auch heller geregelt schwarz.
+        session.Write(Jpeg(Width, Height), new CameraPicture(4, Brightness: 100), show: true);
+        frame = view.ReadInt32(12 + view.ReadInt32(4) % 3 * 4) + 32;
+        Assert.IsLessThan(40, Luma(10, 100));
 
-        Assert.ThrowsExactly<InvalidDataException>(() => session.Write(new byte[] { 1, 2, 3, 4 }, 0));
-        Assert.ThrowsExactly<InvalidDataException>(() => session.Write(new byte[] { 0xFF, 0xD8, 3, 4 }, 0));
+        Assert.ThrowsExactly<InvalidDataException>(() => session.Write(new byte[] { 1, 2, 3, 4 }, default, show: true));
+        Assert.ThrowsExactly<InvalidDataException>(() => session.Write(new byte[] { 0xFF, 0xD8, 3, 4 }, default, show: true));
         Assert.ThrowsExactly<IOException>(() => new WindowsVirtualCamera.Session(name, Format));
 
         session.Dispose();

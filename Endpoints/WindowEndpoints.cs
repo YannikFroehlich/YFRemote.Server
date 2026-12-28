@@ -59,5 +59,23 @@ internal static class WindowEndpoints
 
             await context.Response.WriteAsJsonAsync(new { monitors = brightness.List() }, context.RequestAborted);
         });
+
+        // Die Monitore einzeln fuer den Tab "PC", gesetzt per "monitorMode"; dasselbe Tor wie GET /windows.
+        app.MapGet("/monitors", async context =>
+        {
+            if (await RequestGuards.AuthorizePairedDeviceAsync(context, DevicePermissions.System, originOptional: true) is null)
+            {
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            if (context.RequestServices.GetService<IDisplayService>() is not { } displays)
+            {
+                context.Response.StatusCode = StatusCodes.Status501NotImplemented;
+                return;
+            }
+
+            await context.Response.WriteAsJsonAsync(new { monitors = displays.List() }, context.RequestAborted);
+        });
     }
 }
